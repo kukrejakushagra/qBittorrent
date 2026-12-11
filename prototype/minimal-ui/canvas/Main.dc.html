@@ -1,0 +1,613 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>sTorrent: main window</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="kds-tokens.css">
+<link rel="stylesheet" href="ds/kds/components/bundle.css">
+<script src="ds/kds/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:var(--foreground)}a:hover{color:var(--brand)}
+.st-pick{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:2px;min-width:0;border-radius:8px}
+.st-pick:hover .st-name{text-decoration:underline}
+.st-pick:focus-visible,.st-mini:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+.st-rows{margin-top:-1px}
+.st-box{width:16px;height:16px;margin:0;flex-shrink:0;accent-color:var(--primary);cursor:pointer}
+.st-mini{display:inline-flex;align-items:center;height:40px;padding:0 16px;border:1px solid var(--input);border-radius:9999px;font-weight:500;text-decoration:none;white-space:nowrap}
+.st-mini:hover{background:var(--accent);color:var(--foreground)}
+</style>
+</helmet>
+<div data-theme="{{theme}}" data-accent="{{accent}}" style="position: relative; min-height: 100vh; box-sizing: border-box; display: flex; flex-direction: column; background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 20px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--border)">
+<h1 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; letter-spacing: -0.01em">sTorrent</h1>
+<div style="flex: 1 1 300px; max-width: 480px; min-width: 0">
+<x-import component-from-global-scope="KDS.Input" icon="search" placeholder="Search torrents and files, or paste a magnet link" aria-label="Search torrents and files, or paste a magnet link" value="{{ query }}" on-change="{{ setQuery }}"></x-import>
+</div>
+<div style="flex: 1 1 0"></div>
+<x-import component-from-global-scope="KDS.SegmentedControl" label="View" options="{{ views }}" value="{{ view }}" on-change="{{ setView }}"></x-import>
+<a class="st-mini" href="Mini.dc.html">Mini view</a>
+<x-import component-from-global-scope="KDS.Button" variant="outline" icon="file" on-click="{{ openFiles }}">Open files</x-import>
+<x-import component-from-global-scope="KDS.Button" variant="primary" icon="plus" on-click="{{ addOpenFn }}">Add torrent</x-import>
+<x-import component-from-global-scope="KDS.Button" variant="icon" icon="sliders" aria-label="Settings" on-click="{{ setOpenFn }}"></x-import>
+<x-import component-from-global-scope="KDS.DropdownMenu" trigger-variant="icon" icon="more" label="More" align="end" items="{{ appMenu }}"></x-import>
+</header>
+
+<sc-if value="{{ offline }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="KDS.Alert" variant="banner" tone="warning" title="No connection">Downloads and uploads resume when you are back online.</x-import>
+</sc-if>
+
+<sc-if value="{{ magnetOk }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 20px; background: var(--brand-soft)">
+<span style="flex: 1 1 200px; min-width: 0; font-weight: 500">Magnet link found. Add it to your downloads?</span>
+<x-import component-from-global-scope="KDS.Button" variant="brand" size="sm" icon="plus" on-click="{{ quickAdd }}">Add now</x-import>
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" on-click="{{ chooseFirst }}">Choose files first</x-import>
+</div>
+</sc-if>
+<sc-if value="{{ magnetBad }}" hint-placeholder-val="{{ false }}">
+<div style="padding: 10px 20px 0">
+<x-import component-from-global-scope="KDS.Alert" tone="danger" compact="{{ yes }}" title="This magnet link is incomplete">It should start with magnet:?xt=urn:btih: followed by the hash. Copy the link again.</x-import>
+</div>
+</sc-if>
+
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 20px">
+<sc-for list="{{ filters }}" as="f" hint-placeholder-count="4">
+<x-import component-from-global-scope="KDS.FilterChip" selected="{{ f.selected }}" count="{{ f.count }}" on-click="{{ f.pick }}">{{ f.label }}</x-import>
+</sc-for>
+<div style="flex: 1 1 0"></div>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums">{{ speedLine }}</span>
+<sc-if value="{{ canSort }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; align-items: center; gap: 6px; padding-left: 8px">
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">Sort by</span>
+<div style="width: 160px"><x-import component-from-global-scope="KDS.Select" size="sm" aria-label="Sort torrents by" options="{{ sortFields }}" value="{{ sortKey }}" on-change="{{ setSortKey }}"></x-import></div>
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" on-click="{{ flipSort }}" aria-label="{{ sortDirLabel }}">{{ sortDirWord }}</x-import>
+</div>
+</sc-if>
+</div>
+
+<sc-if value="{{ hasPicked }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 20px 12px; padding: 8px 8px 8px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--secondary)">
+<span style="flex: 1 1 120px; font-weight: 500">{{ pickedLabel }}</span>
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="pause" on-click="{{ bulkPause }}">Pause</x-import>
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="play" on-click="{{ bulkResume }}">Resume</x-import>
+<x-import component-from-global-scope="KDS.Button" variant="outline" tone="danger" size="sm" icon="trash" on-click="{{ bulkRemove }}">Remove</x-import>
+<x-import component-from-global-scope="KDS.Button" variant="ghost" size="sm" on-click="{{ clearPicked }}">Clear selection</x-import>
+</div>
+</sc-if>
+
+<main style="display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; padding: 0 20px 20px">
+
+<section aria-label="Torrents" style="flex: 999 1 480px; min-width: 0">
+<sc-if value="{{ showList }}" hint-placeholder-val="{{ true }}">
+<div style="border: 1px solid var(--border); border-radius: 18px; overflow: hidden">
+<div class="st-rows">
+<sc-for list="{{ rows }}" as="t" hint-placeholder-count="6">
+<x-import component-from-global-scope="KDS.ContextMenu" items="{{ t.menu }}" label="{{ t.menuLabel }}">
+<div style="display: flex; align-items: center; gap: 8px; padding: 12px 8px 12px 16px; border-top: 1px solid var(--border); background: {{ t.bg }}">
+<input class="st-box" type="checkbox" checked="{{ t.picked }}" onChange="{{ t.pick }}" aria-label="{{ t.pickLabel }}">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-left: 6px">
+<button type="button" class="st-pick" onClick="{{ t.select }}" aria-pressed="{{ t.selected }}">
+<span class="st-name" style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%">{{ t.name }}</span>
+<span style="font-size: 12px; line-height: 16px; color: {{ t.statusColor }}; font-variant-numeric: tabular-nums">{{ t.status }}</span>
+<sc-if value="{{ t.hasNote }}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 12px; line-height: 16px; color: var(--brand)">{{ t.note }}</span>
+</sc-if>
+</button>
+<x-import component-from-global-scope="KDS.Progress" value="{{ t.pct }}" paused="{{ t.paused }}" tone="{{ t.tone }}" size="sm" label="{{ t.name }}"></x-import>
+</div>
+<x-import component-from-global-scope="KDS.Button" variant="icon" icon="{{ t.toggleIcon }}" aria-label="{{ t.toggleLabel }}" on-click="{{ t.toggle }}"></x-import>
+<x-import component-from-global-scope="KDS.Button" variant="icon" icon="folder" aria-label="{{ t.folderLabel }}" on-click="{{ t.openFolder }}"></x-import>
+<x-import component-from-global-scope="KDS.DropdownMenu" trigger-variant="icon" icon="more" label="{{ t.menuLabel }}" align="end" items="{{ t.menu }}"></x-import>
+</div>
+</x-import>
+</sc-for>
+</div>
+</div>
+</sc-if>
+<sc-if value="{{ showTable }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="KDS.DataTable" caption="Torrents" density="compact" stack="{{ no }}" columns="{{ columns }}" rows="{{ tableRows }}" row-key="id" selectable="{{ yes }}" selected="{{ pickedIds }}" on-selection-change="{{ setPicked }}" selection-bar="{{ no }}" on-row-click="{{ tableClick }}" active-row="{{ selId }}" sort="{{ sort }}" on-sort-change="{{ setSort }}" manual-sort="{{ yes }}"></x-import>
+</sc-if>
+<sc-if value="{{ noMatch }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="KDS.EmptyState" variant="no-results" title="Nothing matches" action-label="Clear search and filters" on-action="{{ clearFilters }}">No torrent or file name contains what you typed. Try fewer letters, or show all torrents.</x-import>
+</sc-if>
+<sc-if value="{{ noTorrents }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="KDS.EmptyState" icon="download" title="No torrents yet" action-label="Add torrent" action-icon="plus" on-action="{{ addOpenFn }}" secondary-label="Open files" secondary-icon="file" on-secondary="{{ openFiles }}">Paste a magnet link in the search box, drop .torrent files anywhere in this window, or open them from your computer.</x-import>
+</sc-if>
+</section>
+
+<sc-if value="{{ hasSel }}" hint-placeholder-val="{{ true }}">
+<aside aria-label="Torrent details" style="flex: 1 1 360px; min-width: 0; box-sizing: border-box; position: sticky; top: 20px; border: 1px solid var(--border); border-radius: 24px; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; align-items: flex-start; gap: 8px">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; align-items: flex-start">
+<h2 style="margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; overflow-wrap: anywhere">{{ sel.name }}</h2>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<x-import component-from-global-scope="KDS.Badge" variant="{{ sel.badge }}">{{ sel.stateWord }}</x-import>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums">{{ sel.summary }}</span>
+</div>
+</div>
+<x-import component-from-global-scope="KDS.Button" variant="icon" icon="x" aria-label="Close details" on-click="{{ closeSel }}"></x-import>
+</div>
+<sc-if value="{{ sel.hasErr }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="KDS.Alert" tone="{{ sel.errTone }}" variant="soft" compact="{{ yes }}" title="{{ sel.errTitle }}">{{ sel.errText }}</x-import>
+</sc-if>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="folder" on-click="{{ sel.openFolder }}">Open folder</x-import>
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="{{ sel.toggleIcon }}" on-click="{{ sel.toggle }}">{{ sel.toggleWord }}</x-import>
+<sc-if value="{{ sel.hasErr }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="refresh" on-click="{{ sel.recheck }}">Check files again</x-import>
+</sc-if>
+</div>
+<x-import component-from-global-scope="KDS.SegmentedControl" variant="tabs" block="{{ yes }}" label="Details" options="{{ tabs }}" value="{{ tab }}" on-change="{{ setTab }}"></x-import>
+
+<sc-if value="{{ tabOverview }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<x-import component-from-global-scope="KDS.KeyValueList" items="{{ sel.facts }}" term-width="{{ termW }}"></x-import>
+<sc-if value="{{ sel.showChart }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">Speed, last minute</span>
+<x-import component-from-global-scope="KDS.AreaChart" label="Download and upload speed over the last minute" labels="{{ chartLabels }}" series="{{ sel.series }}" stacked="{{ no }}" height="{{ chartH }}" format="{{ fmtSpeed }}"></x-import>
+</div>
+</sc-if>
+<sc-if value="{{ sel.noChart }}" hint-placeholder-val="{{ false }}">
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">The speed graph shows while the torrent is running.</span>
+</sc-if>
+</div>
+</sc-if>
+
+<sc-if value="{{ tabFiles }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">Untick a file to skip it. Pick a file for its folder and priority.</span>
+<div style="display: flex; flex-direction: column; gap: 2px; max-height: 356px; overflow-y: auto; margin: 0 -8px">
+<sc-for list="{{ sel.files }}" as="f" hint-placeholder-count="3">
+<div style="border-radius: 10px; background: {{ f.bg }}">
+<div style="display: flex; align-items: center; gap: 10px; padding: 8px">
+<input class="st-box" type="checkbox" checked="{{ f.on }}" onChange="{{ f.toggle }}" aria-label="{{ f.onLabel }}">
+<button type="button" class="st-pick" style="flex: 1 1 0" onClick="{{ f.select }}" aria-expanded="{{ f.selected }}">
+<span class="st-name" style="font-weight: 500; overflow-wrap: anywhere">{{ f.name }}</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums">{{ f.line }}</span>
+</button>
+<x-import component-from-global-scope="KDS.Sparkline" values="{{ f.hist }}" label="{{ f.sparkLabel }}" area="{{ yes }}" width="{{ sparkW }}"></x-import>
+</div>
+<sc-if value="{{ f.selected }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 10px; padding: 2px 8px 12px 34px">
+<x-import component-from-global-scope="KDS.Progress" value="{{ f.pct }}" size="xs" tone="{{ f.tone }}" label="{{ f.name }}"></x-import>
+<span style="font-family: var(--font-mono); font-size: 12px; line-height: 16px; color: var(--muted-foreground); overflow-wrap: anywhere">{{ f.path }}</span>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">Priority</span>
+<x-import component-from-global-scope="KDS.SegmentedControl" size="sm" label="Priority" options="{{ prios }}" value="{{ f.prio }}" on-change="{{ f.setPrio }}"></x-import>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="folder" on-click="{{ f.openFolder }}">Open folder</x-import>
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="open" disabled="{{ f.notDone }}" on-click="{{ f.openFile }}">Open file</x-import>
+</div>
+</div>
+</sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ tabPeers }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column">
+<div style="display: flex; flex-direction: column; max-height: 320px; overflow-y: auto">
+<sc-for list="{{ sel.peers }}" as="p" hint-placeholder-count="3">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border)">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<span style="font-family: var(--font-mono); font-size: 12px; line-height: 16px">{{ p.addr }}</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">{{ p.client }}</span>
+</div>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums">{{ p.speed }}</span>
+</div>
+</sc-for>
+</div>
+<span style="padding-top: 10px; font-size: 12px; line-height: 16px; color: var(--muted-foreground)">{{ sel.peerNote }}</span>
+</div>
+</sc-if>
+
+<sc-if value="{{ tabTrackers }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; max-height: 280px; overflow-y: auto">
+<sc-for list="{{ sel.trackers }}" as="k" hint-placeholder-count="2">
+<div style="display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--border)">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<span style="font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere">{{ k.url }}</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">{{ k.note }}</span>
+</div>
+<x-import component-from-global-scope="KDS.Badge" variant="{{ k.badge }}">{{ k.word }}</x-import>
+</div>
+</sc-for>
+</div>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">{{ sel.trackerNote }}</span>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="plus" on-click="{{ trkOpenOne }}">Add trackers</x-import>
+<x-import component-from-global-scope="KDS.Button" variant="ghost" size="sm" on-click="{{ trkOpenAll }}">Add to all torrents</x-import>
+</div>
+</div>
+</sc-if>
+</aside>
+</sc-if>
+</main>
+
+<sc-if value="{{ addOpen }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="KDS.Dialog" open="{{ yes }}" size="lg" closable="{{ yes }}" title="Add torrent" description="Paste a magnet link or choose .torrent files." confirm-label="{{ addLabel }}" on-confirm="{{ addConfirm }}" cancel-label="Cancel" on-cancel="{{ addClose }}" on-close="{{ addClose }}">
+<div style="display: flex; flex-direction: column; gap: 12px; padding-top: 16px">
+<x-import component-from-global-scope="KDS.Input" icon="link" placeholder="Paste a magnet link" aria-label="Magnet link" value="{{ magnet }}" on-change="{{ setMagnet }}" error="{{ addError }}"></x-import>
+<div style="display: flex">
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="file" on-click="{{ pickFile }}">Choose .torrent files</x-import>
+</div>
+<sc-if value="{{ addReady }}" hint-placeholder-val="{{ false }}">
+<div style="display: flex; flex-direction: column; gap: 12px; border-top: 1px solid var(--border); padding-top: 12px">
+<div style="display: flex; align-items: center; gap: 12px">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">Save to</span>
+<span style="font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere">{{ savePath }}</span>
+</div>
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="folder" on-click="{{ changePath }}">Change</x-import>
+</div>
+<span style="font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">Files in this torrent</span>
+<sc-for list="{{ addFiles }}" as="f" hint-placeholder-count="3">
+<x-import component-from-global-scope="KDS.Checkbox" checked="{{ f.on }}" on-change="{{ f.toggle }}" label="{{ f.name }}" description="{{ f.size }}"></x-import>
+</sc-for>
+</div>
+</sc-if>
+</div>
+</x-import>
+</sc-if>
+
+<sc-if value="{{ delOpen }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="KDS.Dialog" open="{{ yes }}" tone="danger" title="{{ delTitle }}" description="{{ delDesc }}" confirm-label="{{ delLabel }}" on-confirm="{{ delConfirm }}" cancel-label="Cancel" on-cancel="{{ delClose }}" on-close="{{ delClose }}">
+<div style="padding-top: 16px">
+<x-import component-from-global-scope="KDS.Checkbox" checked="{{ delFiles }}" on-change="{{ setDelFiles }}" label="Also delete the downloaded files" description="Leave this off to keep the files on your disk."></x-import>
+</div>
+</x-import>
+</sc-if>
+
+<sc-if value="{{ trkOpen }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="KDS.Dialog" open="{{ yes }}" size="lg" closable="{{ yes }}" title="Add trackers" description="{{ trkDesc }}" confirm-label="{{ trkLabel }}" on-confirm="{{ trkConfirm }}" cancel-label="Cancel" on-cancel="{{ trkClose }}" on-close="{{ trkClose }}">
+<div style="display: flex; flex-direction: column; gap: 12px; padding-top: 16px">
+<x-import component-from-global-scope="KDS.Textarea" label="Tracker addresses" hint="One address per line. They start with udp://, http://, https:// or wss://." rows="{{ trkRows }}" placeholder="udp://tracker.example.org:6969/announce" value="{{ trkText }}" on-change="{{ setTrkText }}" error="{{ trkError }}"></x-import>
+<x-import component-from-global-scope="KDS.Checkbox" checked="{{ trkAll }}" on-change="{{ setTrkAll }}" label="Add to every torrent" description="Also added to each torrent you add later."></x-import>
+</div>
+</x-import>
+</sc-if>
+
+<sc-if value="{{ setOpen }}" hint-placeholder-val="{{ false }}">
+<x-import component-from-global-scope="KDS.Dialog" open="{{ yes }}" size="lg" closable="{{ yes }}" title="Settings" confirm-label="Save settings" on-confirm="{{ setSave }}" cancel-label="Cancel" on-cancel="{{ setClose }}" on-close="{{ setClose }}">
+<div style="display: flex; flex-direction: column; padding-top: 8px">
+<div style="display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border)">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<span style="font-weight: 500">Start with Windows</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); overflow-wrap: anywhere">sTorrent opens in the tray when you sign in.</span>
+</div>
+<x-import component-from-global-scope="KDS.Switch" checked="{{ cfg.autostart }}" on-change="{{ cfg.setAutostart }}" label="Start with Windows"></x-import>
+</div>
+<div style="display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border)">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<span style="font-weight: 500">Keep the PC awake</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); overflow-wrap: anywhere">No sleep while a download is running.</span>
+</div>
+<x-import component-from-global-scope="KDS.Switch" checked="{{ cfg.awake }}" on-change="{{ cfg.setAwake }}" label="Keep the PC awake"></x-import>
+</div>
+<div style="display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border)">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<span style="font-weight: 500">Download folder</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); overflow-wrap: anywhere">{{ cfg.path }}</span>
+</div>
+<x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="folder" on-click="{{ cfg.changePath }}">Change</x-import>
+</div>
+<div style="display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border)">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<span style="font-weight: 500">Connections, all torrents</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); overflow-wrap: anywhere">The most peers sTorrent talks to at once.</span>
+</div>
+<div style="width: 104px; flex-shrink: 0"><x-import component-from-global-scope="KDS.Input" type="number" min="{{ one }}" max="{{ maxConn }}" aria-label="Connections, all torrents" value="{{ cfg.conn }}" on-change="{{ cfg.setConn }}"></x-import></div>
+</div>
+<div style="display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border)">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<span style="font-weight: 500">Connections per torrent</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); overflow-wrap: anywhere">The most peers for a single torrent.</span>
+</div>
+<div style="width: 104px; flex-shrink: 0"><x-import component-from-global-scope="KDS.Input" type="number" min="{{ one }}" max="{{ maxConn }}" aria-label="Connections per torrent" value="{{ cfg.connEach }}" on-change="{{ cfg.setConnEach }}"></x-import></div>
+</div>
+<div style="display: flex; align-items: center; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--border)">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<span style="font-weight: 500">When all downloads finish</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); overflow-wrap: anywhere">{{ cfg.doneNote }}</span>
+</div>
+<div style="width: 176px; flex-shrink: 0"><x-import component-from-global-scope="KDS.Select" aria-label="When all downloads finish" options="{{ doneOptions }}" value="{{ cfg.whenDone }}" on-change="{{ cfg.setWhenDone }}"></x-import></div>
+</div>
+</div>
+</x-import>
+</sc-if>
+
+<sc-if value="{{ toastOn }}" hint-placeholder-val="{{ false }}">
+<div style="position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 60; max-width: calc(100% - 32px)">
+<x-import component-from-global-scope="KDS.Toast" title="{{ toastTitle }}" description="{{ toastText }}"></x-import>
+</div>
+</sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["light","dark"],"default":"light"},"accent":{"editor":"enum","options":["teal","indigo","sky","emerald","violet","rose","amber"],"default":"teal"},"scenario":{"editor":"enum","options":["normal","empty","offline"],"default":"normal"},"glass":{"editor":"boolean","default":false},"$preview":{"width":1280,"height":1280}}'>
+class Component extends DCLogic {
+constructor(props) {
+super(props);
+const wave = (v) => Array.from({ length: 12 }, (_, i) => +(v * (0.7 + 0.3 * Math.abs(Math.sin(i * 1.3 + v)))).toFixed(2));
+const f = (name, mb, pct = 100, on = true) => ({ name, mb, pct, on, prio: 'normal', hist: wave(0) });
+const p = (addr, client, speed) => ({ addr, client, speed });
+const k = (url, word = 'Working', badge = 'soft', note = 'Last contact 2 min ago') => ({ url, word, badge, note });
+const T = (id, name, state, down, up, ratio, added, path, seeds, peerCount, files, peers, trackers, err) => {
+const live = files.filter((x) => x.on && x.pct < 100);
+live.forEach((x) => { x.hist = wave(down / live.length); });
+const m = /^(\d+) Dec, (\d+):(\d+)$/.exec(added);
+return { id, name, state, down, up, ratio, added, at: m ? (+m[1]) * 10000 + (+m[2]) * 100 + (+m[3]) : 990000 + id, path, seeds, peerCount, files, peers, trackers, err, hist: wave(down), uhist: wave(up) };
+};
+this.wave = wave; this.mk = { f, p, k, T };
+this.state = {
+query: '', filter: 'all', view: 'list', sort: { key: 'added', dir: 'desc' }, selId: 2, fileIdx: 0, tab: 'overview', picked: [], toast: null,
+addOpen: false, magnet: '', pickedFile: false, pathIdx: 0, delIds: [], delFiles: false, nextId: 20,
+trkOpen: false, trkText: '', trkAll: false, globalTrackers: [], draft: null,
+settings: { autostart: true, awake: true, pathIdx: 0, conn: 500, connEach: 100, whenDone: 'nothing' },
+addFiles: [f('Sintel.2010.4K.mkv', 6246, 0), f('Sintel.en.srt', 0.05, 0), f('Sintel.poster.jpg', 0.3, 0), f('README.txt', 0.01, 0, false)],
+torrents: [
+T(1, 'ubuntu-26.04-desktop-amd64.iso', 'downloading', 3.2, 0.12, 0.08, '11 Dec, 14:02', 'D:\\Downloads', 212, 14, [f('ubuntu-26.04-desktop-amd64.iso', 5939, 64)],
+[p('203.0.113.24:51413', 'qBittorrent 5.1', '1.4 MB/s'), p('198.51.100.7:6881', 'Transmission 4.0', '1.1 MB/s'), p('192.0.2.118:49152', 'Deluge 2.1', '700 KB/s')],
+[k('https://torrent.ubuntu.com/announce'), k('https://ipv6.torrent.ubuntu.com/announce', 'Not contacted yet', 'secondary', 'Waiting for its turn')]),
+T(2, 'Big Buck Bunny (2008) 4K', 'downloading', 2.1, 0.04, 0.02, '11 Dec, 13:40', 'D:\\Downloads\\Video', 48, 6, [f('bbb_sunflower_2160p_60fps.mp4', 1170, 28), f('bbb_soundtrack.flac', 57, 100), f('poster.png', 1.2, 100), f('license.txt', 0.01, 0, false)],
+[p('203.0.113.80:6881', 'qBittorrent 5.0', '1.3 MB/s'), p('198.51.100.41:51820', 'libtorrent 2.0', '800 KB/s')], [k('udp://tracker.example.org:6969/announce')]),
+T(3, 'debian-13.2.0-amd64-netinst.iso', 'seeding', 0, 0.41, 1.42, '9 Dec, 09:15', 'D:\\Downloads', 530, 3, [f('debian-13.2.0-amd64-netinst.iso', 702)],
+[p('192.0.2.55:6881', 'rTorrent 0.15', '260 KB/s up'), p('203.0.113.9:6889', 'qBittorrent 5.1', '150 KB/s up')], [k('http://bttracker.debian.org:6969/announce')]),
+T(4, 'Fedora-Workstation-Live-43-1.6.x86_64.iso', 'seeding', 0, 0.09, 0.61, '6 Dec, 21:30', 'D:\\Downloads', 310, 1, [f('Fedora-Workstation-Live-43-1.6.x86_64.iso', 2355), f('Fedora-Workstation-43-1.6-x86_64-CHECKSUM', 0.01)],
+[p('198.51.100.200:6881', 'Transmission 4.0', '90 KB/s up')], [k('http://torrent.fedoraproject.org:6969/announce')]),
+T(5, 'openSUSE-Leap-16.0-DVD-x86_64.iso', 'stalled', 0, 0, 0, '10 Dec, 08:20', 'D:\\Downloads', 0, 0, [f('openSUSE-Leap-16.0-DVD-x86_64.iso', 4480, 12)], [],
+[k('http://tracker.example.com:6969/announce', 'Not working', 'danger', 'Connection timed out. Next try in 14 min')], 'No seeds are online right now. The download continues when one appears.'),
+T(6, 'Tears of Steel (2012) 1080p', 'error', 0, 0, 0.3, '2 Dec, 19:05', 'E:\\Media', 0, 0, [f('tears_of_steel_1080p.mkv', 545, 100), f('tears_of_steel.en.srt', 0.06, 100)], [],
+[k('udp://tracker.example.org:6969/announce', 'Paused', 'secondary', 'Stopped with the torrent')], 'Files are missing from E:\\Media. Reconnect the drive, then check the files again.'),
+T(7, 'archlinux-2026.12.01-x86_64.iso', 'paused', 0, 0, 0, '5 Dec, 18:11', 'D:\\Downloads', 0, 0, [f('archlinux-2026.12.01-x86_64.iso', 1331, 30)], [], [k('http://tracker.archlinux.org:6969/announce', 'Paused', 'secondary', 'Stopped with the torrent')]),
+T(8, 'LibreOffice_25.8.3_Win_x86-64.msi', 'paused', 0, 0, 2.05, '1 Dec, 10:48', 'D:\\Downloads\\Apps', 0, 0, [f('LibreOffice_25.8.3_Win_x86-64.msi', 362)], [], [])
+]
+};
+}
+componentDidMount() {
+this.applyRoot();
+this.timer = setInterval(() => this.tick(), 1000);
+}
+componentDidUpdate() { this.applyRoot(); }
+componentWillUnmount() { clearInterval(this.timer); clearTimeout(this.toastTimer); }
+applyRoot() {
+const root = document.documentElement, K = window.KDS || {};
+root.setAttribute('data-theme', this.props.theme === 'dark' ? 'dark' : 'light');
+root.setAttribute('data-kds-liquid', this.props.glass ? (K.liquid && K.liquid.refracting ? 'refract' : 'frost') : 'off');
+}
+tick() {
+if (this.props.scenario === 'offline') return;
+const push = (list, v) => list.slice(-11).concat(+v.toFixed(2));
+this.setState((s) => ({ torrents: s.torrents.map((t) => {
+let files = t.files, state = t.state, down = t.down, up = t.up;
+if (state === 'downloading') {
+const live = files.filter((x) => x.on && x.pct < 100);
+down = live.length ? Math.max(0.4, +(down * (0.92 + Math.random() * 0.16)).toFixed(2)) : 0;
+files = files.map((x) => (x.on && x.pct < 100) ? Object.assign({}, x, { pct: Math.min(100, x.pct + (down / live.length / x.mb) * 100), hist: push(x.hist, down / live.length) }) : Object.assign({}, x, { hist: push(x.hist, 0) }));
+if (!files.some((x) => x.on && x.pct < 100)) { state = 'seeding'; down = 0; up = 0.2; }
+}
+return Object.assign({}, t, { files, state, down, up, hist: push(t.hist, down), uhist: push(t.uhist, up) });
+}) }));
+}
+size(mb) {
+if (mb >= 1024) return (mb / 1024).toFixed(1) + ' GB';
+if (mb >= 1) return (mb >= 100 ? Math.round(mb) : mb.toFixed(1)) + ' MB';
+return Math.max(1, Math.round(mb * 1024)) + ' KB';
+}
+speed(mbs) { return mbs >= 1 ? mbs.toFixed(1) + ' MB/s' : Math.round(mbs * 1024) + ' KB/s'; }
+total(t) { return t.files.reduce((a, x) => a + x.mb, 0); }
+wanted(t) { return t.files.reduce((a, x) => a + (x.on ? x.mb : 0), 0); }
+pct(t) { const w = this.wanted(t); return w ? t.files.reduce((a, x) => a + (x.on ? x.mb * x.pct : 0), 0) / w : 0; }
+eta(t) {
+const mins = Math.max(1, Math.round(((100 - this.pct(t)) / 100) * this.wanted(t) / t.down / 60));
+return mins >= 60 ? Math.round(mins / 60) + ' h left' : mins + ' min left';
+}
+status(t) {
+const pct = Math.floor(this.pct(t)) + '%', size = this.size(this.wanted(t));
+if (this.props.scenario === 'offline' && (t.state === 'downloading' || t.state === 'seeding')) return 'Waiting for a connection · ' + pct + ' of ' + size;
+if (t.state === 'downloading') return pct + ' of ' + size + ' · ' + this.speed(t.down) + ' · ' + this.eta(t);
+if (t.state === 'seeding') return 'Seeding, ' + size + ' · ratio ' + t.ratio.toFixed(2) + ' · ' + this.speed(t.up) + ' up';
+if (t.state === 'stalled') return 'Stalled at ' + pct + ' of ' + size + ' · no seeds right now';
+if (t.state === 'error') return 'Error: files are missing from ' + t.path;
+return this.pct(t) >= 100 ? 'Paused, finished · ' + size : 'Paused at ' + pct + ' of ' + size;
+}
+patch(ids, fn) { this.setState((s) => ({ torrents: s.torrents.map((t) => ids.indexOf(t.id) >= 0 ? fn(t) : t) })); }
+toast(title, text) {
+clearTimeout(this.toastTimer);
+this.setState({ toast: { title, text: text || '' } });
+this.toastTimer = setTimeout(() => this.setState({ toast: null }), 2600);
+}
+pause(ids) { this.patch(ids, (t) => (t.state === 'error') ? t : Object.assign({}, t, { state: 'paused', down: 0, up: 0 })); }
+resume(ids) { this.patch(ids, (t) => (t.state !== 'paused') ? t : Object.assign({}, t, this.pct(t) >= 100 ? { state: 'seeding', up: 0.15 } : { state: 'downloading', down: 2.4 })); }
+sample(id, name, files, down) { const m = this.mk; return m.T(id, name, 'downloading', down, 0, 0, 'Just now', ['D:\\Downloads', 'D:\\Downloads\\Video', 'E:\\Media'][this.state.pathIdx], 96, 9, files, [m.p('203.0.113.61:6881', 'qBittorrent 5.1', '2.9 MB/s'), m.p('192.0.2.14:51413', 'Transmission 4.0', '1.7 MB/s')], [m.k('udp://tracker.example.org:6969/announce')].concat(this.state.globalTrackers.map((u) => m.k(u, 'Not contacted yet', 'secondary', 'Added from your list for all torrents')))); }
+menuFor(t) {
+const running = t.state !== 'paused' && t.state !== 'error';
+return [
+{ label: running ? 'Pause' : 'Resume', icon: running ? 'pause' : 'play', onSelect: () => running ? this.pause([t.id]) : this.resume([t.id]) },
+{ label: 'Open download folder', icon: 'folder', onSelect: () => this.toast('Folder opened', t.path) },
+{ label: 'Copy magnet link', icon: 'link', onSelect: () => this.toast('Magnet link copied') },
+{ label: 'Copy name', icon: 'copy', onSelect: () => this.toast('Name copied') },
+{ type: 'separator' },
+{ label: 'Move to another folder', icon: 'folderPlus', onSelect: () => this.toast('Folder picker opens here', 'Files move to the folder you choose') },
+{ label: 'Add trackers', icon: 'plus', onSelect: () => this.setState({ selId: t.id, tab: 'trackers', trkOpen: true, trkAll: false, trkText: '' }) },
+{ label: 'Check files again', icon: 'refresh', onSelect: () => this.recheck(t) },
+{ type: 'separator' },
+{ label: 'Remove', icon: 'trash', danger: true, onSelect: () => this.setState({ delIds: [t.id], delFiles: false }) }
+];
+}
+recheck(t) {
+this.patch([t.id], (x) => (x.state === 'error') ? Object.assign({}, x, { state: 'paused', err: '' }) : x);
+this.toast('Files checked', t.state === 'error' ? 'All files found. The torrent is paused.' : 'Nothing is missing.');
+}
+renderVals() {
+const s = this.state, offline = this.props.scenario === 'offline';
+const all = this.props.scenario === 'empty' ? [] : s.torrents;
+const q = s.query.trim().toLowerCase(), isMagnet = q.indexOf('magnet') === 0;
+const magnetOk = /^magnet:\?xt=urn:bt(ih|mh):[a-z0-9]{8,}/.test(q);
+const group = (t) => (t.state === 'stalled') ? 'downloading' : t.state;
+const names = { all: 'All', downloading: 'Downloading', seeding: 'Seeding', paused: 'Paused', error: 'Errors' };
+const filters = Object.keys(names).map((key) => {
+const count = key === 'all' ? all.length : all.filter((t) => group(t) === key).length;
+return { key, label: names[key], count, selected: s.filter === key, pick: () => this.setState({ filter: key }) };
+}).filter((x) => x.key === 'all' || x.count > 0 || x.selected);
+const tones = { seeding: 'success', error: 'danger', stalled: 'warning' };
+const words = { downloading: ['Downloading', 'soft'], seeding: ['Seeding', 'soft'], paused: ['Paused', 'secondary'], stalled: ['Stalled', 'warning'], error: ['Error', 'danger'] };
+const sortBy = { added: (t) => t.at, name: (t) => t.name.toLowerCase(), mb: (t) => this.wanted(t), pct: (t) => this.pct(t), status: (t) => words[t.state][0], down: (t) => t.down, up: (t) => t.up, ratio: (t) => t.ratio };
+const so = s.sort, sortVal = sortBy[so.key] || sortBy.added, sortSign = so.dir === 'asc' ? 1 : -1, textSort = so.key === 'name' || so.key === 'status';
+const shown = all.filter((t) => s.filter === 'all' || group(t) === s.filter).map((t) => {
+if (!q || isMagnet || t.name.toLowerCase().indexOf(q) >= 0) return { t, note: '' };
+const hits = t.files.filter((x) => x.name.toLowerCase().indexOf(q) >= 0);
+return hits.length ? { t, note: 'File match: ' + hits[0].name + (hits.length > 1 ? ' and ' + (hits.length - 1) + ' more' : '') } : null;
+}).filter(Boolean).sort((a, b) => {
+const x = sortVal(a.t), y = sortVal(b.t);
+return (x < y ? -1 : x > y ? 1 : 0) * sortSign || b.t.at - a.t.at;
+});
+const rows = shown.map(({ t, note }) => {
+const running = t.state !== 'paused' && t.state !== 'error', picked = s.picked.indexOf(t.id) >= 0;
+return {
+name: t.name, pct: this.pct(t), paused: t.state === 'paused', tone: tones[t.state] || 'brand', status: this.status(t),
+statusColor: t.state === 'error' ? 'var(--destructive-text)' : 'var(--muted-foreground)', note, hasNote: !!note,
+selected: s.selId === t.id, bg: s.selId === t.id ? 'var(--accent)' : 'transparent', picked, pickLabel: 'Select ' + t.name,
+pick: () => this.setState({ picked: picked ? s.picked.filter((id) => id !== t.id) : s.picked.concat(t.id) }),
+toggleIcon: running ? 'pause' : 'play', toggleLabel: (running ? 'Pause ' : 'Resume ') + t.name, folderLabel: 'Open the folder of ' + t.name,
+menuLabel: 'More actions for ' + t.name, menu: this.menuFor(t),
+select: () => this.setState({ selId: s.selId === t.id ? null : t.id, fileIdx: 0 }),
+toggle: () => running ? this.pause([t.id]) : this.resume([t.id]),
+openFolder: () => this.toast('Folder opened', t.path)
+};
+});
+const tableRows = shown.map(({ t }) => ({ id: t.id, name: t.name, mb: this.wanted(t), pct: this.pct(t), status: words[t.state][0], down: t.down, up: t.up, eta: t.state === 'downloading' && !offline ? this.eta(t) : '', ratio: t.ratio }));
+const columns = [
+{ key: 'name', label: 'Name', rowHeader: true, sortable: true },
+{ key: 'mb', label: 'Size', numeric: true, sortable: true, render: (r) => this.size(r.mb) },
+{ key: 'pct', label: 'Progress', numeric: true, sortable: true, render: (r) => Math.floor(r.pct) + '%' },
+{ key: 'status', label: 'Status', sortable: true },
+{ key: 'down', label: 'Down', numeric: true, sortable: true, render: (r) => r.down ? this.speed(r.down) : '' },
+{ key: 'up', label: 'Up', numeric: true, sortable: true, render: (r) => r.up ? this.speed(r.up) : '' },
+{ key: 'eta', label: 'Time left' },
+{ key: 'ratio', label: 'Ratio', numeric: true, sortable: true, render: (r) => r.ratio.toFixed(2) }
+];
+const cur = all.filter((t) => t.id === s.selId)[0];
+const running = cur && cur.state !== 'paused' && cur.state !== 'error';
+const setFile = (i, change) => this.patch([cur.id], (t) => Object.assign({}, t, { files: t.files.map((y, j) => j === i ? Object.assign({}, y, change) : y) }));
+const sel = cur ? {
+name: cur.name, stateWord: words[cur.state][0], badge: words[cur.state][1], summary: this.status(cur).replace(/^(Seeding, |Error: )/, ''), noChart: !(cur.state === 'downloading' || cur.state === 'seeding'),
+hasErr: !!cur.err, errTone: cur.state === 'error' ? 'danger' : 'warning', errTitle: cur.state === 'error' ? 'Files are missing' : 'Waiting for seeds', errText: cur.err || '',
+toggleIcon: running ? 'pause' : 'play', toggleWord: running ? 'Pause' : 'Resume', toggle: () => running ? this.pause([cur.id]) : this.resume([cur.id]),
+openFolder: () => this.toast('Folder opened', cur.path), recheck: () => this.recheck(cur),
+facts: [['Save to', cur.path], ['Size', this.size(this.wanted(cur)) + ' of ' + this.size(this.total(cur)) + ' selected'], ['Added', cur.added], ['Ratio', cur.ratio.toFixed(2)], ['Seeds', String(cur.seeds)], ['Peers', String(cur.peerCount)]],
+showChart: cur.state === 'downloading' || cur.state === 'seeding',
+series: [{ key: 'down', label: 'Download', values: cur.hist }, { key: 'up', label: 'Upload', values: cur.uhist }],
+files: cur.files.map((x, i) => ({
+name: x.name, on: x.on, hist: x.hist, selected: i === s.fileIdx, bg: i === s.fileIdx ? 'var(--accent)' : 'transparent', onLabel: 'Download ' + x.name, sparkLabel: 'Speed of ' + x.name,
+line: this.size(x.mb) + ' · ' + (!x.on ? 'Skipped' : x.pct >= 100 ? 'Done' : Math.floor(x.pct) + '%' + (cur.state === 'downloading' ? ' · ' + this.speed(x.hist[x.hist.length - 1]) : '')),
+toggle: () => setFile(i, { on: !x.on }), select: () => this.setState({ fileIdx: i === s.fileIdx ? -1 : i }),
+pct: x.pct, tone: x.pct >= 100 ? 'success' : 'brand', path: cur.path + '\\' + x.name, prio: x.prio, notDone: x.pct < 100, setPrio: (v) => setFile(i, { prio: v }),
+openFolder: () => this.toast('Folder opened, file selected', cur.path + '\\' + x.name), openFile: () => this.toast('File opened', x.name)
+})),
+peers: cur.peers, trackers: cur.trackers,
+peerNote: cur.peers.length ? 'Showing ' + cur.peers.length + ' of ' + cur.peerCount + ' connected peers.' : (cur.state === 'stalled' ? 'No peers yet. Still looking.' : 'No peers while the torrent is not running.'),
+trackerNote: cur.trackers.length ? '' : 'No trackers. This torrent finds peers through DHT only. Add trackers to find more.'
+} : { name: '', stateWord: '', badge: 'secondary', summary: '', hasErr: false, facts: [], series: [], files: [], peers: [], trackers: [], peerNote: '', trackerNote: '' };
+const paths = ['D:\\Downloads', 'D:\\Downloads\\Video', 'E:\\Media'];
+const dlgMagnet = s.magnet.trim().toLowerCase();
+const dlgOk = /^magnet:\?xt=urn:bt(ih|mh):[a-z0-9]{8,}/.test(dlgMagnet);
+const addReady = s.pickedFile || dlgOk;
+const chosen = s.addFiles.filter((x) => x.on);
+const closeAdd = () => this.setState({ addOpen: false, magnet: '', pickedFile: false });
+const addSintel = (files) => {
+const t = this.sample(s.nextId, 'Sintel (2010) 4K', files.map((x) => Object.assign({}, x)), 4.6);
+this.setState({ torrents: [t].concat(s.torrents), nextId: s.nextId + 1, selId: t.id, fileIdx: 0, filter: 'all', query: '', addOpen: false, magnet: '', pickedFile: false });
+this.toast('Torrent added', 'Saving to ' + t.path);
+};
+const del = all.filter((t) => s.delIds.indexOf(t.id) >= 0);
+const lines = s.trkText.split('\n').map((x) => x.trim()).filter(Boolean);
+const badLine = lines.findIndex((x) => !/^(udp|https?|wss):\/\/\S+$/.test(x));
+const d = s.draft || s.settings, draft = (change) => this.setState({ draft: Object.assign({}, d, change) });
+const speeds = offline ? 'Offline' : this.speed(all.reduce((a, t) => a + t.down, 0)) + ' down · ' + this.speed(all.reduce((a, t) => a + t.up, 0)) + ' up';
+return {
+yes: true, no: false, termW: 76, chartH: 128, sparkW: 72, trkRows: 4, theme: this.props.theme === 'dark' ? 'dark' : 'light', accent: this.props.accent ?? 'teal', offline,
+query: s.query, setQuery: (e) => this.setState({ query: e.target.value }), magnetOk, magnetBad: isMagnet && !magnetOk && q.length > 7,
+quickAdd: () => addSintel(s.addFiles.map((x) => Object.assign({}, x, { on: true }))), chooseFirst: () => this.setState({ addOpen: true, magnet: s.query, query: '' }),
+openFiles: () => {
+const m = this.mk, a = this.sample(s.nextId, 'Cosmos Laundromat (2015) 2K', [m.f('cosmos_laundromat_2k.mp4', 920, 0), m.f('cosmos_laundromat.en.srt', 0.04, 0)], 2.8), b = this.sample(s.nextId + 1, 'Spring (2019) 4K', [m.f('spring_4k.mkv', 1610, 0)], 3.4);
+this.setState({ torrents: [a, b].concat(s.torrents), nextId: s.nextId + 2, selId: a.id, fileIdx: 0, filter: 'all', query: '' });
+this.toast('2 torrents added', 'Saving to ' + a.path);
+},
+views: [{ value: 'list', label: 'List' }, { value: 'table', label: 'Table' }], view: s.view, setView: (v) => this.setState({ view: v }),
+appMenu: [
+{ label: 'Add trackers to all torrents', icon: 'plus', onSelect: () => this.setState({ trkOpen: true, trkAll: true, trkText: '' }) },
+{ label: 'Open default download folder', icon: 'folder', onSelect: () => this.toast('Folder opened', paths[0]) },
+{ type: 'separator' },
+{ label: 'About sTorrent', icon: 'help', onSelect: () => this.toast('sTorrent', 'A minimal view of qBittorrent') },
+{ label: 'Exit', icon: 'exit', onSelect: () => this.toast('The app closes here') }
+],
+filters, rows, speedLine: speeds, showList: s.view === 'list' && rows.length > 0, showTable: s.view === 'table' && rows.length > 0,
+noMatch: rows.length === 0 && all.length > 0, noTorrents: all.length === 0, clearFilters: () => this.setState({ query: '', filter: 'all' }),
+columns, tableRows, selId: s.selId, pickedIds: s.picked, setPicked: (ids) => this.setState({ picked: ids }), tableClick: (r) => this.setState({ selId: r.id, fileIdx: 0 }),
+hasPicked: s.picked.length > 0, pickedLabel: s.picked.length + (s.picked.length === 1 ? ' torrent selected' : ' torrents selected'),
+bulkPause: () => { this.pause(s.picked); this.toast(s.picked.length + ' paused'); }, bulkResume: () => { this.resume(s.picked); this.toast(s.picked.length + ' resumed'); },
+bulkRemove: () => this.setState({ delIds: s.picked, delFiles: false }), clearPicked: () => this.setState({ picked: [] }),
+hasSel: !!cur, sel, closeSel: () => this.setState({ selId: null }), chartLabels: ['55 s', '50 s', '45 s', '40 s', '35 s', '30 s', '25 s', '20 s', '15 s', '10 s', '5 s', 'Now'], fmtSpeed: (v) => this.speed(v),
+tabs: [{ value: 'overview', label: 'Overview' }, { value: 'files', label: 'Files' }, { value: 'peers', label: 'Peers' }, { value: 'trackers', label: 'Trackers' }], tab: s.tab, setTab: (v) => this.setState({ tab: v }),
+canSort: all.length > 1, sort: so, sortKey: so.key, setSort: (v) => this.setState({ sort: v || { key: 'added', dir: 'desc' } }),
+sortFields: [{ value: 'added', label: 'Date added' }, { value: 'name', label: 'Name' }, { value: 'mb', label: 'Size' }, { value: 'pct', label: 'Progress' }, { value: 'status', label: 'Status' }, { value: 'down', label: 'Download speed' }, { value: 'up', label: 'Upload speed' }, { value: 'ratio', label: 'Ratio' }],
+setSortKey: (e) => { const key = e.target.value; this.setState({ sort: { key, dir: (key === 'name' || key === 'status') ? 'asc' : 'desc' } }); },
+flipSort: () => this.setState({ sort: { key: so.key, dir: so.dir === 'asc' ? 'desc' : 'asc' } }),
+sortDirWord: textSort ? (so.dir === 'asc' ? 'A to Z' : 'Z to A') : so.key === 'added' ? (so.dir === 'asc' ? 'Oldest first' : 'Newest first') : so.key === 'mb' ? (so.dir === 'asc' ? 'Smallest first' : 'Largest first') : (so.dir === 'asc' ? 'Lowest first' : 'Highest first'),
+sortDirLabel: 'Change the sort order',
+tabOverview: s.tab === 'overview', tabFiles: s.tab === 'files', tabPeers: s.tab === 'peers', tabTrackers: s.tab === 'trackers',
+prios: [{ value: 'normal', label: 'Normal' }, { value: 'high', label: 'High' }, { value: 'max', label: 'First' }],
+addOpen: s.addOpen, addOpenFn: () => this.setState({ addOpen: true }), addClose: closeAdd,
+magnet: s.magnet, setMagnet: (e) => this.setState({ magnet: e.target.value }), pickFile: () => this.setState({ pickedFile: true }), addReady,
+addError: (dlgMagnet.length > 7 && !dlgOk && !s.pickedFile) ? 'This is not a full magnet link. It should start with magnet:?xt=urn:btih:' : undefined,
+savePath: paths[s.pathIdx], changePath: () => this.setState({ pathIdx: (s.pathIdx + 1) % paths.length }),
+addFiles: s.addFiles.map((x, i) => ({ name: x.name, size: this.size(x.mb), on: x.on, toggle: (next) => this.setState({ addFiles: s.addFiles.map((y, j) => j === i ? Object.assign({}, y, { on: next }) : y) }) })),
+addLabel: !addReady ? 'Paste a link to start' : chosen.length === 0 ? 'Select something' : 'Download ' + chosen.length + (chosen.length === 1 ? ' file, ' : ' files, ') + this.size(chosen.reduce((a, x) => a + x.mb, 0)),
+addConfirm: () => { if (addReady && chosen.length) addSintel(s.addFiles); },
+delOpen: del.length > 0, delFiles: s.delFiles, setDelFiles: (next) => this.setState({ delFiles: next }),
+delTitle: del.length > 1 ? 'Remove ' + del.length + ' torrents?' : 'Remove this torrent?',
+delDesc: del.length === 0 ? '' : (del.length > 1 ? 'They leave' : del[0].name + ' leaves') + ' the list. ' + (s.delFiles ? 'The downloaded files are deleted from your disk. This cannot be undone.' : 'The downloaded files stay on your disk.'),
+delLabel: s.delFiles ? 'Remove and delete files' : 'Remove', delClose: () => this.setState({ delIds: [] }),
+delConfirm: () => {
+this.setState({ torrents: s.torrents.filter((t) => s.delIds.indexOf(t.id) < 0), delIds: [], picked: s.picked.filter((id) => s.delIds.indexOf(id) < 0), selId: s.delIds.indexOf(s.selId) >= 0 ? null : s.selId });
+this.toast(del.length > 1 ? del.length + ' torrents removed' : 'Torrent removed', s.delFiles ? 'Files deleted' : 'Files kept on disk');
+},
+trkOpen: s.trkOpen, trkText: s.trkText, setTrkText: (e) => this.setState({ trkText: e.target.value }), trkAll: s.trkAll, setTrkAll: (next) => this.setState({ trkAll: next }),
+trkOpenOne: () => this.setState({ trkOpen: true, trkAll: false, trkText: '' }), trkOpenAll: () => this.setState({ trkOpen: true, trkAll: true, trkText: '' }), trkClose: () => this.setState({ trkOpen: false }),
+trkDesc: s.trkAll || !cur ? 'Trackers help find more peers. These are added to every torrent.' : 'Trackers help find more peers. These are added to ' + cur.name + '.',
+trkError: badLine >= 0 ? 'Line ' + (badLine + 1) + ' is not a tracker address.' : undefined,
+trkLabel: lines.length === 0 ? 'Type an address to start' : 'Add ' + lines.length + (lines.length === 1 ? ' tracker' : ' trackers'),
+trkConfirm: () => {
+if (!lines.length || badLine >= 0) return;
+const everyone = s.trkAll || !cur, extra = (t) => lines.filter((u) => !t.trackers.some((y) => y.url === u)).map((u) => this.mk.k(u, 'Not contacted yet', 'secondary', 'Just added'));
+this.setState({ trkOpen: false, globalTrackers: everyone ? s.globalTrackers.concat(lines) : s.globalTrackers, torrents: s.torrents.map((t) => (everyone || t.id === cur.id) ? Object.assign({}, t, { trackers: t.trackers.concat(extra(t)) }) : t) });
+this.toast(lines.length + (lines.length === 1 ? ' tracker added' : ' trackers added'), everyone ? 'To every torrent, and to new ones' : 'To ' + cur.name);
+},
+setOpen: !!s.draft, setOpenFn: () => this.setState({ draft: Object.assign({}, s.settings) }), setClose: () => this.setState({ draft: null }),
+setSave: () => { this.setState({ settings: d, draft: null }); this.toast('Settings saved', d.whenDone === 'shutdown' ? 'The PC shuts down when all downloads finish' : ''); },
+one: 1, maxConn: 2000, doneOptions: [{ value: 'nothing', label: 'Do nothing' }, { value: 'exit', label: 'Exit sTorrent' }, { value: 'sleep', label: 'Put the PC to sleep' }, { value: 'shutdown', label: 'Shut down the PC' }],
+cfg: Object.assign({}, d, {
+path: paths[d.pathIdx], changePath: () => draft({ pathIdx: (d.pathIdx + 1) % paths.length }),
+setAutostart: (next) => draft({ autostart: next }), setAwake: (next) => draft({ awake: next }),
+setConn: (e) => draft({ conn: e.target.value }), setConnEach: (e) => draft({ connEach: e.target.value }), setWhenDone: (e) => draft({ whenDone: e.target.value }),
+doneNote: { nothing: 'sTorrent keeps seeding.', exit: 'sTorrent closes itself.', sleep: 'You get 15 seconds to cancel first.', shutdown: 'You get 15 seconds to cancel first.' }[d.whenDone]
+}),
+toastOn: !!s.toast, toastTitle: s.toast ? s.toast.title : '', toastText: s.toast ? s.toast.text : ''
+};
+}
+}
+</script>
+</body>
+</html>

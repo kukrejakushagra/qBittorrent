@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>sTorrent: empty and error states</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="kds-tokens.css">
+<link rel="stylesheet" href="ds/kds/components/bundle.css">
+<script src="ds/kds/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:var(--foreground)}a:hover{color:var(--brand)}
+</style>
+</helmet>
+<div data-theme="light" style="width: 1280px; padding: 32px; display: flex; flex-direction: column; gap: 24px; box-sizing: border-box; background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 20px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.025em">Empty and error states</h1>
+<span style="color: var(--muted-foreground)">Each one says what happened and what to do next.</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px">
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">First run</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<x-import component-from-global-scope="KDS.EmptyState" size="compact" icon="download" title="No torrents yet" action-label="Add torrent" action-icon="plus" secondary-label="Open files" secondary-icon="file">Paste a magnet link in the search box, drop .torrent files anywhere in this window, or open them from your computer.</x-import>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">Search finds nothing</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<x-import component-from-global-scope="KDS.EmptyState" size="compact" variant="no-results" title="Nothing matches" action-label="Clear search and filters">No torrent or file name contains what you typed. Try fewer letters, or show all torrents.</x-import>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">Dragging files over the window</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<div style="display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 28px 16px; border: 2px dashed var(--brand); border-radius: 14px; background: var(--brand-soft); text-align: center"><span style="font-weight: 500">Drop to add 3 torrents</span><span style="font-size: 12px; line-height: 16px">They start at once and save to D:\Downloads.</span></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">No connection</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<x-import component-from-global-scope="KDS.Alert" tone="warning" variant="soft" title="No connection">Downloads and uploads resume when you are back online.</x-import><div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">ubuntu-26.04-desktop-amd64.iso</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">Waiting for a connection · 64% of 5.8 GB</span>
+<x-import component-from-global-scope="KDS.Progress" value="{{ v64 }}" size="sm" label="Waiting"></x-import>
+</div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">Files are missing</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Tears of Steel (2012) 1080p</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--destructive-text)">Error: files are missing from E:\Media</span>
+<x-import component-from-global-scope="KDS.Progress" value="{{ v100 }}" tone="danger" size="sm" label="Error"></x-import>
+</div><x-import component-from-global-scope="KDS.Alert" tone="danger" variant="soft" title="Files are missing">Reconnect the drive, then check the files again.</x-import><div style="display: flex; flex-wrap: wrap; gap: 8px"><x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="refresh">Check files again</x-import><x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="folder">Pick the folder</x-import></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">No seeds</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">openSUSE-Leap-16.0-DVD-x86_64.iso</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">Stalled at 12% of 4.4 GB · no seeds right now</span>
+<x-import component-from-global-scope="KDS.Progress" value="{{ v12 }}" tone="warning" size="sm" label="Stalled"></x-import>
+</div><x-import component-from-global-scope="KDS.Alert" tone="warning" variant="soft" title="Waiting for seeds">No seeds are online right now. The download continues when one appears.</x-import><div style="display: flex; flex-wrap: wrap; gap: 8px"><x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="plus">Add trackers</x-import></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">Not enough disk space</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<x-import component-from-global-scope="KDS.Alert" tone="danger" variant="soft" title="D: is almost full">This torrent needs 5.8 GB and D: has 3.7 GB free. It is paused until there is room.</x-import><div style="display: flex; flex-wrap: wrap; gap: 8px"><x-import component-from-global-scope="KDS.Button" variant="outline" size="sm" icon="folderPlus">Save somewhere else</x-import><x-import component-from-global-scope="KDS.Button" variant="ghost" size="sm">Choose fewer files</x-import></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">Broken magnet link</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<x-import component-from-global-scope="KDS.Input" icon="link" aria-label="Magnet link" default-value="magnet:?xt=urn" error="This is not a full magnet link. It should start with magnet:?xt=urn:btih:"></x-import>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">Broken .torrent file</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<x-import component-from-global-scope="KDS.Alert" tone="danger" variant="soft" title="1 of 3 files could not be added">holiday.torrent is damaged or is not a torrent file. The other 2 were added.</x-import>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">Already in your list</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<x-import component-from-global-scope="KDS.Alert" tone="info" variant="soft" title="You already have this torrent">Nothing was added twice. New trackers from the link were added to it.</x-import><div style="display: flex; flex-wrap: wrap; gap: 8px"><x-import component-from-global-scope="KDS.Button" variant="outline" size="sm">Show it</x-import></div>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">Tracker not working</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<div style="display: flex; align-items: center; gap: 12px">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<span style="font-family: var(--font-mono); font-size: 12px; line-height: 16px; overflow-wrap: anywhere">http://tracker.example.com:6969/announce</span>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">Connection timed out. Next try in 14 min</span>
+</div>
+<x-import component-from-global-scope="KDS.Badge" variant="danger">Not working</x-import>
+</div>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground)">Other trackers and DHT still find peers.</span>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0">
+<h2 style="margin: 0; font-size: 12px; line-height: 16px; font-weight: 500; letter-spacing: 0.025em; text-transform: uppercase; color: var(--muted-foreground)">Shutdown after downloads</h2>
+<div style="flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; gap: 12px; padding: 16px; border: 1px solid var(--border); border-radius: 18px; min-width: 0">
+<span style="font-size: 16px; line-height: 24px; font-weight: 600">All downloads finished</span><span style="color: var(--muted-foreground)">The PC shuts down in 15 s, as set in Settings.</span><x-import component-from-global-scope="KDS.Progress" value="{{ v64 }}" tone="warning" size="sm" label="Time left before shutdown"></x-import><div style="display: flex; flex-wrap: wrap; gap: 8px"><x-import component-from-global-scope="KDS.Button" variant="primary" size="sm">Cancel shutdown</x-import><x-import component-from-global-scope="KDS.Button" variant="ghost" size="sm">Shut down now</x-import></div>
+</div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":1200}}'>
+class Component extends DCLogic {
+componentDidMount() { document.documentElement.setAttribute('data-theme', 'light'); document.documentElement.setAttribute('data-kds-liquid', 'off'); }
+renderVals() { return { yes: true, v64: 64, v100: 100, v12: 12 }; }
+}
+</script>
+</body>
+</html>

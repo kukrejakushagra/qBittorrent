@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>sTorrent: right-click menus</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="kds-tokens.css">
+<link rel="stylesheet" href="ds/kds/components/bundle.css">
+<script src="ds/kds/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:var(--foreground)}a:hover{color:var(--brand)}
+</style>
+</helmet>
+<div data-theme="light" style="width: 1000px; height: 640px; padding: 32px; display: flex; flex-direction: column; gap: 24px; box-sizing: border-box; background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 20px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; letter-spacing: -0.025em">Right-click menus</h1>
+<span style="color: var(--muted-foreground)">Every action here is also on a visible button: the row's three-dot button, the selection bar, or the details panel.</span>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px">
+<div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-start">
+<h2 style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600">A torrent</h2>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); min-height: 32px">Right-click a row in the list or the table.</span>
+<x-import component-from-global-scope="KDS.DropdownMenu" inline="{{ yes }}" menu-variant="solid" items="{{ torrent }}"></x-import>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-start">
+<h2 style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600">Several selected torrents</h2>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); min-height: 32px">Right-click any ticked row. Actions apply to all of them.</span>
+<x-import component-from-global-scope="KDS.DropdownMenu" inline="{{ yes }}" menu-variant="solid" items="{{ many }}"></x-import>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px; align-items: flex-start">
+<h2 style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600">A file inside a torrent</h2>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); min-height: 32px">Right-click a file in the Files tab.</span>
+<x-import component-from-global-scope="KDS.DropdownMenu" inline="{{ yes }}" menu-variant="solid" items="{{ file }}"></x-import>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1000,"height":640}}'>
+class Component extends DCLogic {
+componentDidMount() { document.documentElement.setAttribute('data-theme', 'light'); document.documentElement.setAttribute('data-kds-liquid', 'off'); }
+renderVals() {
+const sep = { type: 'separator' };
+return {
+yes: true,
+torrent: [{ label: 'Pause', icon: 'pause' }, { label: 'Open download folder', icon: 'folder' }, { label: 'Copy magnet link', icon: 'link' }, { label: 'Copy name', icon: 'copy' }, sep,
+{ label: 'Move to another folder', icon: 'folderPlus' }, { label: 'Add trackers', icon: 'plus' }, { label: 'Check files again', icon: 'refresh' }, sep, { label: 'Remove', icon: 'trash', danger: true }],
+many: [{ label: 'Pause 3 torrents', icon: 'pause' }, { label: 'Resume 3 torrents', icon: 'play' }, sep, { label: 'Move to another folder', icon: 'folderPlus' }, { label: 'Add trackers', icon: 'plus' },
+{ label: 'Check files again', icon: 'refresh' }, sep, { label: 'Remove 3 torrents', icon: 'trash', danger: true }],
+file: [{ label: 'Open file', icon: 'open' }, { label: 'Open folder', icon: 'folder', description: 'With this file selected' }, { label: 'Copy name', icon: 'copy' }, sep,
+{ type: 'label', label: 'Download' }, { type: 'radio', group: 'prio', label: 'Skip this file', checked: false }, { type: 'radio', group: 'prio', label: 'Normal', checked: true },
+{ type: 'radio', group: 'prio', label: 'High', checked: false }, { type: 'radio', group: 'prio', label: 'First', checked: false }]
+};
+}
+}
+</script>
+</body>
+</html>

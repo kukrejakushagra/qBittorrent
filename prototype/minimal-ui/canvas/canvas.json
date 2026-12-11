@@ -1,0 +1,61 @@
+{
+  "v": 3,
+  "createdOnFiles": {
+    "v": 1,
+    "at": "2026-12-11T21:43:17Z"
+  },
+  "title": "sTorrent minimal UX prototype",
+  "launch": {
+    "view": "canvas"
+  },
+  "pages": [],
+  "boards": {
+    "Main.dc.html": {
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1280,
+      "title": "Main window",
+      "expand": "fill",
+      "is_interactive": true
+    },
+    "Mini.dc.html": {
+      "x": 1360,
+      "y": 0,
+      "w": 380,
+      "h": 360,
+      "title": "Mini view",
+      "is_interactive": true
+    },
+    "Menus.dc.html": {
+      "x": 1360,
+      "y": 480,
+      "w": 1000,
+      "h": 640,
+      "title": "Right-click menus"
+    },
+    "States.dc.html": {
+      "x": 0,
+      "y": 1400,
+      "w": 1280,
+      "h": 1200,
+      "title": "Empty and error states"
+    }
+  },
+  "order": [
+    "Main.dc.html",
+    "Mini.dc.html",
+    "Menus.dc.html",
+    "States.dc.html"
+  ],
+  "notes": {},
+  "designSystems": [
+    {
+      "title": "Kushagra Design System 2",
+      "namespace": "kds",
+      "artifact": "https://claude.ai/artifact/JV3krdTzC87x6W9VqMuf14",
+      "version": "1797007026-8742",
+      "copiedAt": "2026-12-11T21:43:17Z"
+    }
+  ]
+}

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>sTorrent: mini view</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="kds-tokens.css">
+<link rel="stylesheet" href="ds/kds/components/bundle.css">
+<script src="ds/kds/components/bundle.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body{margin:0}
+a{color:var(--foreground)}a:hover{color:var(--brand)}
+.st-max{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:9999px}
+.st-max:hover{background:var(--accent)}
+.st-max:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
+</style>
+</helmet>
+<div data-theme="light" style="width: 380px; height: 360px; display: flex; flex-direction: column; box-sizing: border-box; background: var(--background); color: var(--foreground); font-family: var(--font-sans); font-size: 14px; line-height: 20px">
+<header style="display: flex; align-items: center; gap: 4px; padding: 6px 6px 6px 16px; border-bottom: 1px solid var(--border)">
+<div style="flex: 1 1 0; min-width: 0; display: flex; flex-direction: column">
+<h1 style="margin: 0; font-size: 14px; line-height: 20px; font-weight: 600">sTorrent</h1>
+<span style="font-size: 12px; line-height: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums">{{ summary }}</span>
+</div>
+<a class="st-max" href="Main.dc.html" aria-label="Back to the full window"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"></path><path d="M9 21H3v-6"></path><path d="M21 3l-7 7"></path><path d="M3 21l7-7"></path></svg></a>
+<x-import component-from-global-scope="KDS.Button" variant="icon" icon="x" aria-label="Close to the tray"></x-import>
+</header>
+<div tabindex="0" aria-label="Torrents" style="flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 4px 16px">
+<sc-for list="{{ lines }}" as="t" hint-placeholder-count="6">
+<div style="display: flex; flex-direction: column; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--border)">
+<div style="display: flex; align-items: baseline; gap: 12px">
+<span style="flex: 1 1 0; min-width: 0; font-size: 13px; line-height: 18px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">{{ t.name }}</span>
+<span style="font-size: 12px; line-height: 16px; color: {{ t.color }}; font-variant-numeric: tabular-nums; white-space: nowrap">{{ t.word }}</span>
+</div>
+<x-import component-from-global-scope="KDS.Progress" value="{{ t.pct }}" paused="{{ t.paused }}" tone="{{ t.tone }}" size="xs" label="{{ t.name }}"></x-import>
+</div>
+</sc-for>
+</div>
+<footer style="padding: 8px 16px; border-top: 1px solid var(--border); font-size: 12px; line-height: 16px; color: var(--muted-foreground); font-variant-numeric: tabular-nums">{{ speeds }}</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":380,"height":360}}'>
+class Component extends DCLogic {
+componentDidMount() { document.documentElement.setAttribute('data-theme', 'light'); document.documentElement.setAttribute('data-kds-liquid', 'off'); this.timer = setInterval(() => this.tick(), 1000); }
+constructor(props) {
+super(props);
+const T = (name, state, mb, pct, down, up) => ({ name, state, mb, pct, down, up });
+this.state = { torrents: [
+T('ubuntu-26.04-desktop-amd64.iso', 'downloading', 5939, 64, 3.2, 0.12), T('Big Buck Bunny (2008) 4K', 'downloading', 1228, 31, 2.1, 0.04),
+T('openSUSE-Leap-16.0-DVD-x86_64.iso', 'stalled', 4480, 12, 0, 0), T('Tears of Steel (2012) 1080p', 'error', 545, 100, 0, 0),
+T('debian-13.2.0-amd64-netinst.iso', 'seeding', 702, 100, 0, 0.41), T('Fedora-Workstation-Live-43-1.6.x86_64.iso', 'seeding', 2355, 100, 0, 0.09),
+T('archlinux-2026.12.01-x86_64.iso', 'paused', 1331, 30, 0, 0), T('LibreOffice_25.8.3_Win_x86-64.msi', 'paused', 362, 100, 0, 0)
+] };
+}
+componentWillUnmount() { clearInterval(this.timer); }
+tick() {
+this.setState((s) => ({ torrents: s.torrents.map((t) => {
+if (t.state !== 'downloading') return t;
+const pct = Math.min(100, t.pct + (t.down / t.mb) * 100);
+return Object.assign({}, t, pct >= 100 ? { pct: 100, state: 'seeding', down: 0, up: 0.2 } : { pct });
+}) }));
+}
+speed(mbs) { return mbs >= 1 ? mbs.toFixed(1) + ' MB/s' : Math.round(mbs * 1024) + ' KB/s'; }
+renderVals() {
+const all = this.state.torrents, count = (state) => all.filter((t) => t.state === state).length;
+const lines = all.map((t) => {
+const pct = Math.floor(t.pct) + '%', mins = t.down ? Math.max(1, Math.round(((100 - t.pct) / 100) * t.mb / t.down / 60)) : 0;
+const word = { downloading: pct + ' · ' + this.speed(t.down) + ' · ' + mins + ' min', seeding: 'Seeding · ' + this.speed(t.up) + ' up', stalled: pct + ' · no seeds', error: 'Files missing', paused: 'Paused at ' + pct }[t.state];
+return { name: t.name, pct: t.pct, paused: t.state === 'paused', tone: { seeding: 'success', error: 'danger', stalled: 'warning' }[t.state] || 'brand', word, color: t.state === 'error' ? 'var(--destructive-text)' : 'var(--muted-foreground)' };
+});
+const errors = count('error');
+return {
+lines, summary: count('downloading') + ' downloading · ' + count('seeding') + ' seeding' + (errors ? ' · ' + errors + (errors === 1 ? ' error' : ' errors') : ''),
+speeds: this.speed(all.reduce((a, t) => a + t.down, 0)) + ' down · ' + this.speed(all.reduce((a, t) => a + t.up, 0)) + ' up'
+};
+}
+}
+</script>
+</body>
+</html>
