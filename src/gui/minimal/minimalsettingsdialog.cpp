@@ -154,6 +154,7 @@ namespace
             command += u" \"--profile=%1\""_s.arg(profile->rootPath().toString());
         if (!profile->configurationName().isEmpty())
             command += u" \"--configuration=%1\""_s.arg(profile->configurationName());
+        command += u" --start-hidden"_s;
 
         QDir().mkpath(QFileInfo(filePath).absolutePath());
         QFile file {filePath};

@@ -52,6 +52,7 @@ struct QBtCommandLineParameters
 #ifndef DISABLE_GUI
     bool noSplash = false;
     bool classicUI = false;
+    bool startHidden = false;
 #elif !defined(Q_OS_WIN)
     bool shouldDaemonize = false;
 #endif

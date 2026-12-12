@@ -315,6 +315,7 @@ namespace
 #else
     constexpr const BoolOption NO_SPLASH_OPTION {u"no-splash"};
     constexpr const BoolOption CLASSIC_UI_OPTION {u"classic-ui"};
+    constexpr const BoolOption START_HIDDEN_OPTION {u"start-hidden"};
 #endif
     constexpr const IntOption WEBUI_PORT_OPTION {u"webui-port"};
     constexpr const IntOption TORRENTING_PORT_OPTION {u"torrenting-port"};
@@ -382,6 +383,7 @@ namespace
 #ifndef DISABLE_GUI
             + NO_SPLASH_OPTION.usage() + wrapText(QCoreApplication::translate("CMD Options", "Disable splash screen")) + u'\n'
             + CLASSIC_UI_OPTION.usage() + wrapText(QCoreApplication::translate("CMD Options", "Show the classic qBittorrent window instead of the minimal one")) + u'\n'
+            + START_HIDDEN_OPTION.usage() + wrapText(QCoreApplication::translate("CMD Options", "Start without a window, in the notification area")) + u'\n'
 #elif !defined(Q_OS_WIN)
             + DAEMON_OPTION.usage() + wrapText(QCoreApplication::translate("CMD Options", "Run in daemon-mode (background)")) + u'\n'
 #endif
@@ -429,6 +431,7 @@ QBtCommandLineParameters::QBtCommandLineParameters(const QProcessEnvironment &en
 #ifndef DISABLE_GUI
     , noSplash(NO_SPLASH_OPTION.value(env))
     , classicUI(CLASSIC_UI_OPTION.value(env))
+    , startHidden(START_HIDDEN_OPTION.value(env))
 #elif !defined(Q_OS_WIN)
     , shouldDaemonize(DAEMON_OPTION.value(env))
 #endif
@@ -494,6 +497,10 @@ QBtCommandLineParameters parseCommandLine(const QStringList &args)
             else if (arg == CLASSIC_UI_OPTION)
             {
                 result.classicUI = true;
+            }
+            else if (arg == START_HIDDEN_OPTION)
+            {
+                result.startHidden = true;
             }
 #elif !defined(Q_OS_WIN)
             else if (arg == DAEMON_OPTION)

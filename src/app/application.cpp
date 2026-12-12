@@ -959,7 +959,8 @@ int Application::exec()
     });
     desktopIntegrationMenu->addAction(actionExit);
 
-    const bool isHidden = m_desktopIntegration->isActive() && (startUpWindowState() == WindowState::Hidden);
+    const bool isHidden = m_desktopIntegration->isActive()
+        && ((startUpWindowState() == WindowState::Hidden) || commandLineArgs().startHidden);
 #else
     const bool isHidden = false;
 #endif

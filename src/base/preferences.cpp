@@ -498,7 +498,7 @@ void Preferences::setWinStartup(const bool b)
     {
         const QString configuration = Profile::instance()->configurationName();
 
-        const auto cmd = uR"("%1" "--profile=%2" "--configuration=%3")"_s
+        const auto cmd = uR"("%1" "--profile=%2" "--configuration=%3" --start-hidden)"_s
                 .arg(Path(qApp->applicationFilePath()).toString(), profilePath.toString(), configuration);
         settings.setValue(profileID, cmd);
     }
