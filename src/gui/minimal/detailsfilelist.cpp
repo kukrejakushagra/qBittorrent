@@ -579,8 +579,12 @@ void DetailsFileList::focusInEvent(QFocusEvent *event)
 {
     m_focusVisible = MinimalTheme::isKeyboardFocus(event->reason(), m_focusVisible);
     QListView::focusInEvent(event);
-    if (!currentIndex().isValid() && (fileCount() > 0))
-        setCurrentIndex(m_model->index(0));
+    // The keyboard needs a row to start from: the first one that is in view. A mouse click picks its own row.
+    if (m_focusVisible && !currentIndex().isValid() && (fileCount() > 0))
+    {
+        const QModelIndex firstVisible = indexAt(QPoint(1, 1));
+        setCurrentIndex(firstVisible.isValid() ? firstVisible : m_model->index(0));
+    }
     viewport()->update();
 }
 

@@ -48,10 +48,37 @@ int DetailsText::lineHeight(const QFont &font)
     return 24;
 }
 
-QStringList DetailsText::breakLines(const QString &text, const QFont &font, const int width, const int maxLines)
+namespace
 {
-    if (text.isEmpty())
+    // Names such as "Some.Long.Name-GROUP" have no spaces. A zero-width space after each separator lets
+    // a line end there, which reads better than a break in the middle of a word.
+    QString withBreakPoints(const QString &text)
+    {
+        QString result;
+        result.reserve(text.size() + 16);
+        for (qsizetype i = 0; i < text.size(); ++i)
+        {
+            const QChar c = text.at(i);
+            result.append(c);
+            const bool isSeparator = (c == u'.') || (c == u'_') || (c == u'-') || (c == u'/') || (c == u'\\') || (c == u':');
+            if (isSeparator && ((i + 1) < text.size()) && !text.at(i + 1).isSpace())
+                result.append(QChar(0x200B));
+        }
+        return result;
+    }
+
+    QString originalTextFrom(const QString &text, const qsizetype start)
+    {
+        return text.mid(start).remove(QChar(0x200B));
+    }
+}
+
+QStringList DetailsText::breakLines(const QString &originalText, const QFont &font, const int width, const int maxLines)
+{
+    if (originalText.isEmpty())
         return {};
+
+    const QString text = withBreakPoints(originalText);
 
     QTextOption option;
     option.setWrapMode(QTextOption::WrapAtWordBoundaryOrAnywhere);
@@ -72,10 +99,10 @@ QStringList DetailsText::breakLines(const QString &text, const QFont &font, cons
         if ((maxLines > 0) && (lines.size() == (maxLines - 1)) && ((start + line.textLength()) < text.size()))
         {
             // the last line that is allowed, and more text follows
-            lines.append(QFontMetricsF(font).elidedText(text.mid(start), Qt::ElideRight, lineWidth));
+            lines.append(QFontMetricsF(font).elidedText(originalTextFrom(text, start), Qt::ElideRight, lineWidth));
             break;
         }
-        lines.append(text.mid(start, line.textLength()).trimmed());
+        lines.append(text.mid(start, line.textLength()).remove(QChar(0x200B)).trimmed());
     }
     layout.endLayout();
     return lines;

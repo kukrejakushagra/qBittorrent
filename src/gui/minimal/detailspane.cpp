@@ -827,8 +827,7 @@ void DetailsPane::refreshOverview(const MinimalUtils::TorrentSummary &summary)
         m_pages.at(static_cast<int>(Tab::Overview))->updateGeometry();
     }
 
-    const bool showChart = (summary.state == SimpleState::Downloading) || (summary.state == SimpleState::Seeding)
-            || (summary.state == SimpleState::Stalled);
+    const bool showChart = (summary.state == SimpleState::Downloading) || (summary.state == SimpleState::Seeding);
     if (showChart && m_speedHistory)
         m_chart->setSeries(m_speedHistory->downloadHistory(m_torrent->id()), m_speedHistory->uploadHistory(m_torrent->id()));
     if (m_chartBox->isHidden() == showChart)
