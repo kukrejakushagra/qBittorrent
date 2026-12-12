@@ -1,0 +1,15 @@
+[Desktop Entry]
+Categories=Network;FileTransfer;P2P;Qt;
+Exec=storrent %U
+GenericName=BitTorrent client
+Comment=Download and share files over BitTorrent
+Icon=storrent
+MimeType=application/x-bittorrent;x-scheme-handler/magnet;
+Name=sTorrent
+Terminal=false
+TryExec=storrent
+Type=Application
+StartupNotify=false
+StartupWMClass=storrent
+Keywords=bittorrent;torrent;magnet;download;p2p;
+SingleMainWindow=true
