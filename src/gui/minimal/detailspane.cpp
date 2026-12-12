@@ -33,9 +33,11 @@
 
 #include <QBoxLayout>
 #include <QDate>
+#include <QEvent>
 #include <QFuture>
 #include <QLayout>
 #include <QLocale>
+#include <QMargins>
 #include <QPainter>
 #include <QPointer>
 #include <QScrollArea>
@@ -72,6 +74,10 @@ using MinimalUtils::SimpleState;
 namespace
 {
     const int PANE_RADIUS = 24;
+    // The rows of the file list reach 8 px into the padding of the pane, so that their checkboxes line up with
+    // the text above. So the pane has 8 px less padding at the sides, and everything else has 8 px more.
+    const int SIDE_PADDING = 12;
+    const int SIDE_INSET = 8;
     const int MAX_SHOWN_PEERS = 50;
     const int STALLED_SECONDS_BEFORE_BANNER = 5;
 
@@ -122,13 +128,14 @@ namespace
 
         int heightForWidth(const int width) const override
         {
-            return arrange(QRect(0, 0, width, 0), false);
+            const QMargins margins = contentsMargins();
+            return arrange(QRect(0, 0, (width - margins.left() - margins.right()), 0), false) + margins.top() + margins.bottom();
         }
 
         void setGeometry(const QRect &rect) override
         {
             QLayout::setGeometry(rect);
-            arrange(rect, true);
+            arrange(rect.marginsRemoved(contentsMargins()), true);
         }
 
         QSize sizeHint() const override
@@ -144,7 +151,8 @@ namespace
                 width += item->sizeHint().width();
                 height = std::max(height, item->sizeHint().height());
             }
-            return {width, height};
+            const QMargins margins = contentsMargins();
+            return {(width + margins.left() + margins.right()), (height + margins.top() + margins.bottom())};
         }
 
         QSize minimumSize() const override
@@ -155,7 +163,8 @@ namespace
                 if (!item->isEmpty())
                     size = size.expandedTo(item->minimumSize());
             }
-            return size;
+            const QMargins margins = contentsMargins();
+            return {(size.width() + margins.left() + margins.right()), (size.height() + margins.top() + margins.bottom())};
         }
 
     private:
@@ -226,7 +235,32 @@ namespace
         {
             return {200, 96};
         }
+
+    protected:
+        bool event(QEvent *event) override
+        {
+            // QScrollArea keeps a change of the size of its content to itself. The pane must learn of it,
+            // because its own height follows the content.
+            if (event->type() == QEvent::LayoutRequest)
+                updateGeometry();
+            return QScrollArea::event(event);
+        }
+
+        bool viewportEvent(QEvent *event) override
+        {
+            if (event->type() == QEvent::LayoutRequest)
+                updateGeometry();
+            return QScrollArea::viewportEvent(event);
+        }
     };
+
+    QLayout *inset(QWidget *widget)
+    {
+        auto *layout = new QHBoxLayout;
+        layout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
+        layout->addWidget(widget);
+        return layout;
+    }
 
     ThemedLabel *createNoteLabel(QWidget *parent)
     {
@@ -315,7 +349,7 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
     titleLayout->addLayout(statusLayout);
 
     auto *headerLayout = new QHBoxLayout;
-    headerLayout->setContentsMargins(0, 0, 0, 0);
+    headerLayout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
     headerLayout->setSpacing(8);
     headerLayout->addLayout(titleLayout, 1);
     headerLayout->addWidget(closeButton, 0, Qt::AlignTop);
@@ -346,6 +380,7 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
     connect(m_recheckButton, &QAbstractButton::clicked, this, &DetailsPane::checkFilesAgain);
 
     auto *buttonLayout = new FlowLayout(8);
+    buttonLayout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
     buttonLayout->addWidget(m_openFolderButton);
     buttonLayout->addWidget(m_toggleButton);
     buttonLayout->addWidget(m_recheckButton);
@@ -371,13 +406,13 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
     m_pages = {createOverviewPage(), createFilesPage(), createPeersPage(), createTrackersPage()};
 
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(20, 16, 20, 20);
+    layout->setContentsMargins(SIDE_PADDING, 16, SIDE_PADDING, 20);
     layout->setSpacing(12);
     layout->addLayout(headerLayout);
-    layout->addWidget(m_banner);
-    layout->addWidget(m_errorDetailLabel);
+    layout->addLayout(inset(m_banner));
+    layout->addLayout(inset(m_errorDetailLabel));
     layout->addLayout(buttonLayout);
-    layout->addWidget(m_tabs);
+    layout->addLayout(inset(m_tabs));
     for (QWidget *page : asConst(m_pages))
         layout->addWidget(page, 1);
     layout->addStretch(0);
@@ -551,7 +586,7 @@ QWidget *DetailsPane::createOverviewPage()
     m_noChartLabel->hide();
 
     auto *layout = new QVBoxLayout(content);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
     layout->setSpacing(12);
     layout->addWidget(m_facts);
     layout->addWidget(m_chartBox);
@@ -575,17 +610,12 @@ QWidget *DetailsPane::createFilesPage()
     m_noFilesLabel->setText(tr("The file list shows when sTorrent has the torrent details. This needs at least one peer."));
     m_noFilesLabel->hide();
 
-    // The rows reach 8 px into the padding of the pane, so that the checkboxes line up with the text above.
-    auto *listLayout = new QHBoxLayout;
-    listLayout->setContentsMargins(-8, 0, -8, 0);
-    listLayout->addWidget(m_fileList);
-
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(8);
-    layout->addWidget(m_filesHint);
-    layout->addWidget(m_noFilesLabel);
-    layout->addLayout(listLayout, 1);
+    layout->addLayout(inset(m_filesHint));
+    layout->addLayout(inset(m_noFilesLabel));
+    layout->addWidget(m_fileList, 1);
     layout->addStretch(0);
     return page;
 }
@@ -606,7 +636,7 @@ QWidget *DetailsPane::createPeersPage()
     m_peerNote = createNoteLabel(page);
 
     auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
     layout->setSpacing(10);
     layout->addWidget(m_peerList, 1);
     layout->addWidget(m_peerNote);
@@ -650,7 +680,7 @@ QWidget *DetailsPane::createTrackersPage()
     buttonLayout->addWidget(m_addToAllButton);
 
     auto *layout = new QVBoxLayout(page);
-    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
     layout->setSpacing(12);
     layout->addWidget(m_trackerList, 1);
     layout->addWidget(m_trackerNote);
@@ -794,14 +824,19 @@ void DetailsPane::refreshOverview(const MinimalUtils::TorrentSummary &summary)
     {
         m_shownFacts = facts;
         m_facts->setItems(facts);
+        m_pages.at(static_cast<int>(Tab::Overview))->updateGeometry();
     }
 
     const bool showChart = (summary.state == SimpleState::Downloading) || (summary.state == SimpleState::Seeding)
             || (summary.state == SimpleState::Stalled);
     if (showChart && m_speedHistory)
         m_chart->setSeries(m_speedHistory->downloadHistory(m_torrent->id()), m_speedHistory->uploadHistory(m_torrent->id()));
-    m_chartBox->setVisible(showChart);
-    m_noChartLabel->setVisible(!showChart);
+    if (m_chartBox->isHidden() == showChart)
+    {
+        m_chartBox->setVisible(showChart);
+        m_noChartLabel->setVisible(!showChart);
+        m_pages.at(static_cast<int>(Tab::Overview))->updateGeometry();
+    }
 }
 
 void DetailsPane::refreshFiles()
@@ -967,7 +1002,12 @@ void DetailsPane::updatePeerNote(const int shownCount, const int totalCount)
 
     if (shownCount > 0)
     {
-        m_peerNote->setText(tr("Showing %1 of %n connected peers.", nullptr, totalCount).arg(shownCount));
+        if (shownCount < totalCount)
+            m_peerNote->setText(tr("Showing %1 of %2 connected peers.").arg(shownCount).arg(totalCount));
+        else if (totalCount == 1)
+            m_peerNote->setText(tr("1 connected peer."));
+        else
+            m_peerNote->setText(tr("%1 connected peers.").arg(totalCount));
         return;
     }
 
