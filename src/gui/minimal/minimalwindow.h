@@ -28,11 +28,47 @@
 
 #pragma once
 
+#include <QElapsedTimer>
+#include <QList>
+#include <QPointer>
 #include <QStringList>
 #include <QWidget>
 
+#include "base/bittorrent/infohash.h"
+#include "base/settingvalue.h"
 #include "gui/guiapplicationcomponent.h"
 #include "gui/windowstate.h"
+#include "minimalutils.h"
+
+class QComboBox;
+class QHBoxLayout;
+class QMimeData;
+class QSplitter;
+class QTimer;
+
+namespace BitTorrent
+{
+    class Torrent;
+}
+
+class Banner;
+class CardFrame;
+class DetailsPane;
+class EmptyState;
+class FilterChip;
+class IconButton;
+class MinimalFilterModel;
+class MinimalTray;
+class MiniWindow;
+class PillButton;
+class SearchField;
+class SegmentedControl;
+class SpeedHistory;
+class ThemedLabel;
+class ToastWidget;
+class TorrentAdder;
+class TorrentListView;
+class TorrentTableView;
 
 // The main window of the minimal interface.
 class MinimalWindow final : public GUIApplicationComponent<QWidget>
@@ -44,11 +80,167 @@ public:
     explicit MinimalWindow(IGUIApplication *app, WindowState initialState = WindowState::Normal);
     ~MinimalWindow() override;
 
-    // Shows the window and brings it to the front.
+    // Shows the window and brings it to the front. It leaves the mini view.
     void activate();
     // Saves the window state and stops timers. Called once before the application exits.
     void cleanup();
     // Handles magnet links and .torrent files that come from the command line,
     // from a second launch, or from the browser.
     void addTorrentSources(const QStringList &sources);
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dragLeaveEvent(QDragLeaveEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
+
+private:
+    enum class NoticeKind
+    {
+        None,
+        AddFailed,
+        Duplicate,
+        NotEnoughSpace
+    };
+
+    class DropOverlay;
+
+    // building
+    QWidget *createHeader();
+    QWidget *createMagnetStrip();
+    QWidget *createFilterRow();
+    QWidget *createSelectionBar();
+    QWidget *createMainArea();
+    void createShortcuts();
+    void connectViews();
+    void connectHelpers();
+
+    // state
+    void loadState();
+    void saveState();
+    void scheduleRefresh();
+    void refresh();
+    void refreshSpeedLine();
+    void arrangeRows();
+    void setView(const QString &view);
+    void setSorting(MinimalUtils::SortField field, Qt::SortOrder order);
+    void handleSearchTextChanged(const QString &text);
+    void clearSearchAndFilters();
+    void showToast(const QString &title, const QString &text = {});
+
+    // details pane
+    void openDetails(BitTorrent::Torrent *torrent);
+    void toggleDetails(BitTorrent::Torrent *torrent);
+    void closeDetails();
+    void revealTorrent(BitTorrent::Torrent *torrent);
+
+    // actions on torrents
+    QList<BitTorrent::Torrent *> selectionOr(BitTorrent::Torrent *focusedTorrent) const;
+    void pauseTorrents(const QList<BitTorrent::Torrent *> &torrents, bool withToast);
+    void resumeTorrents(const QList<BitTorrent::Torrent *> &torrents, bool withToast);
+    void toggleTorrents(const QList<BitTorrent::Torrent *> &torrents);
+    void removeTorrents(const QList<BitTorrent::Torrent *> &torrents);
+    void openTorrentFolder(BitTorrent::Torrent *torrent);
+    void moveTorrents(const QList<BitTorrent::Torrent *> &torrents, bool startAfterwards = false);
+    void addTrackers(const QList<BitTorrent::Torrent *> &torrents, bool toAllTorrents);
+    void recheckTorrents(const QList<BitTorrent::Torrent *> &torrents);
+    void showTorrentMenu(BitTorrent::Torrent *torrent, const QPoint &globalPos, bool alignEnd);
+
+    // window level actions
+    void showMoreMenu();
+    void showSettings();
+    void showAbout();
+    void openDefaultFolder();
+    void showMiniView();
+    void leaveMiniView();
+    void exitApplication();
+    void pasteFromClipboard();
+    void handleEscape();
+
+    // notices above the list
+    void showNotice(NoticeKind kind, const QString &title, const QString &text
+            , const QString &primaryAction, const QString &secondaryAction);
+    void hideNotice();
+    void handleNoticePrimaryAction();
+    void handleNoticeSecondaryAction();
+
+    // drag and drop
+    static QStringList sourcesFromMimeData(const QMimeData *mimeData);
+
+    MinimalFilterModel *m_model = nullptr;
+    SpeedHistory *m_speedHistory = nullptr;
+    TorrentAdder *m_adder = nullptr;
+    MinimalTray *m_tray = nullptr;
+    MiniWindow *m_miniWindow = nullptr;
+
+    // header
+    QHBoxLayout *m_headerTopRow = nullptr;
+    QHBoxLayout *m_headerSecondRow = nullptr;
+    ThemedLabel *m_titleLabel = nullptr;
+    SearchField *m_searchField = nullptr;
+    SegmentedControl *m_viewSwitch = nullptr;
+    PillButton *m_miniButton = nullptr;
+    PillButton *m_openFilesButton = nullptr;
+    PillButton *m_addButton = nullptr;
+    IconButton *m_settingsButton = nullptr;
+    IconButton *m_moreButton = nullptr;
+    bool m_headerIsNarrow = false;
+    bool m_miniButtonFits = true;
+
+    // strips under the header
+    Banner *m_offlineBanner = nullptr;
+    QWidget *m_magnetStrip = nullptr;
+    QWidget *m_magnetError = nullptr;
+
+    // filter row
+    QHBoxLayout *m_filterTopRow = nullptr;
+    QHBoxLayout *m_filterSecondRow = nullptr;
+    QList<FilterChip *> m_chips;
+    ThemedLabel *m_speedLabel = nullptr;
+    QWidget *m_sortControls = nullptr;
+    QComboBox *m_sortCombo = nullptr;
+    PillButton *m_orderButton = nullptr;
+    bool m_filterIsNarrow = false;
+
+    // selection bar
+    QWidget *m_selectionBar = nullptr;
+    ThemedLabel *m_selectionLabel = nullptr;
+
+    // main area
+    QSplitter *m_splitter = nullptr;
+    Banner *m_notice = nullptr;
+    CardFrame *m_card = nullptr;
+    TorrentListView *m_listView = nullptr;
+    TorrentTableView *m_tableView = nullptr;
+    EmptyState *m_noTorrentsState = nullptr;
+    EmptyState *m_noMatchState = nullptr;
+    QWidget *m_detailsHolder = nullptr;
+    DetailsPane *m_details = nullptr;
+
+    ToastWidget *m_toast = nullptr;
+    DropOverlay *m_dropOverlay = nullptr;
+
+    QTimer *m_refreshTimer = nullptr;
+    QTimer *m_noticeTimer = nullptr;
+    NoticeKind m_noticeKind = NoticeKind::None;
+    BitTorrent::TorrentID m_noticeTorrentID;
+
+    QString m_view;
+    bool m_offline = false;
+    int m_notListeningCount = 0;
+    bool m_forceExit = false;
+    bool m_isCleanedUp = false;
+    bool m_openNextAdded = false;
+    QElapsedTimer m_openNextAddedClock;
+    BitTorrent::TorrentID m_lastAddedID;
+    QElapsedTimer m_lastAddedClock;
+
+    SettingValue<QByteArray> m_storeGeometry;
+    SettingValue<QString> m_storeView;
+    SettingValue<int> m_storeSortField;
+    SettingValue<int> m_storeSortOrder;
+    SettingValue<int> m_storeDetailsTab;
+    SettingValue<int> m_storeDetailsWidth;
 };

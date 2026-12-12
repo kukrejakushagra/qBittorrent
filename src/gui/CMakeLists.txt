@@ -294,6 +294,18 @@ target_sources(qbt_gui PRIVATE
 
 target_sources(qbt_gui INTERFACE about.qrc)
 
+# sTorrent minimal interface: the main window, its model and its two views
+target_sources(qbt_gui PRIVATE
+    minimal/minimalfiltermodel.cpp
+    minimal/minimalfiltermodel.h
+    minimal/torrentcarddelegate.cpp
+    minimal/torrentcarddelegate.h
+    minimal/torrentlistview.cpp
+    minimal/torrentlistview.h
+    minimal/torrenttableview.cpp
+    minimal/torrenttableview.h
+)
+
 # sTorrent: the theme and the widget kit of the minimal interface
 target_sources(qbt_gui PRIVATE
     minimal/minimaltheme.h

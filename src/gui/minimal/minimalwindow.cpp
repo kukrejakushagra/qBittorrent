@@ -28,21 +28,264 @@
 
 #include "minimalwindow.h"
 
+#include <algorithm>
+
+#include <QApplication>
+#include <QClipboard>
+#include <QCloseEvent>
+#include <QComboBox>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFileDialog>
+#include <QHBoxLayout>
 #include <QLabel>
+#include <QMimeData>
+#include <QPainter>
+#include <QPainterPath>
+#include <QShortcut>
+#include <QSplitter>
+#include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
+#include "base/bittorrent/session.h"
+#include "base/bittorrent/sessionstatus.h"
+#include "base/bittorrent/torrent.h"
 #include "base/global.h"
+#include "base/path.h"
+#include "base/utils/misc.h"
+#include "base/version.h"
 #include "gui/interfaces/iguiapplication.h"
+#include "gui/transferlistmodel.h"
+#include "gui/uithememanager.h"
+#include "gui/utils.h"
+#include "detailspane.h"
+#include "minimaladdtrackersdialog.h"
+#include "minimalfiltermodel.h"
+#include "minimalremovedialog.h"
+#include "minimalsettingsdialog.h"
+#include "minimaltheme.h"
+#include "minimaltray.h"
+#include "miniwindow.h"
+#include "speedhistory.h"
+#include "torrentadder.h"
+#include "torrentlistview.h"
+#include "torrentsummary.h"
+#include "torrenttableview.h"
+#include "widgets/banner.h"
+#include "widgets/cardframe.h"
+#include "widgets/emptystate.h"
+#include "widgets/filterchip.h"
+#include "widgets/iconbutton.h"
+#include "widgets/keyvaluelist.h"
+#include "widgets/minimaldialog.h"
+#include "widgets/minimalmenu.h"
+#include "widgets/pillbutton.h"
+#include "widgets/searchfield.h"
+#include "widgets/segmentedcontrol.h"
+#include "widgets/themedlabel.h"
+#include "widgets/toastwidget.h"
+
+namespace
+{
+    const QString STORRENT_VERSION = u"1.0.0"_s;
+    const QString SOURCE_CODE_URL = u"https://github.com/kukrejakushagra/qBittorrent"_s;
+
+    const QString VIEW_LIST = u"list"_s;
+    const QString VIEW_TABLE = u"table"_s;
+
+    const int WINDOW_PADDING = 20;
+    const int DETAILS_MIN_WIDTH = 360;
+    const int DETAILS_MAX_WIDTH = 420;
+    const int SEARCH_MAX_WIDTH = 480;
+    const int SEARCH_MIN_WIDTH = 260;
+    // The window says "No connection" only after the session has not listened for this many updates in a row.
+    const int NOT_LISTENING_LIMIT = 4;
+    const int NOTICE_DURATION = 20000;  // milliseconds
+    const int OPEN_ADDED_WINDOW = 15000;  // milliseconds
+
+#define SETTINGS_KEY(name) (u"MinimalUI/" name ""_s)
+
+    // A widget that fills itself with one theme colour.
+    class TokenPanel final : public QWidget
+    {
+    public:
+        explicit TokenPanel(const MinimalTheme::Token token, QWidget *parent = nullptr)
+            : QWidget(parent)
+            , m_token {token}
+        {
+            MinimalTheme::follow(this);
+        }
+
+    protected:
+        void paintEvent([[maybe_unused]] QPaintEvent *event) override
+        {
+            QPainter painter {this};
+            painter.fillRect(rect(), MinimalTheme::color(m_token));
+        }
+
+    private:
+        MinimalTheme::Token m_token;
+    };
+
+    void clearLayout(QLayout *layout)
+    {
+        // The widgets stay alive; only the layout items go.
+        while (QLayoutItem *item = layout->takeAt(0))
+            delete item;
+    }
+
+    QString nativePath(const Path &path)
+    {
+        return path.toString();
+    }
+
+    QList<BitTorrent::TorrentID> idsOf(const QList<BitTorrent::Torrent *> &torrents)
+    {
+        QList<BitTorrent::TorrentID> result;
+        result.reserve(torrents.size());
+        for (const BitTorrent::Torrent *torrent : torrents)
+            result.append(torrent->id());
+        return result;
+    }
+
+    QList<BitTorrent::Torrent *> torrentsOf(const QList<BitTorrent::TorrentID> &ids)
+    {
+        QList<BitTorrent::Torrent *> result;
+        result.reserve(ids.size());
+        for (const BitTorrent::TorrentID &id : ids)
+        {
+            if (BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(id))
+                result.append(torrent);
+        }
+        return result;
+    }
+}
+
+// What the window shows while files or a magnet link are dragged over it.
+class MinimalWindow::DropOverlay final : public QWidget
+{
+public:
+    explicit DropOverlay(QWidget *parent)
+        : QWidget(parent)
+    {
+        setAttribute(Qt::WA_TransparentForMouseEvents);
+        MinimalTheme::follow(this);
+        hide();
+    }
+
+    void setTexts(const QString &title, const QString &text)
+    {
+        m_title = title;
+        m_text = text;
+        update();
+    }
+
+protected:
+    void paintEvent([[maybe_unused]] QPaintEvent *event) override
+    {
+        QPainter painter {this};
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.fillRect(rect(), MinimalTheme::color(MinimalTheme::Background, 0.8));
+
+        const QRectF box = QRectF(rect()).adjusted(WINDOW_PADDING, WINDOW_PADDING, -WINDOW_PADDING, -WINDOW_PADDING);
+        QPen pen {MinimalTheme::color(MinimalTheme::Brand), 2, Qt::DashLine};
+        pen.setDashPattern({4, 3});
+        painter.setPen(pen);
+        painter.setBrush(MinimalTheme::color(MinimalTheme::BrandSoft));
+        painter.drawRoundedRect(box, 14, 14);
+
+        const QFont titleFont = MinimalTheme::font(MinimalTheme::FontRole::BodyMedium);
+        const QFont textFont = MinimalTheme::font(MinimalTheme::FontRole::Small);
+        const QRectF titleRect {box.left(), (box.center().y() - 24), box.width(), 20};
+        const QRectF textRect {box.left(), (box.center().y() + 4), box.width(), 16};
+        painter.setPen(MinimalTheme::color(MinimalTheme::Foreground));
+        painter.setFont(titleFont);
+        painter.drawText(titleRect, (Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine), m_title);
+        painter.setFont(textFont);
+        painter.drawText(textRect, (Qt::AlignHCenter | Qt::AlignVCenter | Qt::TextSingleLine), m_text);
+    }
+
+private:
+    QString m_title;
+    QString m_text;
+};
 
 MinimalWindow::MinimalWindow(IGUIApplication *app, const WindowState initialState)
     : GUIApplicationComponent(app)
+    , m_storeGeometry {SETTINGS_KEY(u"Geometry")}
+    , m_storeView {SETTINGS_KEY(u"View")}
+    , m_storeSortField {SETTINGS_KEY(u"SortField")}
+    , m_storeSortOrder {SETTINGS_KEY(u"SortOrder")}
+    , m_storeDetailsTab {SETTINGS_KEY(u"DetailsTab")}
+    , m_storeDetailsWidth {SETTINGS_KEY(u"DetailsWidth")}
 {
+    // The theme comes first: the widgets read fonts and colours from it when they are created.
+    MinimalTheme::apply();
+
     setWindowTitle(u"sTorrent"_s);
-    resize(1280, 800);
+    setWindowIcon(UIThemeManager::instance()->getIcon(u"qbittorrent"_s));
     setMinimumSize(720, 480);
+    setAcceptDrops(true);
+
+    m_model = new MinimalFilterModel(new TransferListModel(this), this);
+    m_speedHistory = new SpeedHistory(this);
+    m_adder = new TorrentAdder(this);
+    m_tray = new MinimalTray(app, this);
+    // The mini view is a window of its own, so that it stays when this window hides.
+    m_miniWindow = new MiniWindow;
+
+    m_refreshTimer = new QTimer(this);
+    m_refreshTimer->setSingleShot(true);
+    m_refreshTimer->setInterval(0);
+    connect(m_refreshTimer, &QTimer::timeout, this, &MinimalWindow::refresh);
+
+    m_noticeTimer = new QTimer(this);
+    m_noticeTimer->setSingleShot(true);
+    m_noticeTimer->setInterval(NOTICE_DURATION);
+    connect(m_noticeTimer, &QTimer::timeout, this, &MinimalWindow::hideNotice);
 
     auto *layout = new QVBoxLayout(this);
-    layout->addWidget(new QLabel(u"sTorrent"_s, this), 0, Qt::AlignCenter);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(0);
+    layout->addWidget(createHeader());
+
+    auto *headerLine = new TokenPanel(MinimalTheme::Border, this);
+    headerLine->setFixedHeight(1);
+    layout->addWidget(headerLine);
+
+    m_offlineBanner = new Banner(Banner::Tone::Warning, Banner::Variant::Strip, this);
+    m_offlineBanner->setTitle(tr("No connection"));
+    m_offlineBanner->setText(tr("Downloads and uploads resume when you are back online."));
+    m_offlineBanner->hide();
+    layout->addWidget(m_offlineBanner);
+
+    layout->addWidget(createMagnetStrip());
+
+    m_magnetError = new QWidget(this);
+    auto *magnetErrorLayout = new QVBoxLayout(m_magnetError);
+    magnetErrorLayout->setContentsMargins(WINDOW_PADDING, 10, WINDOW_PADDING, 0);
+    auto *magnetErrorBanner = new Banner(Banner::Tone::Danger, Banner::Variant::Soft, m_magnetError);
+    magnetErrorBanner->setCompact(true);
+    magnetErrorBanner->setTitle(tr("This magnet link is incomplete"));
+    magnetErrorBanner->setText(tr("It should start with magnet:?xt=urn:btih: followed by the hash. Copy the link again."));
+    magnetErrorLayout->addWidget(magnetErrorBanner);
+    m_magnetError->hide();
+    layout->addWidget(m_magnetError);
+
+    layout->addWidget(createFilterRow());
+    layout->addWidget(createSelectionBar());
+    layout->addWidget(createMainArea(), 1);
+
+    m_toast = new ToastWidget(this);
+    m_dropOverlay = new DropOverlay(this);
+
+    createShortcuts();
+    connectViews();
+    connectHelpers();
+    loadState();
+    refresh();
+    refreshSpeedLine();
 
     if (initialState == WindowState::Normal)
         activate();
@@ -50,19 +293,1357 @@ MinimalWindow::MinimalWindow(IGUIApplication *app, const WindowState initialStat
         showMinimized();
 }
 
-MinimalWindow::~MinimalWindow() = default;
+MinimalWindow::~MinimalWindow()
+{
+    delete m_miniWindow;
+}
 
 void MinimalWindow::activate()
 {
-    show();
-    activateWindow();
+    if (m_miniWindow->isVisible())
+        m_miniWindow->hide();
+
+    if (isMinimized())
+        showNormal();
+    else
+        show();
     raise();
+    activateWindow();
 }
 
 void MinimalWindow::cleanup()
 {
+    if (m_isCleanedUp)
+        return;
+    m_isCleanedUp = true;
+
+    saveState();
+    m_refreshTimer->stop();
+    m_noticeTimer->stop();
+    m_tray->cleanup();
+    m_miniWindow->cleanup();
+    m_miniWindow->hide();
 }
 
-void MinimalWindow::addTorrentSources([[maybe_unused]] const QStringList &sources)
+void MinimalWindow::addTorrentSources(const QStringList &sources)
 {
+    if (sources.isEmpty())
+        return;
+
+    activate();
+    m_adder->addFromOutside(sources);
+}
+
+void MinimalWindow::closeEvent(QCloseEvent *event)
+{
+    if (!m_forceExit && m_tray->isAvailable())
+    {
+        // The X button hides the window; the tray icon keeps the program running.
+        event->ignore();
+        saveState();
+        QMetaObject::invokeMethod(this, &QWidget::hide, Qt::QueuedConnection);
+        m_tray->notifyStillRunning();
+        return;
+    }
+
+    saveState();
+    event->accept();
+    qApp->exit();
+}
+
+void MinimalWindow::resizeEvent(QResizeEvent *event)
+{
+    QWidget::resizeEvent(event);
+    arrangeRows();
+    m_dropOverlay->setGeometry(rect());
+}
+
+void MinimalWindow::dragEnterEvent(QDragEnterEvent *event)
+{
+    const QStringList sources = sourcesFromMimeData(event->mimeData());
+    if (sources.isEmpty())
+    {
+        event->ignore();
+        return;
+    }
+
+    if (sources.size() == 1)
+    {
+        m_dropOverlay->setTexts(tr("Drop to add this torrent"), tr("You choose the folder and the files next."));
+    }
+    else
+    {
+        m_dropOverlay->setTexts(tr("Drop to add %1 torrents").arg(sources.size())
+                , tr("They start at once and save to %1.").arg(nativePath(BitTorrent::Session::instance()->savePath())));
+    }
+    m_dropOverlay->setGeometry(rect());
+    m_dropOverlay->raise();
+    m_dropOverlay->show();
+    event->acceptProposedAction();
+}
+
+void MinimalWindow::dragMoveEvent(QDragMoveEvent *event)
+{
+    if (m_dropOverlay->isVisible())
+        event->acceptProposedAction();
+    else
+        event->ignore();
+}
+
+void MinimalWindow::dragLeaveEvent(QDragLeaveEvent *event)
+{
+    m_dropOverlay->hide();
+    QWidget::dragLeaveEvent(event);
+}
+
+void MinimalWindow::dropEvent(QDropEvent *event)
+{
+    m_dropOverlay->hide();
+    const QStringList sources = sourcesFromMimeData(event->mimeData());
+    if (sources.isEmpty())
+    {
+        event->ignore();
+        return;
+    }
+
+    event->acceptProposedAction();
+    // The drop event must return before a dialog opens, or the source program stays blocked.
+    QMetaObject::invokeMethod(this, [this, sources]() { m_adder->addFromOutside(sources); }, Qt::QueuedConnection);
+}
+
+QWidget *MinimalWindow::createHeader()
+{
+    auto *header = new QWidget(this);
+    auto *headerLayout = new QVBoxLayout(header);
+    headerLayout->setContentsMargins(WINDOW_PADDING, 12, WINDOW_PADDING, 12);
+    headerLayout->setSpacing(12);
+
+    m_headerTopRow = new QHBoxLayout;
+    m_headerTopRow->setSpacing(12);
+    headerLayout->addLayout(m_headerTopRow);
+
+    auto *secondRowHolder = new QWidget(header);
+    m_headerSecondRow = new QHBoxLayout(secondRowHolder);
+    m_headerSecondRow->setContentsMargins(0, 0, 0, 0);
+    m_headerSecondRow->setSpacing(12);
+    secondRowHolder->hide();
+    headerLayout->addWidget(secondRowHolder);
+
+    m_titleLabel = new ThemedLabel(u"sTorrent"_s, MinimalTheme::FontRole::Title, MinimalTheme::Foreground, header);
+
+    m_searchField = new SearchField(header);
+    m_searchField->setPlaceholderText(tr("Search torrents and files, or paste a magnet link"));
+    m_searchField->setAccessibleName(tr("Search torrents and files, or paste a magnet link"));
+    m_searchField->setMinimumWidth(160);
+    connect(m_searchField, &QLineEdit::textChanged, this, &MinimalWindow::handleSearchTextChanged);
+    connect(m_searchField, &QLineEdit::returnPressed, this, [this]()
+    {
+        const QString text = m_searchField->text().trimmed();
+        if (!MinimalUtils::isFullMagnetLink(text))
+            return;
+
+        m_adder->addNow({text});
+        m_searchField->clear();
+    });
+
+    m_viewSwitch = new SegmentedControl(SegmentedControl::Variant::Segments, header);
+    m_viewSwitch->setAccessibleName(tr("View"));
+    m_viewSwitch->addOption(VIEW_LIST, tr("List"));
+    m_viewSwitch->addOption(VIEW_TABLE, tr("Table"));
+    connect(m_viewSwitch, &SegmentedControl::valueChanged, this, [this](const QVariant &value)
+    {
+        setView(value.toString());
+    });
+
+    m_miniButton = new PillButton(tr("Mini view"), PillButton::Variant::Outline, header);
+    connect(m_miniButton, &QAbstractButton::clicked, this, &MinimalWindow::showMiniView);
+
+    m_openFilesButton = new PillButton(tr("Open files"), PillButton::Variant::Outline, header);
+    m_openFilesButton->setLeadingIcon(MinimalTheme::Icon::File);
+    connect(m_openFilesButton, &QAbstractButton::clicked, this, [this]() { m_adder->openFiles(); });
+
+    m_addButton = new PillButton(tr("Add torrent"), PillButton::Variant::Primary, header);
+    m_addButton->setLeadingIcon(MinimalTheme::Icon::Plus);
+    connect(m_addButton, &QAbstractButton::clicked, this, [this]() { m_adder->showAddDialog(); });
+
+    m_settingsButton = new IconButton(MinimalTheme::Icon::Settings, tr("Settings"), header);
+    connect(m_settingsButton, &QAbstractButton::clicked, this, &MinimalWindow::showSettings);
+
+    m_moreButton = new IconButton(MinimalTheme::Icon::More, tr("More"), header);
+    connect(m_moreButton, &QAbstractButton::clicked, this, &MinimalWindow::showMoreMenu);
+
+    return header;
+}
+
+QWidget *MinimalWindow::createMagnetStrip()
+{
+    m_magnetStrip = new TokenPanel(MinimalTheme::BrandSoft, this);
+    auto *layout = new QHBoxLayout(m_magnetStrip);
+    layout->setContentsMargins(WINDOW_PADDING, 10, WINDOW_PADDING, 10);
+    layout->setSpacing(8);
+
+    auto *label = new ThemedLabel(tr("Magnet link found. Add it to your downloads?"), MinimalTheme::FontRole::BodyMedium
+            , MinimalTheme::Foreground, m_magnetStrip);
+    layout->addWidget(label, 1);
+
+    auto *addNowButton = new PillButton(tr("Add now"), PillButton::Variant::Brand, m_magnetStrip);
+    addNowButton->setSize(PillButton::Size::Small);
+    addNowButton->setLeadingIcon(MinimalTheme::Icon::Plus);
+    connect(addNowButton, &QAbstractButton::clicked, this, [this]()
+    {
+        const QString link = m_searchField->text().trimmed();
+        m_searchField->clear();
+        m_adder->addNow({link});
+    });
+    layout->addWidget(addNowButton);
+
+    auto *chooseButton = new PillButton(tr("Choose files first"), PillButton::Variant::Outline, m_magnetStrip);
+    chooseButton->setSize(PillButton::Size::Small);
+    connect(chooseButton, &QAbstractButton::clicked, this, [this]()
+    {
+        const QString link = m_searchField->text().trimmed();
+        m_searchField->clear();
+        m_adder->showAddDialog(link);
+    });
+    layout->addWidget(chooseButton);
+
+    m_magnetStrip->hide();
+    return m_magnetStrip;
+}
+
+QWidget *MinimalWindow::createFilterRow()
+{
+    auto *row = new QWidget(this);
+    auto *rowLayout = new QVBoxLayout(row);
+    rowLayout->setContentsMargins(WINDOW_PADDING, 12, WINDOW_PADDING, 12);
+    rowLayout->setSpacing(8);
+
+    m_filterTopRow = new QHBoxLayout;
+    m_filterTopRow->setSpacing(8);
+    rowLayout->addLayout(m_filterTopRow);
+
+    auto *secondRowHolder = new QWidget(row);
+    m_filterSecondRow = new QHBoxLayout(secondRowHolder);
+    m_filterSecondRow->setContentsMargins(0, 0, 0, 0);
+    m_filterSecondRow->setSpacing(8);
+    secondRowHolder->hide();
+    rowLayout->addWidget(secondRowHolder);
+
+    const QList<MinimalUtils::FilterGroup> groups {MinimalUtils::FilterGroup::All, MinimalUtils::FilterGroup::Downloading
+            , MinimalUtils::FilterGroup::Seeding, MinimalUtils::FilterGroup::Paused, MinimalUtils::FilterGroup::Errors};
+    for (const MinimalUtils::FilterGroup group : groups)
+    {
+        auto *chip = new FilterChip(MinimalUtils::filterLabel(group), row);
+        chip->setProperty("filterGroup", static_cast<int>(group));
+        connect(chip, &QAbstractButton::clicked, this, [this, group]()
+        {
+            m_model->setFilterGroup(group);
+            refresh();
+        });
+        m_chips.append(chip);
+    }
+
+    m_speedLabel = new ThemedLabel({}, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, row);
+    m_speedLabel->setFontRole(MinimalTheme::FontRole::Small, true);
+
+    m_sortControls = new QWidget(row);
+    auto *sortLayout = new QHBoxLayout(m_sortControls);
+    sortLayout->setContentsMargins(8, 0, 0, 0);
+    sortLayout->setSpacing(6);
+    sortLayout->addWidget(new ThemedLabel(tr("Sort by"), MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, m_sortControls));
+
+    m_sortCombo = new QComboBox(m_sortControls);
+    m_sortCombo->setProperty("minimalSize", u"small"_s);
+    m_sortCombo->setAccessibleName(tr("Sort torrents by"));
+    m_sortCombo->setFixedWidth(160);
+    for (const MinimalUtils::SortField field : MinimalUtils::sortFields())
+        m_sortCombo->addItem(MinimalUtils::fieldLabel(field), static_cast<int>(field));
+    connect(m_sortCombo, &QComboBox::activated, this, [this](const int index)
+    {
+        const auto field = static_cast<MinimalUtils::SortField>(m_sortCombo->itemData(index).toInt());
+        if (field != m_model->sortField())
+            setSorting(field, MinimalUtils::defaultOrder(field));
+    });
+    sortLayout->addWidget(m_sortCombo);
+
+    m_orderButton = new PillButton({}, PillButton::Variant::Outline, m_sortControls);
+    m_orderButton->setSize(PillButton::Size::Small);
+    m_orderButton->setToolTip(tr("Reverse the order"));
+    connect(m_orderButton, &QAbstractButton::clicked, this, [this]()
+    {
+        const Qt::SortOrder order = (m_model->sortingOrder() == Qt::AscendingOrder) ? Qt::DescendingOrder : Qt::AscendingOrder;
+        setSorting(m_model->sortField(), order);
+    });
+    sortLayout->addWidget(m_orderButton);
+
+    return row;
+}
+
+QWidget *MinimalWindow::createSelectionBar()
+{
+    m_selectionBar = new QWidget(this);
+    auto *holderLayout = new QVBoxLayout(m_selectionBar);
+    holderLayout->setContentsMargins(WINDOW_PADDING, 0, WINDOW_PADDING, 12);
+
+    auto *bar = new CardFrame(14, m_selectionBar);
+    bar->setFillToken(MinimalTheme::Secondary);
+    auto *layout = new QHBoxLayout(bar);
+    layout->setContentsMargins(16, 8, 8, 8);
+    layout->setSpacing(8);
+
+    m_selectionLabel = new ThemedLabel({}, MinimalTheme::FontRole::BodyMedium, MinimalTheme::Foreground, bar);
+    layout->addWidget(m_selectionLabel, 1);
+
+    auto *pauseButton = new PillButton(tr("Pause"), PillButton::Variant::Outline, bar);
+    pauseButton->setSize(PillButton::Size::Small);
+    pauseButton->setLeadingIcon(MinimalTheme::Icon::Pause);
+    connect(pauseButton, &QAbstractButton::clicked, this, [this]() { pauseTorrents(m_model->pickedTorrents(), true); });
+    layout->addWidget(pauseButton);
+
+    auto *resumeButton = new PillButton(tr("Resume"), PillButton::Variant::Outline, bar);
+    resumeButton->setSize(PillButton::Size::Small);
+    resumeButton->setLeadingIcon(MinimalTheme::Icon::Play);
+    connect(resumeButton, &QAbstractButton::clicked, this, [this]() { resumeTorrents(m_model->pickedTorrents(), true); });
+    layout->addWidget(resumeButton);
+
+    auto *removeButton = new PillButton(tr("Remove"), PillButton::Variant::Outline, bar);
+    removeButton->setSize(PillButton::Size::Small);
+    removeButton->setLeadingIcon(MinimalTheme::Icon::Trash);
+    removeButton->setDanger(true);
+    connect(removeButton, &QAbstractButton::clicked, this, [this]() { removeTorrents(m_model->pickedTorrents()); });
+    layout->addWidget(removeButton);
+
+    auto *clearButton = new PillButton(tr("Clear selection"), PillButton::Variant::Ghost, bar);
+    clearButton->setSize(PillButton::Size::Small);
+    connect(clearButton, &QAbstractButton::clicked, m_model, &MinimalFilterModel::clearPicked);
+    layout->addWidget(clearButton);
+
+    holderLayout->addWidget(bar);
+    m_selectionBar->hide();
+    return m_selectionBar;
+}
+
+QWidget *MinimalWindow::createMainArea()
+{
+    auto *area = new QWidget(this);
+    auto *areaLayout = new QHBoxLayout(area);
+    areaLayout->setContentsMargins(WINDOW_PADDING, 0, WINDOW_PADDING, WINDOW_PADDING);
+
+    m_splitter = new QSplitter(Qt::Horizontal, area);
+    m_splitter->setChildrenCollapsible(false);
+    m_splitter->setHandleWidth(WINDOW_PADDING);
+    m_splitter->setStyleSheet(u"QSplitter::handle { background: transparent; image: none; }"_s);
+    areaLayout->addWidget(m_splitter);
+
+    // left: notice, the card with the list or the table, or an empty state
+    auto *column = new QWidget(m_splitter);
+    auto *columnLayout = new QVBoxLayout(column);
+    columnLayout->setContentsMargins(0, 0, 0, 0);
+    columnLayout->setSpacing(12);
+
+    m_notice = new Banner(Banner::Tone::Info, Banner::Variant::Soft, column);
+    m_notice->hide();
+    connect(m_notice, &Banner::primaryActionTriggered, this, &MinimalWindow::handleNoticePrimaryAction);
+    connect(m_notice, &Banner::secondaryActionTriggered, this, &MinimalWindow::handleNoticeSecondaryAction);
+    columnLayout->addWidget(m_notice);
+
+    m_card = new CardFrame(18, column);
+    auto *cardLayout = new QVBoxLayout(m_card);
+    cardLayout->setContentsMargins(1, 1, 1, 1);
+    cardLayout->setSpacing(0);
+    m_listView = new TorrentListView(m_model, m_card);
+    m_tableView = new TorrentTableView(m_model, m_card);
+    cardLayout->addWidget(m_listView);
+    cardLayout->addWidget(m_tableView);
+    columnLayout->addWidget(m_card);
+
+    m_noTorrentsState = new EmptyState(MinimalTheme::Icon::Download, tr("No torrents yet")
+            , tr("Paste a magnet link in the search box, drop .torrent files anywhere in this window, or open them from your computer.")
+            , column);
+    m_noTorrentsState->setPrimaryAction(tr("Add torrent"), MinimalTheme::Icon::Plus);
+    m_noTorrentsState->setSecondaryAction(tr("Open files"), MinimalTheme::Icon::File);
+    connect(m_noTorrentsState, &EmptyState::primaryActionTriggered, this, [this]() { m_adder->showAddDialog(); });
+    connect(m_noTorrentsState, &EmptyState::secondaryActionTriggered, this, [this]() { m_adder->openFiles(); });
+    m_noTorrentsState->hide();
+    columnLayout->addWidget(m_noTorrentsState);
+
+    m_noMatchState = new EmptyState(MinimalTheme::Icon::Search, tr("Nothing matches")
+            , tr("No torrent or file name contains what you typed. Try fewer letters, or show all torrents.")
+            , column);
+    m_noMatchState->setPrimaryAction(tr("Clear search and filters"));
+    connect(m_noMatchState, &EmptyState::primaryActionTriggered, this, &MinimalWindow::clearSearchAndFilters);
+    m_noMatchState->hide();
+    columnLayout->addWidget(m_noMatchState);
+
+    columnLayout->addStretch(1);
+
+    // right: the details pane, as tall as its content
+    m_detailsHolder = new QWidget(m_splitter);
+    m_detailsHolder->setMinimumWidth(DETAILS_MIN_WIDTH);
+    m_detailsHolder->setMaximumWidth(DETAILS_MAX_WIDTH);
+    auto *detailsLayout = new QVBoxLayout(m_detailsHolder);
+    detailsLayout->setContentsMargins(0, 0, 0, 0);
+    m_details = new DetailsPane(m_speedHistory, m_detailsHolder);
+    detailsLayout->addWidget(m_details);
+    detailsLayout->addStretch(1);
+    m_detailsHolder->hide();
+
+    m_splitter->addWidget(column);
+    m_splitter->addWidget(m_detailsHolder);
+    m_splitter->setStretchFactor(0, 1);
+    m_splitter->setStretchFactor(1, 0);
+    connect(m_splitter, &QSplitter::splitterMoved, this, [this]()
+    {
+        if (m_detailsHolder->isVisible())
+            m_storeDetailsWidth = m_detailsHolder->width();
+    });
+
+    return area;
+}
+
+void MinimalWindow::createShortcuts()
+{
+    const auto addShortcut = [this](const QKeySequence &keys, const auto &handler)
+    {
+        auto *shortcut = new QShortcut(keys, this);
+        connect(shortcut, &QShortcut::activated, this, handler);
+    };
+
+    addShortcut((Qt::CTRL | Qt::Key_F), [this]()
+    {
+        m_searchField->setFocus(Qt::ShortcutFocusReason);
+        m_searchField->selectAll();
+    });
+    addShortcut((Qt::CTRL | Qt::Key_N), [this]() { m_adder->showAddDialog(); });
+    addShortcut((Qt::CTRL | Qt::Key_O), [this]() { m_adder->openFiles(); });
+    addShortcut((Qt::CTRL | Qt::Key_A), [this]() { m_model->pickAllShown(); });
+    addShortcut((Qt::CTRL | Qt::Key_M), [this]() { showMiniView(); });
+    addShortcut((Qt::CTRL | Qt::Key_Comma), [this]() { showSettings(); });
+    addShortcut((Qt::CTRL | Qt::Key_Q), [this]() { exitApplication(); });
+    addShortcut(Qt::Key_Escape, [this]() { handleEscape(); });
+    addShortcut(QKeySequence::Paste, [this]() { pasteFromClipboard(); });
+}
+
+void MinimalWindow::connectViews()
+{
+    connect(m_listView, &TorrentListView::openRequested, this, &MinimalWindow::toggleDetails);
+    connect(m_listView, &TorrentListView::toggleRequested, this, [this](BitTorrent::Torrent *torrent)
+    {
+        toggleTorrents({torrent});
+    });
+    connect(m_listView, &TorrentListView::folderRequested, this, &MinimalWindow::openTorrentFolder);
+    connect(m_listView, &TorrentListView::menuRequested, this, &MinimalWindow::showTorrentMenu);
+    connect(m_listView, &TorrentListView::toggleSelectionRequested, this, [this](BitTorrent::Torrent *focusedTorrent)
+    {
+        toggleTorrents(selectionOr(focusedTorrent));
+    });
+    connect(m_listView, &TorrentListView::removeSelectionRequested, this, [this](BitTorrent::Torrent *focusedTorrent)
+    {
+        removeTorrents(selectionOr(focusedTorrent));
+    });
+
+    connect(m_tableView, &TorrentTableView::openRequested, this, &MinimalWindow::toggleDetails);
+    connect(m_tableView, &TorrentTableView::menuRequested, this, &MinimalWindow::showTorrentMenu);
+    connect(m_tableView, &TorrentTableView::toggleSelectionRequested, this, [this](BitTorrent::Torrent *focusedTorrent)
+    {
+        toggleTorrents(selectionOr(focusedTorrent));
+    });
+    connect(m_tableView, &TorrentTableView::removeSelectionRequested, this, [this](BitTorrent::Torrent *focusedTorrent)
+    {
+        removeTorrents(selectionOr(focusedTorrent));
+    });
+    connect(m_tableView, &TorrentTableView::sortColumnClicked, this, [this](const int column)
+    {
+        MinimalUtils::SortField field {};
+        if (!MinimalFilterModel::sortFieldOfColumn(column, field))
+            return;
+
+        // The first click on a heading sorts in the usual order of the field, the next one reverses it.
+        if (field == m_model->sortField())
+            setSorting(field, ((m_model->sortingOrder() == Qt::AscendingOrder) ? Qt::DescendingOrder : Qt::AscendingOrder));
+        else
+            setSorting(field, MinimalUtils::defaultOrder(field));
+    });
+
+    connect(m_model, &QAbstractItemModel::rowsInserted, this, &MinimalWindow::scheduleRefresh);
+    connect(m_model, &QAbstractItemModel::rowsRemoved, this, &MinimalWindow::scheduleRefresh);
+    connect(m_model, &QAbstractItemModel::modelReset, this, &MinimalWindow::scheduleRefresh);
+    connect(m_model, &QAbstractItemModel::layoutChanged, this, &MinimalWindow::scheduleRefresh);
+    connect(m_model, &QAbstractItemModel::dataChanged, this, &MinimalWindow::scheduleRefresh);
+    connect(m_model, &MinimalFilterModel::pickedChanged, this, &MinimalWindow::scheduleRefresh);
+    // Torrents that are filtered out change the counts on the chips too.
+    connect(m_model->sourceModel(), &QAbstractItemModel::dataChanged, this, &MinimalWindow::scheduleRefresh);
+    connect(m_model->sourceModel(), &QAbstractItemModel::rowsInserted, this, &MinimalWindow::scheduleRefresh);
+    connect(m_model->sourceModel(), &QAbstractItemModel::rowsRemoved, this, &MinimalWindow::scheduleRefresh);
+}
+
+void MinimalWindow::connectHelpers()
+{
+    const BitTorrent::Session *session = BitTorrent::Session::instance();
+    connect(session, &BitTorrent::Session::statsUpdated, this, &MinimalWindow::refreshSpeedLine);
+    connect(session, &BitTorrent::Session::torrentAdded, this, [this](BitTorrent::Torrent *torrent)
+    {
+        m_lastAddedID = torrent->id();
+        m_lastAddedClock.start();
+        if (m_openNextAdded && m_openNextAddedClock.isValid() && (m_openNextAddedClock.elapsed() < OPEN_ADDED_WINDOW))
+        {
+            m_openNextAdded = false;
+            // The model learns about the torrent from the same signal; wait until it has the row.
+            const BitTorrent::TorrentID id = torrent->id();
+            QTimer::singleShot(0, this, [this, id]()
+            {
+                if (BitTorrent::Torrent *added = BitTorrent::Session::instance()->getTorrent(id))
+                    revealTorrent(added);
+            });
+        }
+    });
+    connect(session, &BitTorrent::Session::torrentAboutToBeRemoved, this, [this](BitTorrent::Torrent *torrent)
+    {
+        if (torrent == m_model->openTorrent())
+            closeDetails();
+        if ((m_noticeKind != NoticeKind::None) && (torrent->id() == m_noticeTorrentID))
+            hideNotice();
+    });
+
+    // adding torrents
+    connect(m_adder, &TorrentAdder::added, this, [this](const int count, const QString &savePath)
+    {
+        if (m_noticeKind == NoticeKind::AddFailed)
+            hideNotice();
+        showToast(MinimalUtils::addedToastTitle(count), MinimalUtils::addedToastText(savePath));
+        if (count != 1)
+            return;
+
+        // "The new torrent opens in the details pane."
+        if (m_lastAddedClock.isValid() && (m_lastAddedClock.elapsed() < 2000))
+        {
+            if (BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(m_lastAddedID))
+            {
+                revealTorrent(torrent);
+                return;
+            }
+        }
+        m_openNextAdded = true;
+        m_openNextAddedClock.start();
+    });
+    connect(m_adder, &TorrentAdder::failed, this
+            , [this](const int failedCount, const int totalCount, const QString &firstName, const QString &reason)
+    {
+        QString title;
+        QString text;
+        if (totalCount <= 1)
+        {
+            title = tr("The torrent could not be added");
+            text = tr("%1 is damaged or is not a torrent file.").arg(firstName);
+        }
+        else
+        {
+            title = tr("%1 of %2 files could not be added").arg(failedCount).arg(totalCount);
+            const int addedCount = totalCount - failedCount;
+            if (failedCount == 1)
+                text = tr("%1 is damaged or is not a torrent file.").arg(firstName);
+            else
+                text = tr("%1 and %2 more are damaged or are not torrent files.").arg(firstName).arg(failedCount - 1);
+
+            if (addedCount == 1)
+                text += u' ' + tr("The other one was added.");
+            else if (addedCount > 1)
+                text += u' ' + tr("The other %1 were added.").arg(addedCount);
+        }
+        if (!reason.isEmpty())
+            text += u" (%1)"_s.arg(reason);
+
+        m_notice->setTone(Banner::Tone::Danger);
+        showNotice(NoticeKind::AddFailed, title, text, {}, tr("Close"));
+    });
+    connect(m_adder, &TorrentAdder::duplicate, this, [this](const BitTorrent::TorrentID &id)
+    {
+        m_noticeTorrentID = id;
+        m_notice->setTone(Banner::Tone::Info);
+        showNotice(NoticeKind::Duplicate, tr("You already have this torrent")
+                , tr("Nothing was added twice. New trackers from the link were added to it.")
+                , tr("Show it"), tr("Close"));
+    });
+    connect(m_adder, &TorrentAdder::notEnoughSpace, this
+            , [this](const BitTorrent::TorrentID &id, const qint64 neededBytes, const qint64 freeBytes, const QString &volume)
+    {
+        m_noticeTorrentID = id;
+        m_notice->setTone(Banner::Tone::Warning);
+        showNotice(NoticeKind::NotEnoughSpace, tr("%1 is almost full").arg(volume)
+                , tr("This torrent needs %1 and %2 has %3 free. It is paused until there is room.")
+                    .arg(MinimalUtils::formatSize(neededBytes), volume, MinimalUtils::formatSize(freeBytes))
+                , tr("Save somewhere else"), tr("Choose fewer files"));
+    });
+
+    // details pane
+    connect(m_details, &DetailsPane::closeRequested, this, &MinimalWindow::closeDetails);
+    connect(m_details, &DetailsPane::addTrackersRequested, this, [this](BitTorrent::Torrent *torrent, const bool toAllTorrents)
+    {
+        addTrackers((torrent ? QList<BitTorrent::Torrent *> {torrent} : QList<BitTorrent::Torrent *> {}), toAllTorrents);
+    });
+    connect(m_details, &DetailsPane::toastRequested, this, &MinimalWindow::showToast);
+
+    // tray and mini view
+    connect(m_tray, &MinimalTray::openRequested, this, &MinimalWindow::activate);
+    connect(m_tray, &MinimalTray::miniViewRequested, this, &MinimalWindow::showMiniView);
+    connect(m_miniWindow, &MiniWindow::backToFullRequested, this, &MinimalWindow::leaveMiniView);
+    connect(m_miniWindow, &MiniWindow::closeToTrayRequested, this, [this]()
+    {
+        if (!m_tray->isAvailable())
+        {
+            // Without a tray icon nothing would be left to bring the program back.
+            leaveMiniView();
+            return;
+        }
+
+        m_miniWindow->hide();
+        m_tray->notifyStillRunning();
+    });
+}
+
+void MinimalWindow::loadState()
+{
+    const QByteArray geometry = m_storeGeometry;
+    if (geometry.isEmpty() || !restoreGeometry(geometry))
+        resize(1280, 800);
+
+    const int storedField = m_storeSortField.get(static_cast<int>(MinimalUtils::SortField::DateAdded));
+    MinimalUtils::SortField field = MinimalUtils::SortField::DateAdded;
+    for (const MinimalUtils::SortField known : MinimalUtils::sortFields())
+    {
+        if (static_cast<int>(known) == storedField)
+            field = known;
+    }
+    const int storedOrder = m_storeSortOrder.get(-1);
+    const Qt::SortOrder order = (storedOrder == Qt::AscendingOrder) ? Qt::AscendingOrder
+            : ((storedOrder == Qt::DescendingOrder) ? Qt::DescendingOrder : MinimalUtils::defaultOrder(field));
+    m_model->setSorting(field, order);
+    setSorting(field, order);
+
+    const QString view = m_storeView.get(VIEW_LIST);
+    setView((view == VIEW_TABLE) ? VIEW_TABLE : VIEW_LIST);
+
+    const int tab = m_storeDetailsTab.get(static_cast<int>(DetailsPane::Tab::Overview));
+    if ((tab >= static_cast<int>(DetailsPane::Tab::Overview)) && (tab <= static_cast<int>(DetailsPane::Tab::Trackers)))
+        m_details->setCurrentTab(static_cast<DetailsPane::Tab>(tab));
+}
+
+void MinimalWindow::saveState()
+{
+    // The geometry of a window that was never shown is not worth keeping.
+    if (testAttribute(Qt::WA_WState_Created))
+        m_storeGeometry = saveGeometry();
+    m_storeView = m_view;
+    m_storeSortField = static_cast<int>(m_model->sortField());
+    m_storeSortOrder = static_cast<int>(m_model->sortingOrder());
+    m_storeDetailsTab = static_cast<int>(m_details->currentTab());
+}
+
+void MinimalWindow::scheduleRefresh()
+{
+    if (!m_refreshTimer->isActive())
+        m_refreshTimer->start();
+}
+
+void MinimalWindow::refresh()
+{
+    const int total = m_model->totalCount();
+    const int shown = m_model->rowCount();
+
+    // chips
+    const QList<MinimalUtils::FilterChip> chips = MinimalUtils::filterChips(m_model->allStates(), m_model->filterGroup());
+    for (FilterChip *chipWidget : asConst(m_chips))
+    {
+        const auto group = static_cast<MinimalUtils::FilterGroup>(chipWidget->property("filterGroup").toInt());
+        const auto iter = std::ranges::find_if(chips, [group](const MinimalUtils::FilterChip &chip)
+        {
+            return chip.group == group;
+        });
+        if (iter == chips.cend())
+        {
+            chipWidget->hide();
+            continue;
+        }
+
+        chipWidget->setCount(iter->count);
+        chipWidget->setChecked(iter->selected);
+        chipWidget->show();
+    }
+
+    m_sortControls->setVisible(total >= 2);
+
+    // selection bar
+    const int picked = m_model->pickedCount();
+    m_selectionBar->setVisible(picked > 0);
+    if (picked > 0)
+        m_selectionLabel->setText(MinimalUtils::selectionLabel(picked));
+
+    // list, table or an empty state
+    const bool isTable = (m_view == VIEW_TABLE);
+    m_card->setVisible(shown > 0);
+    m_listView->setVisible(!isTable);
+    m_tableView->setVisible(isTable);
+    m_noTorrentsState->setVisible(total == 0);
+    m_noMatchState->setVisible((total > 0) && (shown == 0));
+
+    arrangeRows();
+}
+
+void MinimalWindow::refreshSpeedLine()
+{
+    const BitTorrent::Session *session = BitTorrent::Session::instance();
+
+    // The session needs a moment to open its ports; do not call that "no connection".
+    if (session->isListening())
+        m_notListeningCount = 0;
+    else
+        ++m_notListeningCount;
+    const bool offline = (m_notListeningCount >= NOT_LISTENING_LIMIT);
+    if (offline != m_offline)
+    {
+        m_offline = offline;
+        m_offlineBanner->setVisible(offline);
+        m_model->setOffline(offline);
+    }
+
+    const BitTorrent::SessionStatus &status = session->status();
+    m_speedLabel->setText(MinimalUtils::speedLine(status.payloadDownloadRate, status.payloadUploadRate, m_offline));
+    arrangeRows();
+}
+
+void MinimalWindow::arrangeRows()
+{
+    if (!m_headerTopRow || !m_filterTopRow || !m_sortControls)
+        return;
+
+    const int available = width() - (2 * WINDOW_PADDING);
+
+    // --- header: the search box moves to a second row when the window is narrow,
+    // and "Mini view" moves into the More menu when even that is not enough.
+    const int headerSpacing = m_headerTopRow->spacing();
+    const int buttonsWidth = m_titleLabel->sizeHint().width() + m_viewSwitch->sizeHint().width()
+            + m_openFilesButton->sizeHint().width() + m_addButton->sizeHint().width()
+            + m_settingsButton->sizeHint().width() + m_moreButton->sizeHint().width() + (5 * headerSpacing);
+    const int miniWidth = m_miniButton->sizeHint().width() + headerSpacing;
+    const bool headerIsNarrow = (available < (buttonsWidth + miniWidth + headerSpacing + SEARCH_MIN_WIDTH));
+    const bool miniButtonFits = !headerIsNarrow || (available >= (buttonsWidth + miniWidth));
+
+    if ((headerIsNarrow != m_headerIsNarrow) || (miniButtonFits != m_miniButtonFits) || (m_headerTopRow->count() == 0))
+    {
+        m_headerIsNarrow = headerIsNarrow;
+        m_miniButtonFits = miniButtonFits;
+
+        clearLayout(m_headerTopRow);
+        clearLayout(m_headerSecondRow);
+        m_headerTopRow->addWidget(m_titleLabel);
+        if (headerIsNarrow)
+        {
+            m_searchField->setMaximumWidth(QWIDGETSIZE_MAX);
+            m_headerSecondRow->addWidget(m_searchField);
+            m_headerTopRow->addStretch(1);
+        }
+        else
+        {
+            m_searchField->setMaximumWidth(SEARCH_MAX_WIDTH);
+            m_headerTopRow->addWidget(m_searchField, 4);
+            m_headerTopRow->addStretch(1);
+        }
+        m_headerTopRow->addWidget(m_viewSwitch);
+        m_headerTopRow->addWidget(m_miniButton);
+        m_headerTopRow->addWidget(m_openFilesButton);
+        m_headerTopRow->addWidget(m_addButton);
+        m_headerTopRow->addWidget(m_settingsButton);
+        m_headerTopRow->addWidget(m_moreButton);
+        m_miniButton->setVisible(miniButtonFits);
+        m_headerSecondRow->parentWidget()->setVisible(headerIsNarrow);
+
+        // keyboard order follows the reading order
+        if (headerIsNarrow)
+        {
+            setTabOrder(m_moreButton, m_searchField);
+        }
+        else
+        {
+            setTabOrder(m_searchField, m_viewSwitch);
+            setTabOrder(m_viewSwitch, m_miniButton);
+            setTabOrder(m_miniButton, m_openFilesButton);
+            setTabOrder(m_openFilesButton, m_addButton);
+            setTabOrder(m_addButton, m_settingsButton);
+            setTabOrder(m_settingsButton, m_moreButton);
+        }
+    }
+
+    // --- filter row: the speed line and the sort controls move to a second row when they do not fit
+    const int filterSpacing = m_filterTopRow->spacing();
+    int chipsWidth = 0;
+    for (const FilterChip *chip : asConst(m_chips))
+    {
+        if (!chip->isHidden())
+            chipsWidth += chip->sizeHint().width() + filterSpacing;
+    }
+    const bool sortIsShown = !m_sortControls->isHidden();
+    const int rightWidth = m_speedLabel->sizeHint().width()
+            + (sortIsShown ? (m_sortControls->sizeHint().width() + filterSpacing) : 0);
+    const bool filterIsNarrow = (available < (chipsWidth + 24 + rightWidth));
+
+    if ((filterIsNarrow != m_filterIsNarrow) || (m_filterTopRow->count() == 0))
+    {
+        m_filterIsNarrow = filterIsNarrow;
+
+        clearLayout(m_filterTopRow);
+        clearLayout(m_filterSecondRow);
+        for (FilterChip *chip : asConst(m_chips))
+            m_filterTopRow->addWidget(chip);
+        m_filterTopRow->addStretch(1);
+        if (filterIsNarrow)
+        {
+            m_filterSecondRow->addWidget(m_speedLabel);
+            m_filterSecondRow->addStretch(1);
+            m_filterSecondRow->addWidget(m_sortControls);
+        }
+        else
+        {
+            m_filterTopRow->addWidget(m_speedLabel);
+            m_filterTopRow->addWidget(m_sortControls);
+        }
+        m_filterSecondRow->parentWidget()->setVisible(filterIsNarrow);
+    }
+}
+
+void MinimalWindow::setView(const QString &view)
+{
+    m_view = (view == VIEW_TABLE) ? VIEW_TABLE : VIEW_LIST;
+    if (m_viewSwitch->currentValue().toString() != m_view)
+    {
+        const QSignalBlocker blocker {m_viewSwitch};
+        m_viewSwitch->setCurrentValue(m_view);
+    }
+    m_storeView = m_view;
+    refresh();
+}
+
+void MinimalWindow::setSorting(const MinimalUtils::SortField field, const Qt::SortOrder order)
+{
+    m_model->setSorting(field, order);
+
+    const int comboIndex = m_sortCombo->findData(static_cast<int>(field));
+    if (comboIndex != m_sortCombo->currentIndex())
+        m_sortCombo->setCurrentIndex(comboIndex);
+    m_orderButton->setText(MinimalUtils::orderButtonText(field, order));
+    m_orderButton->updateGeometry();
+    m_tableView->showSortIndicator(MinimalFilterModel::columnOfSortField(field), order);
+
+    m_storeSortField = static_cast<int>(field);
+    m_storeSortOrder = static_cast<int>(order);
+    arrangeRows();
+}
+
+void MinimalWindow::handleSearchTextChanged(const QString &text)
+{
+    const QString trimmed = text.trimmed();
+    m_magnetStrip->setVisible(MinimalUtils::isFullMagnetLink(trimmed));
+    m_magnetError->setVisible(MinimalUtils::isIncompleteMagnetLink(trimmed));
+    // A magnet link in the box does not filter; MinimalUtils::matchTorrent() takes care of that.
+    m_model->setSearchText(trimmed);
+    refresh();
+}
+
+void MinimalWindow::clearSearchAndFilters()
+{
+    m_searchField->clear();
+    m_model->setFilterGroup(MinimalUtils::FilterGroup::All);
+    refresh();
+}
+
+void MinimalWindow::showToast(const QString &title, const QString &text)
+{
+    m_toast->showMessage(title, text);
+}
+
+void MinimalWindow::openDetails(BitTorrent::Torrent *torrent)
+{
+    if (!torrent)
+    {
+        closeDetails();
+        return;
+    }
+
+    m_model->setOpenTorrent(torrent);
+    m_details->setTorrent(torrent);
+    m_speedHistory->setWatchedTorrent(torrent->id());
+
+    if (m_detailsHolder->isHidden())
+    {
+        m_detailsHolder->show();
+        const int paneWidth = std::clamp(m_storeDetailsWidth.get(380), DETAILS_MIN_WIDTH, DETAILS_MAX_WIDTH);
+        const int total = m_splitter->width() - m_splitter->handleWidth();
+        m_splitter->setSizes({std::max(0, (total - paneWidth)), paneWidth});
+    }
+}
+
+void MinimalWindow::toggleDetails(BitTorrent::Torrent *torrent)
+{
+    if (torrent && (torrent == m_model->openTorrent()))
+        closeDetails();
+    else
+        openDetails(torrent);
+}
+
+void MinimalWindow::closeDetails()
+{
+    if (m_detailsHolder->isHidden() && !m_model->openTorrent())
+        return;
+
+    m_storeDetailsTab = static_cast<int>(m_details->currentTab());
+    m_model->setOpenTorrent(nullptr);
+    m_detailsHolder->hide();
+    m_details->setTorrent(nullptr);
+    m_speedHistory->setWatchedTorrent({});
+}
+
+void MinimalWindow::revealTorrent(BitTorrent::Torrent *torrent)
+{
+    if (!torrent)
+        return;
+
+    if (!m_model->indexOf(torrent).isValid())
+        clearSearchAndFilters();
+
+    const QModelIndex index = m_model->indexOf(torrent);
+    if (index.isValid())
+    {
+        m_listView->setCurrentIndex(index);
+        m_listView->scrollTo(index);
+        m_tableView->setCurrentIndex(index);
+        m_tableView->scrollTo(index);
+    }
+    openDetails(torrent);
+}
+
+QList<BitTorrent::Torrent *> MinimalWindow::selectionOr(BitTorrent::Torrent *focusedTorrent) const
+{
+    if (m_model->pickedCount() > 0)
+        return m_model->pickedTorrents();
+    if (focusedTorrent)
+        return {focusedTorrent};
+    return {};
+}
+
+void MinimalWindow::pauseTorrents(const QList<BitTorrent::Torrent *> &torrents, const bool withToast)
+{
+    if (torrents.isEmpty())
+        return;
+
+    for (BitTorrent::Torrent *torrent : torrents)
+        torrent->stop();
+    if (withToast)
+        showToast(MinimalUtils::pausedToastTitle(torrents.size()));
+}
+
+void MinimalWindow::resumeTorrents(const QList<BitTorrent::Torrent *> &torrents, const bool withToast)
+{
+    if (torrents.isEmpty())
+        return;
+
+    for (BitTorrent::Torrent *torrent : torrents)
+        torrent->start();
+    if (withToast)
+        showToast(MinimalUtils::resumedToastTitle(torrents.size()));
+}
+
+void MinimalWindow::toggleTorrents(const QList<BitTorrent::Torrent *> &torrents)
+{
+    if (torrents.isEmpty())
+        return;
+
+    // Like the row button: when anything runs, pause; otherwise resume.
+    const bool anyRunning = std::ranges::any_of(torrents, [](const BitTorrent::Torrent *torrent)
+    {
+        return MinimalUtils::isRunning(MinimalUtils::simpleState(torrent->state()));
+    });
+    const bool withToast = (torrents.size() > 1);
+    if (anyRunning)
+        pauseTorrents(torrents, withToast);
+    else
+        resumeTorrents(torrents, withToast);
+}
+
+void MinimalWindow::removeTorrents(const QList<BitTorrent::Torrent *> &torrents)
+{
+    if (torrents.isEmpty())
+        return;
+
+    auto *dialog = new MinimalRemoveDialog(torrents, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &MinimalRemoveDialog::removed, this, [this](const int count, const bool filesDeleted)
+    {
+        showToast(MinimalUtils::removedToastTitle(count), MinimalUtils::removedToastText(filesDeleted));
+    });
+    dialog->open();
+}
+
+void MinimalWindow::openTorrentFolder(BitTorrent::Torrent *torrent)
+{
+    if (!torrent)
+        return;
+
+    const Path contentPath = torrent->contentPath();
+    const Path savePath = torrent->savePath();
+    if (!contentPath.isEmpty() && contentPath.exists())
+    {
+        // A single file is shown selected in its folder; a folder torrent opens its own folder.
+        if (torrent->filesCount() == 1)
+            Utils::Gui::openFolderSelect(contentPath);
+        else
+            Utils::Gui::openPath(contentPath);
+        showToast(tr("Folder opened"), nativePath((torrent->filesCount() == 1) ? savePath : contentPath));
+    }
+    else if (savePath.exists())
+    {
+        Utils::Gui::openPath(savePath);
+        showToast(tr("Folder opened"), nativePath(savePath));
+    }
+    else
+    {
+        showToast(tr("The folder is not there"), nativePath(savePath));
+    }
+}
+
+void MinimalWindow::moveTorrents(const QList<BitTorrent::Torrent *> &torrents, const bool startAfterwards)
+{
+    if (torrents.isEmpty())
+        return;
+
+    auto *fileDialog = new QFileDialog(this, tr("Move to another folder"), torrents.first()->savePath().data());
+    fileDialog->setAttribute(Qt::WA_DeleteOnClose);
+    fileDialog->setFileMode(QFileDialog::Directory);
+    fileDialog->setOptions(QFileDialog::DontConfirmOverwrite | QFileDialog::ShowDirsOnly | QFileDialog::HideNameFilterDetails);
+    connect(fileDialog, &QDialog::accepted, this, [this, fileDialog, startAfterwards, ids = idsOf(torrents)]()
+    {
+        const QStringList selected = fileDialog->selectedFiles();
+        if (selected.isEmpty())
+            return;
+
+        const Path newLocation {selected.first()};
+        if (!newLocation.exists())
+            return;
+
+        const QList<BitTorrent::Torrent *> stillThere = torrentsOf(ids);
+        for (BitTorrent::Torrent *torrent : stillThere)
+        {
+            torrent->setAutoTMMEnabled(false);
+            torrent->setSavePath(newLocation);
+            if (startAfterwards)
+                torrent->start();
+        }
+        if (!stillThere.isEmpty())
+            showToast(tr("Moving to the new folder"), nativePath(newLocation));
+    });
+    fileDialog->open();
+}
+
+void MinimalWindow::addTrackers(const QList<BitTorrent::Torrent *> &torrents, const bool toAllTorrents)
+{
+    auto *dialog = new MinimalAddTrackersDialog(torrents, toAllTorrents, this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &MinimalAddTrackersDialog::trackersAdded, this
+            , [this](const int count, const bool toAll, const QString &targetName)
+    {
+        showToast(MinimalUtils::trackersAddedToastTitle(count), MinimalUtils::trackersAddedToastText(toAll, targetName));
+    });
+    dialog->open();
+}
+
+void MinimalWindow::recheckTorrents(const QList<BitTorrent::Torrent *> &torrents)
+{
+    if (torrents.isEmpty())
+        return;
+
+    for (BitTorrent::Torrent *torrent : torrents)
+        torrent->forceRecheck();
+    showToast(tr("Checking files"), ((torrents.size() == 1) ? torrents.first()->name() : tr("%1 torrents").arg(torrents.size())));
+}
+
+void MinimalWindow::showTorrentMenu(BitTorrent::Torrent *torrent, const QPoint &globalPos, const bool alignEnd)
+{
+    if (!torrent)
+        return;
+
+    auto *menu = new MinimalMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+
+    const QModelIndex index = m_model->indexOf(torrent);
+    const bool isMany = (m_model->pickedCount() > 1) && index.isValid() && m_model->isPicked(index);
+    // The torrents may be gone when an action is chosen, so the actions keep IDs.
+    const QList<BitTorrent::TorrentID> ids = isMany ? idsOf(m_model->pickedTorrents()) : QList<BitTorrent::TorrentID> {torrent->id()};
+    const BitTorrent::TorrentID id = torrent->id();
+    const auto one = [id]() -> BitTorrent::Torrent *
+    {
+        return BitTorrent::Session::instance()->getTorrent(id);
+    };
+
+    if (isMany)
+    {
+        const int count = ids.size();
+        connect(menu->addItem(MinimalUtils::pauseManyText(count), MinimalTheme::Icon::Pause), &QAction::triggered, this
+                , [this, ids]() { pauseTorrents(torrentsOf(ids), true); });
+        connect(menu->addItem(MinimalUtils::resumeManyText(count), MinimalTheme::Icon::Play), &QAction::triggered, this
+                , [this, ids]() { resumeTorrents(torrentsOf(ids), true); });
+    }
+    else
+    {
+        const bool isRunning = MinimalUtils::isRunning(MinimalUtils::simpleState(torrent->state()));
+        connect(menu->addItem((isRunning ? tr("Pause") : tr("Resume")), (isRunning ? MinimalTheme::Icon::Pause : MinimalTheme::Icon::Play))
+                , &QAction::triggered, this, [this, ids, isRunning]()
+        {
+            if (isRunning)
+                pauseTorrents(torrentsOf(ids), false);
+            else
+                resumeTorrents(torrentsOf(ids), false);
+        });
+        connect(menu->addItem(tr("Open download folder"), MinimalTheme::Icon::Folder), &QAction::triggered, this
+                , [this, one]() { openTorrentFolder(one()); });
+        connect(menu->addItem(tr("Copy magnet link"), MinimalTheme::Icon::Link), &QAction::triggered, this, [this, one]()
+        {
+            if (const BitTorrent::Torrent *current = one())
+            {
+                QApplication::clipboard()->setText(current->createMagnetURI());
+                showToast(tr("Magnet link copied"));
+            }
+        });
+        connect(menu->addItem(tr("Copy name"), MinimalTheme::Icon::Copy), &QAction::triggered, this, [this, one]()
+        {
+            if (const BitTorrent::Torrent *current = one())
+            {
+                QApplication::clipboard()->setText(current->name());
+                showToast(tr("Name copied"));
+            }
+        });
+    }
+
+    menu->addSeparator();
+    connect(menu->addItem(tr("Move to another folder"), MinimalTheme::Icon::FolderPlus), &QAction::triggered, this
+            , [this, ids]() { moveTorrents(torrentsOf(ids)); });
+    connect(menu->addItem(tr("Add trackers"), MinimalTheme::Icon::Plus), &QAction::triggered, this
+            , [this, ids]() { addTrackers(torrentsOf(ids), false); });
+    connect(menu->addItem(tr("Check files again"), MinimalTheme::Icon::Refresh), &QAction::triggered, this
+            , [this, ids]() { recheckTorrents(torrentsOf(ids)); });
+    menu->addSeparator();
+    connect(menu->addDestructiveItem((isMany ? MinimalUtils::removeManyText(ids.size()) : tr("Remove")), MinimalTheme::Icon::Trash)
+            , &QAction::triggered, this, [this, ids]() { removeTorrents(torrentsOf(ids)); });
+
+    QPoint pos = globalPos;
+    if (alignEnd)
+        pos.rx() -= menu->sizeHint().width();
+    menu->popup(pos);
+}
+
+void MinimalWindow::showMoreMenu()
+{
+    auto *menu = new MinimalMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+
+    if (!m_miniButtonFits)
+    {
+        // The window is too narrow for the button, so the action lives here.
+        connect(menu->addItem(tr("Mini view"), MinimalTheme::Icon::Maximize), &QAction::triggered, this, &MinimalWindow::showMiniView);
+        menu->addSeparator();
+    }
+    connect(menu->addItem(tr("Add trackers to all torrents"), MinimalTheme::Icon::Plus), &QAction::triggered, this
+            , [this]() { addTrackers({}, true); });
+    connect(menu->addItem(tr("Open default download folder"), MinimalTheme::Icon::Folder), &QAction::triggered, this
+            , &MinimalWindow::openDefaultFolder);
+    menu->addSeparator();
+    connect(menu->addItem(tr("About sTorrent"), MinimalTheme::Icon::Help), &QAction::triggered, this, &MinimalWindow::showAbout);
+    connect(menu->addItem(tr("Exit"), MinimalTheme::Icon::Exit), &QAction::triggered, this, &MinimalWindow::exitApplication);
+
+    const QPoint bottomRight = m_moreButton->mapToGlobal(QPoint(m_moreButton->width(), (m_moreButton->height() + 4)));
+    menu->popup(QPoint((bottomRight.x() - menu->sizeHint().width()), bottomRight.y()));
+}
+
+void MinimalWindow::showSettings()
+{
+    auto *dialog = new MinimalSettingsDialog(this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    connect(dialog, &MinimalSettingsDialog::saved, this, [this]() { showToast(tr("Settings saved")); });
+    dialog->open();
+}
+
+void MinimalWindow::showAbout()
+{
+    // TODO(sTorrent merge): open MinimalAboutDialog (gui/minimal/minimalaboutdialog.h) here instead of this simple dialog.
+    auto *dialog = new MinimalDialog(tr("About sTorrent"), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->setDescription(tr("A minimal interface for qBittorrent."));
+
+    auto *facts = new KeyValueList(dialog);
+    facts->setTermWidth(96);
+    facts->setItems({
+        {tr("Version"), STORRENT_VERSION},
+        {tr("Based on"), tr("qBittorrent %1 and libtorrent %2").arg(QStringLiteral(QBT_VERSION), Utils::Misc::libtorrentVersionString())},
+        {tr("Licence"), tr("GNU General Public License, version 2 or later")}});
+    dialog->addContent(facts);
+
+    auto *link = new ThemedLabel({}, MinimalTheme::FontRole::Body, MinimalTheme::Foreground, dialog);
+    link->setTextFormat(Qt::RichText);
+    link->setText(u"<a href=\"%1\" style=\"color: %2\">%3</a>"_s.arg(SOURCE_CODE_URL
+            , MinimalTheme::color(MinimalTheme::Brand).name(), tr("Source code of sTorrent")));
+    link->setOpenExternalLinks(true);
+    link->setTextInteractionFlags(Qt::TextBrowserInteraction);
+    dialog->addContent(link);
+
+    auto *note = new ThemedLabel(tr("sTorrent is not made or endorsed by the qBittorrent project.")
+            , MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, dialog);
+    note->setWordWrap(true);
+    dialog->addContent(note);
+
+    dialog->setConfirmText(tr("Close"));
+    dialog->cancelButton()->hide();
+    dialog->setDefaultFocus(MinimalDialog::Button::Confirm);
+    dialog->open();
+}
+
+void MinimalWindow::openDefaultFolder()
+{
+    const Path savePath = BitTorrent::Session::instance()->savePath();
+    if (!savePath.exists())
+    {
+        showToast(tr("The folder is not there"), nativePath(savePath));
+        return;
+    }
+
+    Utils::Gui::openPath(savePath);
+    showToast(tr("Folder opened"), nativePath(savePath));
+}
+
+void MinimalWindow::showMiniView()
+{
+    saveState();
+    m_miniWindow->show();
+    m_miniWindow->raise();
+    m_miniWindow->activateWindow();
+    hide();
+}
+
+void MinimalWindow::leaveMiniView()
+{
+    activate();
+}
+
+void MinimalWindow::exitApplication()
+{
+    // "Exit" asks nothing. Application::cleanup() calls cleanup() of this window.
+    m_forceExit = true;
+    saveState();
+    qApp->exit();
+}
+
+void MinimalWindow::pasteFromClipboard()
+{
+    const QString text = QApplication::clipboard()->text().trimmed();
+    if (!MinimalUtils::looksLikeMagnet(text))
+        return;
+
+    m_searchField->setText(text);
+    m_searchField->setFocus(Qt::ShortcutFocusReason);
+}
+
+void MinimalWindow::handleEscape()
+{
+    if (!m_detailsHolder->isHidden())
+        closeDetails();
+    else if (!m_searchField->text().isEmpty())
+        m_searchField->clear();
+}
+
+void MinimalWindow::showNotice(const NoticeKind kind, const QString &title, const QString &text
+        , const QString &primaryAction, const QString &secondaryAction)
+{
+    m_noticeKind = kind;
+    m_notice->setTitle(title);
+    m_notice->setText(text);
+    m_notice->setPrimaryAction(primaryAction);
+    m_notice->setSecondaryAction(secondaryAction);
+    m_notice->show();
+
+    // A notice with a task to do stays until it is done.
+    if (kind == NoticeKind::NotEnoughSpace)
+        m_noticeTimer->stop();
+    else
+        m_noticeTimer->start();
+}
+
+void MinimalWindow::hideNotice()
+{
+    m_noticeKind = NoticeKind::None;
+    m_noticeTorrentID = {};
+    m_noticeTimer->stop();
+    m_notice->hide();
+}
+
+void MinimalWindow::handleNoticePrimaryAction()
+{
+    const NoticeKind kind = m_noticeKind;
+    BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(m_noticeTorrentID);
+    hideNotice();
+    if (!torrent)
+        return;
+
+    if (kind == NoticeKind::Duplicate)
+        revealTorrent(torrent);
+    else if (kind == NoticeKind::NotEnoughSpace)
+        moveTorrents({torrent}, true);
+}
+
+void MinimalWindow::handleNoticeSecondaryAction()
+{
+    const NoticeKind kind = m_noticeKind;
+    BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(m_noticeTorrentID);
+    hideNotice();
+
+    if ((kind == NoticeKind::NotEnoughSpace) && torrent)
+    {
+        // "Choose fewer files"
+        m_details->setCurrentTab(DetailsPane::Tab::Files);
+        revealTorrent(torrent);
+    }
+}
+
+QStringList MinimalWindow::sourcesFromMimeData(const QMimeData *mimeData)
+{
+    QStringList result;
+    if (!mimeData)
+        return result;
+
+    if (mimeData->hasUrls())
+    {
+        const QList<QUrl> urls = mimeData->urls();
+        for (const QUrl &url : urls)
+        {
+            if (url.isLocalFile())
+            {
+                const QString file = url.toLocalFile();
+                if (file.endsWith(u".torrent", Qt::CaseInsensitive))
+                    result.append(file);
+            }
+            else if (url.scheme().compare(u"magnet", Qt::CaseInsensitive) == 0)
+            {
+                result.append(url.toString());
+            }
+        }
+    }
+
+    if (result.isEmpty() && mimeData->hasText())
+    {
+        const QStringList lines = mimeData->text().split(u'\n', Qt::SkipEmptyParts);
+        for (const QString &line : lines)
+        {
+            const QString trimmed = line.trimmed();
+            if (MinimalUtils::isFullMagnetLink(trimmed))
+                result.append(trimmed);
+        }
+    }
+
+    result.removeDuplicates();
+    return result;
 }
