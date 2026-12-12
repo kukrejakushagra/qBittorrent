@@ -7,7 +7,8 @@
 This repository is a personal fork of qBittorrent. Its goal is **sTorrent**: a small, calm interface on top of the unchanged qBittorrent engine, for everyday use on a Windows PC. \
 sTorrent is not part of the qBittorrent project and is not supported by it. Do not report sTorrent problems to qBittorrent.
 
-**Status: design stage.** The interface is designed and specified. The application and its installers are not built yet.
+**Status: version 1.0.0 is built for Windows.** The minimal interface is the default window. \
+The classic qBittorrent window is still there: start the program with `--classic-ui`.
 
 What the minimal interface has:
 
@@ -21,14 +22,33 @@ What the minimal interface has:
 * A mini view that shows everything in a small box
 * A few settings: start with Windows, connection limits, shut down the PC when downloads finish
 
-Planned downloads:
+Packages:
 
-| Platform | Package | Plan |
+| Platform | Package | State |
 | --- | --- | --- |
-| Windows 10 and 11, x64 | Setup EXE and portable ZIP | First target |
-| Linux x86_64 | AppImage | Second target |
+| Windows 10 and 11, x64 | Setup EXE and portable ZIP | Built and tested under Wine. Not yet tested on a real Windows PC. |
+| Linux x86_64 | AppImage | The release workflow has a job for it. The job has not run yet. |
 | Android | None | Not planned. qBittorrent has no Android port. |
 | macOS | None | Not planned |
+
+Install on Windows:
+
+* Setup EXE: run it and follow the steps. It installs to `%ProgramFiles%\sTorrent` with its own registry keys and its own settings folder, so an installed qBittorrent is not touched. \
+  Shortcuts and the `.torrent` and magnet link associations are optional. The uninstaller asks whether to keep the settings and never removes downloaded files.
+* Portable ZIP: unpack it anywhere and start `storrent.exe`. All settings stay in the `profile` folder beside the program.
+* The packages are not code-signed. On the first start, Windows SmartScreen can show a warning: choose "More info", then "Run anyway".
+
+Build from source:
+
+* sTorrent builds like qBittorrent (CMake, Qt 6, libtorrent 2.0, Boost, OpenSSL, zlib). See [INSTALL]. The program file is named `storrent`.
+* The new interface is in [src/gui/minimal]. Its version number is in [src/gui/minimal/storrentversion.h].
+* [dist/windows/storrent] holds the installer script and explains how to make the setup EXE and the portable copy.
+
+Make a release:
+
+* [.github/workflows/storrent_release.yaml] builds the Windows packages and the Linux AppImage. \
+  Start it by hand ("Run workflow"), or push a tag that starts with `storrent-v`, for example `storrent-v1.0.0`. A tag also creates a GitHub release with the packages.
+* GitHub Actions must be enabled on the fork first (repository "Actions" tab). The workflow has not run yet, so expect to fix small problems on its first run.
 
 Where to look:
 
@@ -38,9 +58,14 @@ Where to look:
 
 The rest of this file is the README of qBittorrent itself.
 
+[.github/workflows/storrent_release.yaml]: .github/workflows/storrent_release.yaml
+[dist/windows/storrent]: dist/windows/storrent
+[INSTALL]: INSTALL
 [prototype/BUILD_PROMPT.md]: prototype/BUILD_PROMPT.md
 [prototype/minimal-ui/canvas]: prototype/minimal-ui/canvas
 [prototype/README.md]: prototype/README.md
+[src/gui/minimal]: src/gui/minimal
+[src/gui/minimal/storrentversion.h]: src/gui/minimal/storrentversion.h
 
 ## About qBittorrent
 
