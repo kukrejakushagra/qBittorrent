@@ -210,7 +210,11 @@ namespace
             setFocusPolicy(Qt::NoFocus);
             viewport()->setAutoFillBackground(false);
             content->setAutoFillBackground(false);
+            // The content is as high as its lines need at the width it gets, and never higher. Without this,
+            // the scroll area uses the minimum height of the content, which labels that wrap overestimate.
+            content->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
             setWidget(content);
+            content->installEventFilter(this);
             setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
         }
 
@@ -237,20 +241,14 @@ namespace
         }
 
     protected:
-        bool event(QEvent *event) override
+        bool eventFilter(QObject *object, QEvent *event) override
         {
             // QScrollArea keeps a change of the size of its content to itself. The pane must learn of it,
-            // because its own height follows the content.
-            if (event->type() == QEvent::LayoutRequest)
-                updateGeometry();
-            return QScrollArea::event(event);
-        }
-
-        bool viewportEvent(QEvent *event) override
-        {
-            if (event->type() == QEvent::LayoutRequest)
-                updateGeometry();
-            return QScrollArea::viewportEvent(event);
+            // because its own height follows the content. The content lays itself out after this event,
+            // so the news goes out one step later.
+            if ((object == widget()) && (event->type() == QEvent::LayoutRequest))
+                QMetaObject::invokeMethod(this, [this] { updateGeometry(); }, Qt::QueuedConnection);
+            return QScrollArea::eventFilter(object, event);
         }
     };
 
@@ -262,11 +260,11 @@ namespace
         return layout;
     }
 
-    ThemedLabel *createNoteLabel(QWidget *parent)
+    // A muted line of small text that wraps. QLabel asks for more room than it needs when it wraps,
+    // which would make the pane taller than its content.
+    DetailsWrapLabel *createNoteLabel(QWidget *parent)
     {
-        auto *label = new ThemedLabel({}, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, parent);
-        label->setWordWrap(true);
-        return label;
+        return new DetailsWrapLabel(MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, parent);
     }
 
     QString addedText(const QDateTime &added)
@@ -448,7 +446,7 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
         connect(session, &BitTorrent::Session::torrentsUpdated, this, [this](const QList<BitTorrent::Torrent *> &torrents)
         {
             if (m_torrent && isVisible() && torrents.contains(m_torrent))
-                refreshHeader(MinimalUtils::summarize(m_torrent));
+                refresh();
         });
         connect(session, &BitTorrent::Session::torrentMetadataReceived, this, [this](const BitTorrent::Torrent *torrent)
         {
@@ -776,7 +774,8 @@ void DetailsPane::refreshHeader(const MinimalUtils::TorrentSummary &summary)
         if (m_torrent->hasMissingFiles())
         {
             m_banner->setTitle(tr("Files are missing"));
-            m_banner->setText(tr("sTorrent cannot find the files in %1. Reconnect the drive, then check the files again.").arg(summary.savePath));
+            // the line next to the badge already names the folder
+            m_banner->setText(tr("Reconnect the drive, then check the files again."));
         }
         else
         {
@@ -793,6 +792,9 @@ void DetailsPane::refreshHeader(const MinimalUtils::TorrentSummary &summary)
     }
     const bool hasProblem = hasError || waitsForSeeds;
     m_banner->setVisible(hasProblem);
+    // A button that disappears while it has the focus hands the focus to its neighbour without a fuss.
+    if (!hasProblem && m_recheckButton->hasFocus())
+        m_toggleButton->setFocus(Qt::OtherFocusReason);
     m_recheckButton->setVisible(hasProblem);
     m_errorDetailLabel->setText(detail);
     m_errorDetailLabel->setVisible(!detail.isEmpty());

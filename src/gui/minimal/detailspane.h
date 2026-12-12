@@ -59,7 +59,6 @@ class PillButton;
 class SegmentedControl;
 class SpeedChart;
 class SpeedHistory;
-class ThemedLabel;
 
 // The right pane of the minimal window: Overview, Files, Peers and Trackers of one torrent.
 // The pane paints its own border (24 px corners) and has its own padding, so put it into the window as it is.
@@ -144,22 +143,22 @@ private:
     QList<std::pair<QString, QString>> m_shownFacts;
     QWidget *m_chartBox = nullptr;
     SpeedChart *m_chart = nullptr;
-    ThemedLabel *m_noChartLabel = nullptr;
+    DetailsWrapLabel *m_noChartLabel = nullptr;
 
     // Files
-    ThemedLabel *m_filesHint = nullptr;
+    DetailsWrapLabel *m_filesHint = nullptr;
     DetailsFileList *m_fileList = nullptr;
-    ThemedLabel *m_noFilesLabel = nullptr;
+    DetailsWrapLabel *m_noFilesLabel = nullptr;
 
     // Peers
     DetailsRowList *m_peerList = nullptr;
-    ThemedLabel *m_peerNote = nullptr;
+    DetailsWrapLabel *m_peerNote = nullptr;
     QTimer *m_peerTimer = nullptr;
     bool m_hasPeerData = false;
 
     // Trackers
     DetailsRowList *m_trackerList = nullptr;
-    ThemedLabel *m_trackerNote = nullptr;
+    DetailsWrapLabel *m_trackerNote = nullptr;
     PillButton *m_addTrackersButton = nullptr;
     PillButton *m_addToAllButton = nullptr;
     QHash<QString, QDateTime> m_lastTrackerContact;  // key: torrent ID and tracker address
