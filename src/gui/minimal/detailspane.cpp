@@ -41,7 +41,7 @@
 #include <QPainter>
 #include <QPointer>
 #include <QScrollArea>
-#include <QStyle>
+#include <QSignalBlocker>
 #include <QTimer>
 
 #include "base/bittorrent/peeraddress.h"
@@ -943,7 +943,11 @@ void DetailsPane::refreshTrackers()
     }
     else if (hasBrokenTracker)
     {
-        note = tr("Other trackers and DHT still find peers.");
+        const bool hasDHT = BitTorrent::Session::instance()->isDHTEnabled();
+        if (rows.size() > 1)
+            note = hasDHT ? tr("Other trackers and DHT still find peers.") : tr("Other trackers still find peers.");
+        else if (hasDHT)
+            note = tr("DHT still finds peers.");
     }
     m_trackerNote->setText(note);
     m_trackerNote->setVisible(!note.isEmpty());
@@ -1003,12 +1007,10 @@ void DetailsPane::updatePeerNote(const int shownCount, const int totalCount)
 
     if (shownCount > 0)
     {
-        if (shownCount < totalCount)
-            m_peerNote->setText(tr("Showing %1 of %2 connected peers.").arg(shownCount).arg(totalCount));
-        else if (totalCount == 1)
-            m_peerNote->setText(tr("1 connected peer."));
+        if (totalCount == 1)
+            m_peerNote->setText(tr("Showing the 1 connected peer."));
         else
-            m_peerNote->setText(tr("%1 connected peers.").arg(totalCount));
+            m_peerNote->setText(tr("Showing %1 of %2 connected peers.").arg(shownCount).arg(totalCount));
         return;
     }
 
