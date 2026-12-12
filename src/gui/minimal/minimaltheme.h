@@ -76,9 +76,10 @@ public:
 
     enum class Scheme
     {
-        System,
+        System,  // light or dark, as the system says
         Light,
-        Dark
+        Dark,
+        Sepia  // a light theme on warm paper colours
     };
 
     enum class FontRole
@@ -137,9 +138,18 @@ public:
     // Call once, from the minimal window only. Safe to call again.
     static void apply();
 
+    // True when the colours in use are the dark ones.
     static bool isDark();
-    // Forces light or dark (used by the gallery). The STORRENT_THEME=light|dark variable does the same at start.
+    static Scheme scheme();
+    // Chooses the theme. The STORRENT_THEME=system|light|dark|sepia variable does the same at start.
     static void setScheme(Scheme scheme);
+    // The name of a scheme in the settings file: "system", "light", "dark" or "sepia".
+    static QString schemeName(Scheme scheme);
+    // An unknown name gives Scheme::System.
+    static Scheme schemeFromName(const QString &name);
+    // The theme chosen in Settings, kept in the settings file.
+    static Scheme savedScheme();
+    static void saveScheme(Scheme scheme);
 
     static QColor color(Token token);
     // `color` with the given opacity (0..1).
@@ -178,6 +188,7 @@ private:
     ~MinimalTheme() override;
 
     void refresh();
+    void syncSystemScheme();
 
     bool m_applied = false;
     Scheme m_scheme = Scheme::System;

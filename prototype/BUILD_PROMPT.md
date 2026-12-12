@@ -46,7 +46,7 @@ Do not ask about these again.
 | Toolkit | Qt Widgets, C++, the same stack as qBittorrent. No QML, no web view, no Electron. |
 | Engine | Reuse `BitTorrent::Session` and the rest of `src/base` unchanged where possible. |
 | Look | Kushagra Design System 2: neutral surfaces, teal accent, pill-shaped controls, Geist font. Solid surfaces only. Qt cannot draw the glass effect, so do not imitate it. |
-| Theme | Follow the Windows light or dark setting. No theme switch in the app. |
+| Theme | System (follows the Windows light or dark setting), Light, Dark or Sepia. Chosen in Settings; System is the default. |
 | Features kept | Add, pause, resume, remove, choose files, search, filter, sort, details, trackers, a mini view, a few settings. |
 | Features removed from view | RSS, search plugins, categories, tags, speed limits, scheduler, Web UI settings, the log view, the statistics dialog, the advanced options. |
 | Classic interface | Keep it in the code and reachable with a command-line flag (section 5.2). Do not delete it. |
@@ -181,11 +181,9 @@ From left to right:
 1. The name "sTorrent".
 1. One box that searches and also accepts magnet links. Placeholder: "Search torrents and files, or paste a magnet link".
 1. A two-part switch labelled "View": "List" and "Table".
-1. A button "Mini view".
-1. A button "Open files".
-1. The primary button "Add torrent".
-1. An icon button "Settings".
-1. A three-dot menu "More" with: "Add trackers to all torrents", "Open default download folder", a separator, "About sTorrent", "Exit".
+1. A button "Share" with a menu: "Share a file", "Share a folder". See 7.15.
+1. The primary button "Add torrent". It opens the Add torrent dialog, which takes a magnet link or .torrent files.
+1. A three-dot menu "More" with: "Settings" (Ctrl+,), "Mini view" (Ctrl+M), a separator, "Add trackers to all torrents", "Open default download folder", a separator, "About sTorrent", "Exit".
 
 ### 7.2 Search and quick add
 
@@ -355,10 +353,11 @@ Register sTorrent in the installer as an optional handler for `.torrent` files a
 
 ### 7.12 Settings dialog
 
-Six rows. Each row has a label, a hint, and one control. Nothing is saved until "Save settings" is pressed. "Cancel" drops the changes.
+Seven rows. Each row has a label, a hint, and one control. Nothing is saved until "Save settings" is pressed. "Cancel" drops the changes.
 
 | Label | Hint | Control | Stored in |
 | --- | --- | --- | --- |
+| Theme | System follows your computer. | Four-part switch: "System", "Light", "Dark", "Sepia" | `MinimalUI/Theme` in the settings file |
 | Start with Windows | sTorrent opens in the tray when you sign in. | Switch | `Preferences::setWinStartup()` |
 | Keep the PC awake | No sleep while a download is running. | Switch | `Preferences::setPreventFromSuspendWhenDownloading()` |
 | Download folder | The current folder | "Change" button | The session default save path |
@@ -370,6 +369,8 @@ Choices for the last row: "Do nothing" (hint "sTorrent keeps seeding."), "Exit s
 
 Rules:
 
+- The theme changes as soon as it is chosen, so the owner sees it. "Cancel" goes back to the theme from before.
+- Sepia is a light theme on warm paper colours. Its text keeps the 4.5 to 1 contrast of the other themes.
 - The per-torrent limit cannot be higher than the limit for all torrents. Lower it when needed and say so in the hint.
 - The registry value for "Start with Windows" must use the name sTorrent and the path of the sTorrent executable. It must not touch the value that official qBittorrent uses. Start hidden in the tray when launched this way.
 - On Linux the first row reads "Start when you sign in" and writes an autostart desktop file under the user's configuration folder.
@@ -391,7 +392,7 @@ Rules:
 | --- | --- |
 | Ctrl+F | Focus the search box |
 | Ctrl+N | Add torrent |
-| Ctrl+O | Open files |
+| Ctrl+O | Open .torrent files |
 | Ctrl+A | Select all rows shown |
 | Space | Pause or resume the selected rows |
 | Delete | Remove the selected rows |
@@ -400,6 +401,19 @@ Rules:
 | Ctrl+M | Switch to the mini view |
 | Ctrl+, | Settings |
 | Ctrl+Q | Exit |
+
+### 7.15 Share files and folders
+
+The owner can share their own files with a few clicks. sTorrent makes a torrent, starts seeding it, and gives a magnet link to send.
+
+- Start points: the "Share" button in the header ("Share a file", "Share a folder"), the "Share files" button of the empty list, or dropping one file or folder that is not a .torrent file on the window ("Drop to share this folder").
+- Step 1, "Share a folder" or "Share a file": the name, the number of files, the size and the parent folder. An optional "Trackers" box, one address per line, with the hint "You can leave this empty: the magnet link works without trackers." Buttons "Cancel" and "Share".
+- Step 2: "Reading the files: 42%" and a progress bar. "Cancel" stops it.
+- Step 3, "Ready to share": the magnet link in a read-only box, the button "Save .torrent file", and the buttons "Close" and "Copy magnet link". Toasts: "Sharing started", "Magnet link copied", "Torrent file saved".
+- The torrent is made with the engine's `TorrentCreator` (hybrid v1 and v2 when libtorrent 2 is used), then added in seed mode with no share limits, so it keeps seeding.
+- When the same files are already shared, say "Already shared" and show the link.
+- Errors show in a red box in the dialog: the item no longer exists, the folder has no files, a tracker line is not valid, or the engine could not make the torrent.
+- The row menu of every torrent has "Share". It opens step 3 for that torrent.
 
 ## 8. Mini view
 

@@ -51,6 +51,7 @@
 #include "base/profile.h"
 #include "gui/minimal/minimaltheme.h"
 #include "gui/minimal/widgets/pillbutton.h"
+#include "gui/minimal/widgets/segmentedcontrol.h"
 #include "gui/minimal/widgets/switchbutton.h"
 #include "gui/minimal/widgets/themedlabel.h"
 
@@ -177,6 +178,20 @@ MinimalSettingsDialog::MinimalSettingsDialog(QWidget *parent)
     setConfirmText(tr("Save settings"));
     contentLayout()->setSpacing(0);
 
+    // The theme changes at once, so that the owner sees it. Cancel takes it back.
+    m_themeControl = new SegmentedControl(SegmentedControl::Variant::Segments);
+    m_themeControl->setSize(SegmentedControl::Size::Small);
+    m_themeControl->addOption(static_cast<int>(MinimalTheme::Scheme::System), tr("System"));
+    m_themeControl->addOption(static_cast<int>(MinimalTheme::Scheme::Light), tr("Light"));
+    m_themeControl->addOption(static_cast<int>(MinimalTheme::Scheme::Dark), tr("Dark"));
+    m_themeControl->addOption(static_cast<int>(MinimalTheme::Scheme::Sepia), tr("Sepia"));
+    m_themeControl->setCurrentValue(static_cast<int>(m_initial.theme));
+    addContent(new SettingRow(tr("Theme"), createHint(tr("System follows your computer.")), m_themeControl, this));
+    connect(m_themeControl, &SegmentedControl::valueChanged, this, [](const QVariant &value)
+    {
+        MinimalTheme::setScheme(static_cast<MinimalTheme::Scheme>(value.toInt()));
+    });
+
 #if defined(Q_OS_WIN)
     m_startSwitch = new SwitchButton;
     m_startSwitch->setChecked(m_initial.startWithSystem);
@@ -238,15 +253,23 @@ void MinimalSettingsDialog::accept()
     values.maxConnections = m_connectionsSpin->value();
     values.maxConnectionsPerTorrent = m_perTorrentSpin->value();
     values.finishAction = static_cast<FinishAction>(m_finishCombo->currentData().toInt());
+    values.theme = static_cast<MinimalTheme::Scheme>(m_themeControl->currentValue().toInt());
     store(values);
 
     emit saved();
     MinimalDialog::accept();
 }
 
+void MinimalSettingsDialog::reject()
+{
+    MinimalTheme::setScheme(m_initial.theme);
+    MinimalDialog::reject();
+}
+
 MinimalSettingsDialog::Values MinimalSettingsDialog::load()
 {
     Values values;
+    values.theme = MinimalTheme::scheme();
 
     if (const Preferences *pref = Preferences::instance())
     {
@@ -279,6 +302,10 @@ MinimalSettingsDialog::Values MinimalSettingsDialog::load()
 
 void MinimalSettingsDialog::store(const Values &values) const
 {
+    if (values.theme != m_initial.theme)
+        MinimalTheme::saveScheme(values.theme);
+    MinimalTheme::setScheme(values.theme);
+
     // Only what the owner changed is written, so that values this dialog cannot show
     // (for example "no limit" for the connections) stay as they are.
     if (Preferences *pref = Preferences::instance())

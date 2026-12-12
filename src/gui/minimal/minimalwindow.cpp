@@ -43,6 +43,8 @@
 #include <QShortcut>
 #include <QSplitter>
 #include <QTimer>
+#include <QCursor>
+#include <QFileInfo>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -62,6 +64,7 @@
 #include "minimalaboutdialog.h"
 #include "minimalfiltermodel.h"
 #include "minimalremovedialog.h"
+#include "minimalsharedialog.h"
 #include "minimalsettingsdialog.h"
 #include "minimaltheme.h"
 #include "minimaltray.h"
@@ -220,6 +223,8 @@ MinimalWindow::MinimalWindow(IGUIApplication *app, const WindowState initialStat
     , m_storeDetailsWidth {settingsKey(u"DetailsWidth"_s)}
 {
     // The theme comes first: the widgets read fonts and colours from it when they are created.
+    if (!qEnvironmentVariableIsSet("STORRENT_THEME"))
+        MinimalTheme::setScheme(MinimalTheme::savedScheme());
     MinimalTheme::apply();
     // Not left to the application font: on Windows a window made before the theme was applied keeps the
     // system font, and the widgets inside copy it.
@@ -367,7 +372,20 @@ void MinimalWindow::dragEnterEvent(QDragEnterEvent *event)
     const QStringList sources = sourcesFromMimeData(event->mimeData());
     if (sources.isEmpty())
     {
-        event->ignore();
+        const Path shareable = shareableFromMimeData(event->mimeData());
+        if (shareable.isEmpty())
+        {
+            event->ignore();
+            return;
+        }
+
+        const bool isFolder = QFileInfo(shareable.data()).isDir();
+        m_dropOverlay->setTexts((isFolder ? tr("Drop to share this folder") : tr("Drop to share this file"))
+                , tr("sTorrent makes a torrent of it. You get a magnet link to send."));
+        m_dropOverlay->setGeometry(rect());
+        m_dropOverlay->raise();
+        m_dropOverlay->show();
+        event->acceptProposedAction();
         return;
     }
 
@@ -406,7 +424,15 @@ void MinimalWindow::dropEvent(QDropEvent *event)
     const QStringList sources = sourcesFromMimeData(event->mimeData());
     if (sources.isEmpty())
     {
-        event->ignore();
+        const Path shareable = shareableFromMimeData(event->mimeData());
+        if (shareable.isEmpty())
+        {
+            event->ignore();
+            return;
+        }
+
+        event->acceptProposedAction();
+        QMetaObject::invokeMethod(this, [this, shareable]() { shareSource(shareable); }, Qt::QueuedConnection);
         return;
     }
 
@@ -459,19 +485,20 @@ QWidget *MinimalWindow::createHeader()
         setView(value.toString());
     });
 
-    m_miniButton = new PillButton(tr("Mini view"), PillButton::Variant::Outline, header);
-    connect(m_miniButton, &QAbstractButton::clicked, this, &MinimalWindow::showMiniView);
 
-    m_openFilesButton = new PillButton(tr("Open files"), PillButton::Variant::Outline, header);
-    m_openFilesButton->setLeadingIcon(MinimalTheme::Icon::File);
-    connect(m_openFilesButton, &QAbstractButton::clicked, this, [this]() { m_adder->openFiles(); });
+    m_shareButton = new PillButton(tr("Share"), PillButton::Variant::Outline, header);
+    m_shareButton->setLeadingIcon(MinimalTheme::Icon::Upload);
+    m_shareButton->setToolTip(tr("Share your own files or folders"));
+    connect(m_shareButton, &QAbstractButton::clicked, this, [this]()
+    {
+        const QPoint bottomLeft = m_shareButton->mapToGlobal(QPoint(0, (m_shareButton->height() + 4)));
+        showShareMenu(bottomLeft);
+    });
 
     m_addButton = new PillButton(tr("Add torrent"), PillButton::Variant::Primary, header);
     m_addButton->setLeadingIcon(MinimalTheme::Icon::Plus);
+    m_addButton->setToolTip(tr("Paste a magnet link or open .torrent files"));
     connect(m_addButton, &QAbstractButton::clicked, this, [this]() { m_adder->showAddDialog(); });
-
-    m_settingsButton = new IconButton(MinimalTheme::Icon::Settings, tr("Settings"), header);
-    connect(m_settingsButton, &QAbstractButton::clicked, this, &MinimalWindow::showSettings);
 
     m_moreButton = new IconButton(MinimalTheme::Icon::More, tr("More"), header);
     connect(m_moreButton, &QAbstractButton::clicked, this, &MinimalWindow::showMoreMenu);
@@ -662,12 +689,12 @@ QWidget *MinimalWindow::createMainArea()
     columnLayout->addWidget(m_card);
 
     m_noTorrentsState = new EmptyState(MinimalTheme::Icon::Download, tr("No torrents yet")
-            , tr("Paste a magnet link in the search box, drop .torrent files anywhere in this window, or open them from your computer.")
+            , tr("To download, paste a magnet link in the search box or drop .torrent files in this window. To share your own files, drop them here or choose Share files.")
             , column);
     m_noTorrentsState->setPrimaryAction(tr("Add torrent"), MinimalTheme::Icon::Plus);
-    m_noTorrentsState->setSecondaryAction(tr("Open files"), MinimalTheme::Icon::File);
+    m_noTorrentsState->setSecondaryAction(tr("Share files"), MinimalTheme::Icon::Upload);
     connect(m_noTorrentsState, &EmptyState::primaryActionTriggered, this, [this]() { m_adder->showAddDialog(); });
-    connect(m_noTorrentsState, &EmptyState::secondaryActionTriggered, this, [this]() { m_adder->openFiles(); });
+    connect(m_noTorrentsState, &EmptyState::secondaryActionTriggered, this, [this]() { showShareMenu(QCursor::pos()); });
     m_noTorrentsState->hide();
     columnLayout->addWidget(m_noTorrentsState);
 
@@ -1027,20 +1054,16 @@ void MinimalWindow::arrangeRows()
 
     const int available = width() - (2 * WINDOW_PADDING);
 
-    // --- header: the search box moves to a second row when the window is narrow,
-    // and "Mini view" moves into the More menu when even that is not enough.
+    // --- header: the search box moves to a second row when the window is narrow.
     const int headerSpacing = m_headerTopRow->spacing();
     const int buttonsWidth = m_titleLabel->sizeHint().width() + m_viewSwitch->sizeHint().width()
-            + m_openFilesButton->sizeHint().width() + m_addButton->sizeHint().width()
-            + m_settingsButton->sizeHint().width() + m_moreButton->sizeHint().width() + (5 * headerSpacing);
-    const int miniWidth = m_miniButton->sizeHint().width() + headerSpacing;
-    const bool headerIsNarrow = (available < (buttonsWidth + miniWidth + headerSpacing + SEARCH_MIN_WIDTH));
-    const bool miniButtonFits = !headerIsNarrow || (available >= (buttonsWidth + miniWidth));
+            + m_shareButton->sizeHint().width() + m_addButton->sizeHint().width()
+            + m_moreButton->sizeHint().width() + (4 * headerSpacing);
+    const bool headerIsNarrow = (available < (buttonsWidth + headerSpacing + SEARCH_MIN_WIDTH));
 
-    if ((headerIsNarrow != m_headerIsNarrow) || (miniButtonFits != m_miniButtonFits) || (m_headerTopRow->count() == 0))
+    if ((headerIsNarrow != m_headerIsNarrow) || (m_headerTopRow->count() == 0))
     {
         m_headerIsNarrow = headerIsNarrow;
-        m_miniButtonFits = miniButtonFits;
         // Moving the search box to another row must not take the keyboard focus away from it.
         const bool searchHadFocus = m_searchField->hasFocus();
 
@@ -1060,12 +1083,9 @@ void MinimalWindow::arrangeRows()
             m_headerTopRow->addStretch(1);
         }
         m_headerTopRow->addWidget(m_viewSwitch);
-        m_headerTopRow->addWidget(m_miniButton);
-        m_headerTopRow->addWidget(m_openFilesButton);
+        m_headerTopRow->addWidget(m_shareButton);
         m_headerTopRow->addWidget(m_addButton);
-        m_headerTopRow->addWidget(m_settingsButton);
         m_headerTopRow->addWidget(m_moreButton);
-        m_miniButton->setVisible(miniButtonFits);
         m_headerSecondRow->parentWidget()->setVisible(headerIsNarrow);
 
         // keyboard order follows the reading order
@@ -1076,11 +1096,9 @@ void MinimalWindow::arrangeRows()
         else
         {
             setTabOrder(m_searchField, m_viewSwitch);
-            setTabOrder(m_viewSwitch, m_miniButton);
-            setTabOrder(m_miniButton, m_openFilesButton);
-            setTabOrder(m_openFilesButton, m_addButton);
-            setTabOrder(m_addButton, m_settingsButton);
-            setTabOrder(m_settingsButton, m_moreButton);
+            setTabOrder(m_viewSwitch, m_shareButton);
+            setTabOrder(m_shareButton, m_addButton);
+            setTabOrder(m_addButton, m_moreButton);
         }
 
         if (searchHadFocus)
@@ -1425,6 +1443,11 @@ void MinimalWindow::showTorrentMenu(BitTorrent::Torrent *torrent, const QPoint &
                 showToast(tr("Magnet link copied"));
             }
         });
+        connect(menu->addItem(tr("Share"), MinimalTheme::Icon::Upload), &QAction::triggered, this, [this, one]()
+        {
+            if (const BitTorrent::Torrent *current = one())
+                shareTorrent(current);
+        });
         connect(menu->addItem(tr("Copy name"), MinimalTheme::Icon::Copy), &QAction::triggered, this, [this, one]()
         {
             if (const BitTorrent::Torrent *current = one())
@@ -1457,12 +1480,11 @@ void MinimalWindow::showMoreMenu()
     auto *menu = new MinimalMenu(this);
     menu->setAttribute(Qt::WA_DeleteOnClose);
 
-    if (!m_miniButtonFits)
-    {
-        // The window is too narrow for the button, so the action lives here.
-        connect(menu->addItem(tr("Mini view"), MinimalTheme::Icon::Maximize), &QAction::triggered, this, &MinimalWindow::showMiniView);
-        menu->addSeparator();
-    }
+    connect(menu->addItem(tr("Settings"), MinimalTheme::Icon::Settings, QKeySequence(Qt::CTRL | Qt::Key_Comma).toString(QKeySequence::NativeText))
+            , &QAction::triggered, this, &MinimalWindow::showSettings);
+    connect(menu->addItem(tr("Mini view"), MinimalTheme::Icon::Maximize, QKeySequence(Qt::CTRL | Qt::Key_M).toString(QKeySequence::NativeText))
+            , &QAction::triggered, this, &MinimalWindow::showMiniView);
+    menu->addSeparator();
     connect(menu->addItem(tr("Add trackers to all torrents"), MinimalTheme::Icon::Plus), &QAction::triggered, this
             , [this]() { addTrackers({}, true); });
     connect(menu->addItem(tr("Open default download folder"), MinimalTheme::Icon::Folder), &QAction::triggered, this
@@ -1481,6 +1503,48 @@ void MinimalWindow::showSettings()
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &MinimalSettingsDialog::saved, this, [this]() { showToast(tr("Settings saved")); });
     dialog->open();
+}
+
+void MinimalWindow::showShareMenu(const QPoint &globalPos)
+{
+    auto *menu = new MinimalMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    connect(menu->addItem(tr("Share a file"), MinimalTheme::Icon::File), &QAction::triggered, this, [this]()
+    {
+        shareSource(MinimalShareDialog::chooseFile(this));
+    });
+    connect(menu->addItem(tr("Share a folder"), MinimalTheme::Icon::Folder), &QAction::triggered, this, [this]()
+    {
+        shareSource(MinimalShareDialog::chooseFolder(this));
+    });
+    menu->popup(globalPos);
+}
+
+void MinimalWindow::shareSource(const Path &path)
+{
+    if (path.isEmpty())
+        return;
+
+    activate();
+    auto *dialog = new MinimalShareDialog(path, this);
+    connectShareDialog(dialog);
+    dialog->open();
+}
+
+void MinimalWindow::shareTorrent(const BitTorrent::Torrent *torrent)
+{
+    auto *dialog = new MinimalShareDialog(torrent, this);
+    connectShareDialog(dialog);
+    dialog->open();
+}
+
+void MinimalWindow::connectShareDialog(MinimalShareDialog *dialog)
+{
+    connect(dialog, &MinimalShareDialog::notify, this, [this](const QString &title) { showToast(title); });
+    connect(dialog, &MinimalShareDialog::sharingStarted, this, [this](const QString &name)
+    {
+        showToast(tr("Sharing started"), name);
+    });
 }
 
 void MinimalWindow::showAbout()
@@ -1593,6 +1657,22 @@ void MinimalWindow::handleNoticeSecondaryAction()
         m_details->setCurrentTab(DetailsPane::Tab::Files);
         revealTorrent(torrent);
     }
+}
+
+Path MinimalWindow::shareableFromMimeData(const QMimeData *mimeData)
+{
+    if (!mimeData || !mimeData->hasUrls())
+        return {};
+
+    const QList<QUrl> urls = mimeData->urls();
+    if ((urls.size() != 1) || !urls.first().isLocalFile())
+        return {};
+
+    const QString file = urls.first().toLocalFile();
+    if (file.endsWith(u".torrent", Qt::CaseInsensitive) || !QFileInfo::exists(file))
+        return {};
+
+    return Path(file);
 }
 
 QStringList MinimalWindow::sourcesFromMimeData(const QMimeData *mimeData)

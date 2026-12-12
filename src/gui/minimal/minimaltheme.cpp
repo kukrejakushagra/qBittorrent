@@ -47,6 +47,7 @@
 #include <QWidget>
 
 #include "base/global.h"
+#include "base/settingvalue.h"
 
 namespace
 {
@@ -54,30 +55,31 @@ namespace
     {
         QRgb light;
         QRgb dark;
+        QRgb sepia;
     };
 
     // Keep the order of MinimalTheme::Token.
     constexpr TokenValue TOKEN_VALUES[MinimalTheme::TokenCount] =
     {
-        {0xffffffff, 0xff09090b},  // Background
-        {0xff09090b, 0xfffafafa},  // Foreground
-        {0xff18181b, 0xfffafafa},  // Primary
-        {0xfffafafa, 0xff18181b},  // PrimaryForeground
-        {0xfff4f4f5, 0xff27272a},  // Secondary
-        {0xff62626a, 0xffa1a1aa},  // MutedForeground
-        {0xfff4f4f5, 0xff27272a},  // Accent
-        {0xffe4e4e7, 0xff27272a},  // Border
-        {0xff18181b, 0xffd4d4d8},  // Ring
-        {0xff0b7a6f, 0xff2bd4bd},  // Brand
-        {0xffffffff, 0xff0b1414},  // BrandForeground
-        {0xffe2f9f5, 0xff12302e},  // BrandSoft
-        {0xff047756, 0xff36d399},  // Success
-        {0xffaa5409, 0xfff6ae31},  // Warning
-        {0xfffef3dc, 0xff342514},  // WarningSoft
-        {0xffca2121, 0xffbb2b2b},  // Destructive
-        {0xfffafafa, 0xfffafafa},  // DestructiveForeground
-        {0xffca2121, 0xfff87272},  // DestructiveText
-        {0xfffee1e1, 0xff391818}  // DestructiveSoft
+        {0xffffffff, 0xff09090b, 0xfff5ecd9},  // Background
+        {0xff09090b, 0xfffafafa, 0xff33261a},  // Foreground
+        {0xff18181b, 0xfffafafa, 0xff3d2e1f},  // Primary
+        {0xfffafafa, 0xff18181b, 0xfffbf4e4},  // PrimaryForeground
+        {0xfff4f4f5, 0xff27272a, 0xffebdfc6},  // Secondary
+        {0xff62626a, 0xffa1a1aa, 0xff6b5840},  // MutedForeground
+        {0xfff4f4f5, 0xff27272a, 0xffebdfc6},  // Accent
+        {0xffe4e4e7, 0xff27272a, 0xffdccdb0},  // Border
+        {0xff18181b, 0xffd4d4d8, 0xff3d2e1f},  // Ring
+        {0xff0b7a6f, 0xff2bd4bd, 0xff0a6a60},  // Brand
+        {0xffffffff, 0xff0b1414, 0xfffffaf0},  // BrandForeground
+        {0xffe2f9f5, 0xff12302e, 0xffd6e8da},  // BrandSoft
+        {0xff047756, 0xff36d399, 0xff0a6648},  // Success
+        {0xffaa5409, 0xfff6ae31, 0xff8f4406},  // Warning
+        {0xfffef3dc, 0xff342514, 0xfff6e0ae},  // WarningSoft
+        {0xffca2121, 0xffbb2b2b, 0xffb3261e},  // Destructive
+        {0xfffafafa, 0xfffafafa, 0xfffff8ee},  // DestructiveForeground
+        {0xffca2121, 0xfff87272, 0xffa8201a},  // DestructiveText
+        {0xfffee1e1, 0xff391818, 0xfff3d3c4}  // DestructiveSoft
     };
 
     using Icon = MinimalTheme::Icon;
@@ -409,10 +411,8 @@ QTableCornerButton::section { background-color: @Background@; border: 0; border-
 MinimalTheme::MinimalTheme()
 {
     const QByteArray forced = qgetenv("STORRENT_THEME").toLower();
-    if (forced == "light")
-        m_scheme = Scheme::Light;
-    else if (forced == "dark")
-        m_scheme = Scheme::Dark;
+    if (!forced.isEmpty())
+        m_scheme = schemeFromName(QString::fromLatin1(forced));
 }
 
 MinimalTheme::~MinimalTheme()
@@ -450,6 +450,7 @@ void MinimalTheme::apply()
         });
     }
 
+    self->syncSystemScheme();
     self->refresh();
 }
 
@@ -458,6 +459,7 @@ bool MinimalTheme::isDark()
     switch (notifier()->m_scheme)
     {
     case Scheme::Light:
+    case Scheme::Sepia:
         return false;
     case Scheme::Dark:
         return true;
@@ -468,6 +470,11 @@ bool MinimalTheme::isDark()
     return (QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Dark);
 }
 
+MinimalTheme::Scheme MinimalTheme::scheme()
+{
+    return notifier()->m_scheme;
+}
+
 void MinimalTheme::setScheme(const Scheme scheme)
 {
     MinimalTheme *self = notifier();
@@ -475,13 +482,54 @@ void MinimalTheme::setScheme(const Scheme scheme)
         return;
 
     self->m_scheme = scheme;
+    self->syncSystemScheme();
     self->refresh();
     emit self->themeChanged();
+}
+
+QString MinimalTheme::schemeName(const Scheme scheme)
+{
+    switch (scheme)
+    {
+    case Scheme::Light:
+        return u"light"_s;
+    case Scheme::Dark:
+        return u"dark"_s;
+    case Scheme::Sepia:
+        return u"sepia"_s;
+    case Scheme::System:
+        break;
+    }
+
+    return u"system"_s;
+}
+
+MinimalTheme::Scheme MinimalTheme::schemeFromName(const QString &name)
+{
+    for (const Scheme scheme : {Scheme::Light, Scheme::Dark, Scheme::Sepia})
+    {
+        if (name.compare(schemeName(scheme), Qt::CaseInsensitive) == 0)
+            return scheme;
+    }
+
+    return Scheme::System;
+}
+
+MinimalTheme::Scheme MinimalTheme::savedScheme()
+{
+    return schemeFromName(SettingValue<QString>(u"MinimalUI/Theme"_s).get(schemeName(Scheme::System)));
+}
+
+void MinimalTheme::saveScheme(const Scheme scheme)
+{
+    SettingValue<QString>(u"MinimalUI/Theme"_s) = schemeName(scheme);
 }
 
 QColor MinimalTheme::color(const Token token)
 {
     const TokenValue &value = TOKEN_VALUES[token];
+    if (notifier()->m_scheme == Scheme::Sepia)
+        return QColor::fromRgba(value.sepia);
     return QColor::fromRgba(isDark() ? value.dark : value.light);
 }
 
@@ -644,6 +692,23 @@ bool MinimalTheme::isKeyboardFocus(const Qt::FocusReason reason, const bool prev
 void MinimalTheme::follow(QWidget *widget)
 {
     connect(notifier(), &MinimalTheme::themeChanged, widget, qOverload<>(&QWidget::update));
+}
+
+void MinimalTheme::syncSystemScheme()
+{
+#if (QT_VERSION >= QT_VERSION_CHECK(6, 8, 0))
+    // Tells Qt which scheme the windows use, so that the parts the system draws (for example
+    // the title bar on Windows) match a theme that the owner has chosen by hand.
+    if (!m_applied)
+        return;
+
+    Qt::ColorScheme systemScheme = Qt::ColorScheme::Unknown;  // follow the system
+    if (m_scheme == Scheme::Dark)
+        systemScheme = Qt::ColorScheme::Dark;
+    else if (m_scheme != Scheme::System)
+        systemScheme = Qt::ColorScheme::Light;
+    QGuiApplication::styleHints()->setColorScheme(systemScheme);
+#endif
 }
 
 void MinimalTheme::refresh()

@@ -29,15 +29,17 @@
 #pragma once
 
 #include "base/path.h"
+#include "gui/minimal/minimaltheme.h"
 #include "gui/minimal/widgets/minimaldialog.h"
 
 class QComboBox;
 class QSpinBox;
 
+class SegmentedControl;
 class SwitchButton;
 class ThemedLabel;
 
-// The six settings of the minimal interface. Nothing is stored until "Save settings" is pressed.
+// The seven settings of the minimal interface. Nothing is stored until "Save settings" is pressed.
 // Use open(); it deletes itself when closed.
 class MinimalSettingsDialog final : public MinimalDialog
 {
@@ -57,6 +59,8 @@ public:
     explicit MinimalSettingsDialog(QWidget *parent = nullptr);
 
     void accept() override;
+    // Also takes back a theme that was only tried.
+    void reject() override;
 
 signals:
     void saved();
@@ -71,6 +75,7 @@ private:
         int maxConnections = 500;
         int maxConnectionsPerTorrent = 100;
         FinishAction finishAction = FinishAction::Nothing;
+        MinimalTheme::Scheme theme = MinimalTheme::Scheme::System;
     };
 
     static Values load();
@@ -83,6 +88,7 @@ private:
 
     Values m_initial;
     Path m_downloadFolder;
+    SegmentedControl *m_themeControl = nullptr;
     SwitchButton *m_startSwitch = nullptr;
     SwitchButton *m_awakeSwitch = nullptr;
     ThemedLabel *m_folderHint = nullptr;

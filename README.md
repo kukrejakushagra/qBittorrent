@@ -20,7 +20,9 @@ What the minimal interface has:
 * Open the folder of a torrent, or of a single file with that file selected
 * Add trackers to one torrent or to all torrents
 * A mini view that shows everything in a small box
-* A few settings: start with Windows, connection limits, shut down the PC when downloads finish
+* Share your own files or folders: sTorrent makes the torrent, starts seeding it, and gives you the magnet link
+* Four themes: System, Light, Dark and Sepia
+* A few settings: theme, start with Windows, connection limits, shut down the PC when downloads finish
 
 Packages:
 

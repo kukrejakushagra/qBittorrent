@@ -73,6 +73,7 @@ add_library(qbt_gui STATIC
     minimal/detailspane.h
     minimal/minimaladdtrackersdialog.h
     minimal/minimalremovedialog.h
+    minimal/minimalsharedialog.h
     minimal/minimalsettingsdialog.h
     minimal/minimaltray.h
     minimal/minimalwindow.h
@@ -187,6 +188,7 @@ add_library(qbt_gui STATIC
     minimal/detailspane.cpp
     minimal/minimaladdtrackersdialog.cpp
     minimal/minimalremovedialog.cpp
+    minimal/minimalsharedialog.cpp
     minimal/minimalsettingsdialog.cpp
     minimal/minimaltray.cpp
     minimal/minimalwindow.cpp

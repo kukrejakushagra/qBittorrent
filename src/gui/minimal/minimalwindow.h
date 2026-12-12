@@ -34,6 +34,7 @@
 #include <QWidget>
 
 #include "base/bittorrent/infohash.h"
+#include "base/path.h"
 #include "base/settingvalue.h"
 #include "gui/guiapplicationcomponent.h"
 #include "gui/windowstate.h"
@@ -57,6 +58,7 @@ class EmptyState;
 class FilterChip;
 class IconButton;
 class MinimalFilterModel;
+class MinimalShareDialog;
 class MinimalTray;
 class MiniWindow;
 class PillButton;
@@ -150,6 +152,10 @@ private:
     // window level actions
     void showMoreMenu();
     void showSettings();
+    void showShareMenu(const QPoint &globalPos);
+    void shareSource(const Path &path);
+    void shareTorrent(const BitTorrent::Torrent *torrent);
+    void connectShareDialog(MinimalShareDialog *dialog);
     void showAbout();
     void openDefaultFolder();
     void showMiniView();
@@ -167,6 +173,8 @@ private:
 
     // drag and drop
     static QStringList sourcesFromMimeData(const QMimeData *mimeData);
+    // One local file or folder that is not a .torrent file: it can be shared.
+    static Path shareableFromMimeData(const QMimeData *mimeData);
 
     MinimalFilterModel *m_model = nullptr;
     SpeedHistory *m_speedHistory = nullptr;
@@ -180,13 +188,10 @@ private:
     ThemedLabel *m_titleLabel = nullptr;
     SearchField *m_searchField = nullptr;
     SegmentedControl *m_viewSwitch = nullptr;
-    PillButton *m_miniButton = nullptr;
-    PillButton *m_openFilesButton = nullptr;
+    PillButton *m_shareButton = nullptr;
     PillButton *m_addButton = nullptr;
-    IconButton *m_settingsButton = nullptr;
     IconButton *m_moreButton = nullptr;
     bool m_headerIsNarrow = false;
-    bool m_miniButtonFits = true;
 
     // strips under the header
     Banner *m_offlineBanner = nullptr;
