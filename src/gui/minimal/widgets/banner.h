@@ -32,7 +32,7 @@
 
 class QVBoxLayout;
 
-class IconWidget;
+class MinimalIconWidget;
 class PillButton;
 class ThemedLabel;
 
@@ -82,7 +82,7 @@ private:
     Variant m_variant;
     bool m_compact = false;
     QVBoxLayout *m_iconLayout = nullptr;
-    IconWidget *m_icon = nullptr;
+    MinimalIconWidget *m_icon = nullptr;
     ThemedLabel *m_title = nullptr;
     ThemedLabel *m_text = nullptr;
     PillButton *m_primaryButton = nullptr;

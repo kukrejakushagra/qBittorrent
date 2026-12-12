@@ -32,7 +32,7 @@
 
 #include "gui/minimal/minimaltheme.h"
 
-class IconWidget;
+class MinimalIconWidget;
 class PillButton;
 class ThemedLabel;
 
@@ -62,7 +62,7 @@ protected:
     void resizeEvent(QResizeEvent *event) override;
 
 private:
-    IconWidget *m_icon = nullptr;
+    MinimalIconWidget *m_icon = nullptr;
     ThemedLabel *m_title = nullptr;
     ThemedLabel *m_text = nullptr;
     PillButton *m_primaryButton = nullptr;

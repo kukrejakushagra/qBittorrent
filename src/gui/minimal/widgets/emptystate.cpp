@@ -52,7 +52,7 @@ EmptyState::EmptyState(QWidget *parent)
 
 EmptyState::EmptyState(const MinimalTheme::Icon icon, const QString &title, const QString &text, QWidget *parent)
     : QWidget(parent)
-    , m_icon {new IconWidget(icon, MinimalTheme::MutedForeground, 22, this)}
+    , m_icon {new MinimalIconWidget(icon, MinimalTheme::MutedForeground, 22, this)}
     , m_title {new ThemedLabel(title, MinimalTheme::FontRole::Title, MinimalTheme::Foreground, this)}
     , m_text {new ThemedLabel(text, MinimalTheme::FontRole::Body, MinimalTheme::MutedForeground, this)}
     , m_primaryButton {new PillButton({}, PillButton::Variant::Primary, this)}

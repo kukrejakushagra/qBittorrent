@@ -41,7 +41,7 @@ Banner::Banner(const Tone tone, const Variant variant, QWidget *parent)
     : QWidget(parent)
     , m_tone {tone}
     , m_variant {variant}
-    , m_icon {new IconWidget(MinimalTheme::Icon::Info, MinimalTheme::Brand, 16, this)}
+    , m_icon {new MinimalIconWidget(MinimalTheme::Icon::Info, MinimalTheme::Brand, 16, this)}
     , m_title {new ThemedLabel({}, MinimalTheme::FontRole::BodyMedium, MinimalTheme::Foreground, this)}
     , m_text {new ThemedLabel({}, MinimalTheme::FontRole::Body, MinimalTheme::Foreground, this)}
     , m_primaryButton {new PillButton({}, PillButton::Variant::Primary, this)}

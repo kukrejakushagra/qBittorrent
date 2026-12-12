@@ -33,13 +33,13 @@
 #include "gui/minimal/minimaltheme.h"
 
 // Shows one line icon in a theme colour. It is not a button.
-class IconWidget final : public QWidget
+class MinimalIconWidget final : public QWidget
 {
     Q_OBJECT
-    Q_DISABLE_COPY_MOVE(IconWidget)
+    Q_DISABLE_COPY_MOVE(MinimalIconWidget)
 
 public:
-    explicit IconWidget(MinimalTheme::Icon icon, MinimalTheme::Token color = MinimalTheme::Foreground
+    explicit MinimalIconWidget(MinimalTheme::Icon icon, MinimalTheme::Token color = MinimalTheme::Foreground
             , int size = 16, QWidget *parent = nullptr);
 
     void setIcon(MinimalTheme::Icon icon);

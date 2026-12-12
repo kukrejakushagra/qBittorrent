@@ -30,7 +30,7 @@
 
 #include <QPainter>
 
-IconWidget::IconWidget(const MinimalTheme::Icon icon, const MinimalTheme::Token color, const int size, QWidget *parent)
+MinimalIconWidget::MinimalIconWidget(const MinimalTheme::Icon icon, const MinimalTheme::Token color, const int size, QWidget *parent)
     : QWidget(parent)
     , m_icon {icon}
     , m_token {color}
@@ -40,36 +40,36 @@ IconWidget::IconWidget(const MinimalTheme::Icon icon, const MinimalTheme::Token 
     MinimalTheme::follow(this);
 }
 
-void IconWidget::setIcon(const MinimalTheme::Icon icon)
+void MinimalIconWidget::setIcon(const MinimalTheme::Icon icon)
 {
     m_icon = icon;
     update();
 }
 
-void IconWidget::setColorToken(const MinimalTheme::Token token)
+void MinimalIconWidget::setColorToken(const MinimalTheme::Token token)
 {
     m_token = token;
     update();
 }
 
-void IconWidget::setIconSize(const int size)
+void MinimalIconWidget::setIconSize(const int size)
 {
     m_size = size;
     updateGeometry();
     update();
 }
 
-QSize IconWidget::sizeHint() const
+QSize MinimalIconWidget::sizeHint() const
 {
     return {m_size, m_size};
 }
 
-QSize IconWidget::minimumSizeHint() const
+QSize MinimalIconWidget::minimumSizeHint() const
 {
     return sizeHint();
 }
 
-void IconWidget::paintEvent([[maybe_unused]] QPaintEvent *event)
+void MinimalIconWidget::paintEvent([[maybe_unused]] QPaintEvent *event)
 {
     QPainter painter {this};
     const QRectF target {((width() - m_size) / 2.0), ((height() - m_size) / 2.0), qreal(m_size), qreal(m_size)};
