@@ -28,6 +28,8 @@
 
 #include "torrentadder.h"
 
+#include <QWidget>
+
 TorrentAdder::TorrentAdder(QWidget *dialogParent)
     : QObject(dialogParent)
     , m_dialogParent {dialogParent}
