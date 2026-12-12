@@ -274,6 +274,17 @@ add_library(qbt_gui STATIC
     ${UI_HEADERS}
 )
 
+# sTorrent minimal interface: logic
+target_sources(qbt_gui PRIVATE
+    minimal/minimalutils.cpp
+    minimal/minimalutils.h
+    minimal/speedhistory.cpp
+    minimal/speedhistory.h
+    minimal/speedsamples.h
+    minimal/torrentsummary.cpp
+    minimal/torrentsummary.h
+)
+
 target_sources(qbt_gui INTERFACE about.qrc)
 
 # UI headers will be generated in ${CMAKE_CURRENT_BINARY_DIR}

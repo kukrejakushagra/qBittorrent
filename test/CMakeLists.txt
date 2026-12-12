@@ -41,6 +41,13 @@ if (WEBUI)
     list(APPEND testFiles ${webUITestFiles})
 endif()
 
+# sTorrent minimal interface: logic
+set(minimalUITestFiles
+    testminimalutils.cpp
+    testspeedhistory.cpp
+)
+list(APPEND testFiles ${minimalUITestFiles})
+
 foreach(testFile ${testFiles})
     get_filename_component(testFilename "${testFile}" NAME_WLE)
 
@@ -48,6 +55,11 @@ foreach(testFile ${testFiles})
     target_link_libraries("${testFilename}" PRIVATE Qt::Test qbt_base)
     if (testFile IN_LIST webUITestFiles)
         target_link_libraries("${testFilename}" PRIVATE qbt_webui)
+    endif()
+
+    if (testFile STREQUAL "testminimalutils.cpp")
+        # pure code of the GUI library, compiled into the test so it needs no GUI
+        target_sources("${testFilename}" PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/minimal/minimalutils.cpp")
     endif()
 
     add_test(NAME "${testFilename}" COMMAND "${testFilename}")
