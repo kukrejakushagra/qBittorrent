@@ -8,7 +8,10 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
-set(CMAKE_AUTORCC_OPTIONS --compress-algo best --threshold 5)
+# can be overridden, e.g. when the rcc tool of the host supports an algorithm that the target Qt does not
+if (NOT DEFINED CMAKE_AUTORCC_OPTIONS)
+    set(CMAKE_AUTORCC_OPTIONS --compress-algo best --threshold 5)
+endif()
 
 add_library(qbt_common_cfg INTERFACE)
 
