@@ -93,6 +93,11 @@ MinimalAboutDialog::MinimalAboutDialog(QWidget *parent)
     source->setWordWrap(true);
     addContent(source);
 
+    auto *note = new ThemedLabel(tr("sTorrent is not made or endorsed by the qBittorrent project.")
+        , MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, this);
+    note->setWordWrap(true);
+    addContent(note);
+
     cancelButton()->hide();
     setConfirmText(tr("Close"));
     setDefaultFocus(Button::Confirm);

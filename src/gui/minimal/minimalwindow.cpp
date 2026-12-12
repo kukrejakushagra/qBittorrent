@@ -59,6 +59,7 @@
 #include "gui/utils.h"
 #include "detailspane.h"
 #include "minimaladdtrackersdialog.h"
+#include "minimalaboutdialog.h"
 #include "minimalfiltermodel.h"
 #include "minimalremovedialog.h"
 #include "minimalsettingsdialog.h"
@@ -86,9 +87,6 @@
 
 namespace
 {
-    const QString STORRENT_VERSION = u"1.0.0"_s;
-    const QString SOURCE_CODE_URL = u"https://github.com/kukrejakushagra/qBittorrent"_s;
-
     const QString VIEW_LIST = u"list"_s;
     const QString VIEW_TABLE = u"table"_s;
 
@@ -1483,35 +1481,7 @@ void MinimalWindow::showSettings()
 
 void MinimalWindow::showAbout()
 {
-    // TODO(sTorrent merge): open MinimalAboutDialog (gui/minimal/minimalaboutdialog.h) here instead of this simple dialog.
-    auto *dialog = new MinimalDialog(tr("About sTorrent"), this);
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
-    dialog->setDescription(tr("A minimal interface for qBittorrent."));
-
-    auto *facts = new KeyValueList(dialog);
-    facts->setTermWidth(96);
-    facts->setItems({
-        {tr("Version"), STORRENT_VERSION},
-        {tr("Based on"), tr("qBittorrent %1 and libtorrent %2").arg(QStringLiteral(QBT_VERSION), Utils::Misc::libtorrentVersionString())},
-        {tr("Licence"), tr("GNU General Public License, version 2 or later")}});
-    dialog->addContent(facts);
-
-    auto *link = new ThemedLabel({}, MinimalTheme::FontRole::Body, MinimalTheme::Foreground, dialog);
-    link->setTextFormat(Qt::RichText);
-    link->setText(u"<a href=\"%1\" style=\"color: %2\">%3</a>"_s.arg(SOURCE_CODE_URL
-            , MinimalTheme::color(MinimalTheme::Brand).name(), tr("Source code of sTorrent")));
-    link->setOpenExternalLinks(true);
-    link->setTextInteractionFlags(Qt::TextBrowserInteraction);
-    dialog->addContent(link);
-
-    auto *note = new ThemedLabel(tr("sTorrent is not made or endorsed by the qBittorrent project.")
-            , MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, dialog);
-    note->setWordWrap(true);
-    dialog->addContent(note);
-
-    dialog->setConfirmText(tr("Close"));
-    dialog->cancelButton()->hide();
-    dialog->setDefaultFocus(MinimalDialog::Button::Confirm);
+    auto *dialog = new MinimalAboutDialog(this);
     dialog->open();
 }
 
