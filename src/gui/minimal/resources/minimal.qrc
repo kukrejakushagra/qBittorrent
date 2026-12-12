@@ -1,0 +1,9 @@
+<RCC>
+    <qresource prefix="/minimal">
+        <file>fonts/Geist-Medium.ttf</file>
+        <file>fonts/Geist-Regular.ttf</file>
+        <file>fonts/Geist-SemiBold.ttf</file>
+        <file>fonts/GeistMono-Regular.ttf</file>
+        <file>fonts/OFL.txt</file>
+    </qresource>
+</RCC>

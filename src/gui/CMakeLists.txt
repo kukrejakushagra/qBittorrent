@@ -287,6 +287,55 @@ target_sources(qbt_gui PRIVATE
 
 target_sources(qbt_gui INTERFACE about.qrc)
 
+# sTorrent: the theme and the widget kit of the minimal interface
+target_sources(qbt_gui PRIVATE
+    minimal/minimaltheme.h
+    minimal/minimaltheme.cpp
+    minimal/widgets/badge.h
+    minimal/widgets/badge.cpp
+    minimal/widgets/banner.h
+    minimal/widgets/banner.cpp
+    minimal/widgets/cardframe.h
+    minimal/widgets/cardframe.cpp
+    minimal/widgets/checkrow.h
+    minimal/widgets/checkrow.cpp
+    minimal/widgets/emptystate.h
+    minimal/widgets/emptystate.cpp
+    minimal/widgets/filterchip.h
+    minimal/widgets/filterchip.cpp
+    minimal/widgets/iconbutton.h
+    minimal/widgets/iconbutton.cpp
+    minimal/widgets/iconwidget.h
+    minimal/widgets/iconwidget.cpp
+    minimal/widgets/keyvaluelist.h
+    minimal/widgets/keyvaluelist.cpp
+    minimal/widgets/minimaldialog.h
+    minimal/widgets/minimaldialog.cpp
+    minimal/widgets/minimalmenu.h
+    minimal/widgets/minimalmenu.cpp
+    minimal/widgets/pillbutton.h
+    minimal/widgets/pillbutton.cpp
+    minimal/widgets/searchfield.h
+    minimal/widgets/searchfield.cpp
+    minimal/widgets/segmentedcontrol.h
+    minimal/widgets/segmentedcontrol.cpp
+    minimal/widgets/switchbutton.h
+    minimal/widgets/switchbutton.cpp
+    minimal/widgets/themedlabel.h
+    minimal/widgets/themedlabel.cpp
+    minimal/widgets/thinprogressbar.h
+    minimal/widgets/thinprogressbar.cpp
+    minimal/widgets/toastwidget.h
+    minimal/widgets/toastwidget.cpp
+)
+target_sources(qbt_gui INTERFACE minimal/resources/minimal.qrc)
+
+option(STORRENT_GALLERY "Build storrent_gallery, a development tool that renders the minimal widgets to PNG files" OFF)
+if (STORRENT_GALLERY)
+    add_subdirectory(minimal/gallery)
+endif()
+# sTorrent: end of the theme and widget kit block
+
 # UI headers will be generated in ${CMAKE_CURRENT_BINARY_DIR}
 target_include_directories(qbt_gui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 
