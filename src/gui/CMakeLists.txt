@@ -285,6 +285,13 @@ target_sources(qbt_gui PRIVATE
     minimal/torrentsummary.h
 )
 
+# sTorrent minimal interface: about dialog and version
+target_sources(qbt_gui PRIVATE
+    minimal/minimalaboutdialog.cpp
+    minimal/minimalaboutdialog.h
+    minimal/storrentversion.h
+)
+
 target_sources(qbt_gui INTERFACE about.qrc)
 
 # sTorrent: the theme and the widget kit of the minimal interface

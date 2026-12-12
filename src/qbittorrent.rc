@@ -1,7 +1,7 @@
 #pragma code_page(65001) // UTF-8
 
-IDI_ICON1 ICON "icons\qbittorrent.ico"
-IDI_ICON2 ICON "icons\qbittorrent_file.ico"
+IDI_ICON1 ICON "icons\storrent.ico"
+IDI_ICON2 ICON "icons\storrent_file.ico"
 
 #include <windows.h>
 #include "base/version.h"
