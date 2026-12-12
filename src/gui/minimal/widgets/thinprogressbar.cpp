@@ -65,7 +65,8 @@ namespace
         const qreal radius = rect.height() / 2;
         QPainterPath track;
         track.addRoundedRect(rect, radius, radius);
-        painter->fillPath(track, MinimalTheme::color(MinimalTheme::Secondary));
+        // A little stronger than Secondary: rows under the pointer and the open row have that colour.
+        painter->fillPath(track, MinimalTheme::mix(MinimalTheme::Secondary, MinimalTheme::Foreground, 0.06));
 
         if (to > from)
         {
