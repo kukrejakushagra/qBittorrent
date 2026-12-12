@@ -38,10 +38,8 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QHBoxLayout>
-#include <QLabel>
 #include <QMimeData>
 #include <QPainter>
-#include <QPainterPath>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTimer>
@@ -104,7 +102,10 @@ namespace
     const int NOTICE_DURATION = 20000;  // milliseconds
     const int OPEN_ADDED_WINDOW = 15000;  // milliseconds
 
-#define SETTINGS_KEY(name) (u"MinimalUI/" name ""_s)
+    QString settingsKey(const QString &name)
+    {
+        return u"MinimalUI/"_s + name;
+    }
 
     // A widget that fills itself with one theme colour.
     class TokenPanel final : public QWidget
@@ -213,12 +214,12 @@ private:
 
 MinimalWindow::MinimalWindow(IGUIApplication *app, const WindowState initialState)
     : GUIApplicationComponent(app)
-    , m_storeGeometry {SETTINGS_KEY(u"Geometry")}
-    , m_storeView {SETTINGS_KEY(u"View")}
-    , m_storeSortField {SETTINGS_KEY(u"SortField")}
-    , m_storeSortOrder {SETTINGS_KEY(u"SortOrder")}
-    , m_storeDetailsTab {SETTINGS_KEY(u"DetailsTab")}
-    , m_storeDetailsWidth {SETTINGS_KEY(u"DetailsWidth")}
+    , m_storeGeometry {settingsKey(u"Geometry"_s)}
+    , m_storeView {settingsKey(u"View"_s)}
+    , m_storeSortField {settingsKey(u"SortField"_s)}
+    , m_storeSortOrder {settingsKey(u"SortOrder"_s)}
+    , m_storeDetailsTab {settingsKey(u"DetailsTab"_s)}
+    , m_storeDetailsWidth {settingsKey(u"DetailsWidth"_s)}
 {
     // The theme comes first: the widgets read fonts and colours from it when they are created.
     MinimalTheme::apply();

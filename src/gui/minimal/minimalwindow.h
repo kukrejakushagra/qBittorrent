@@ -30,7 +30,6 @@
 
 #include <QElapsedTimer>
 #include <QList>
-#include <QPointer>
 #include <QStringList>
 #include <QWidget>
 
