@@ -144,14 +144,14 @@ jobs:
           cmake --build build
           cmake --build build --target check
           if [ "${{ matrix.qbt_gui }}" = "GUI=ON" ]; then
-            build/qbittorrent.app/Contents/MacOS/qbittorrent -v
+            build/storrent.app/Contents/MacOS/storrent -v
           else
             build/qbittorrent-nox.app/Contents/MacOS/qbittorrent-nox -v
           fi
 
       - name: Prepare build artifacts
         run: |
-          appName="qbittorrent"
+          appName="storrent"
           if [ "${{ matrix.qbt_gui }}" = "GUI=OFF" ]; then
             appName="qbittorrent-nox"
           fi

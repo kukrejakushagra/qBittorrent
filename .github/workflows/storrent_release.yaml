@@ -1,14 +1,25 @@
 name: sTorrent - Release
 
 # Builds the sTorrent packages: the Windows setup program, the Windows portable ZIP and the Linux AppImage.
-# Start it by hand ("Run workflow") or push a tag that starts with "storrent-v", for example "storrent-v1.0.0".
-# A tag also creates a GitHub release with the packages attached.
+# It runs on every push that changes the program, the packaging files or this file. The packages are then
+# attached to the workflow run as artifacts.
+# You can also start it by hand ("Run workflow") or push a tag that starts with "storrent-v", for example
+# "storrent-v1.0.0". A tag also creates a GitHub release with the packages attached.
 
 on:
   workflow_dispatch:
   push:
+    branches:
+      - "**"
     tags:
       - "storrent-v*"
+    paths:
+      - ".github/workflows/storrent_release.yaml"
+      - ".github/workflows/helper/appimage/**"
+      - "cmake/**"
+      - "CMakeLists.txt"
+      - "dist/windows/**"
+      - "src/**"
 
 permissions: {}
 

@@ -148,7 +148,7 @@ jobs:
           cmake --build build
           cmake --build build --target check
           if [ "${{ matrix.qbt_gui }}" = "GUI=ON" ]; then
-            QT_QPA_PLATFORM=offscreen build/qbittorrent -v
+            QT_QPA_PLATFORM=offscreen build/storrent -v
           else
             build/qbittorrent-nox -v
           fi

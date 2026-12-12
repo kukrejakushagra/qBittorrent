@@ -60,7 +60,6 @@ The rest of this file is the README of qBittorrent itself.
 
 [.github/workflows/storrent_release.yaml]: .github/workflows/storrent_release.yaml
 [dist/windows/storrent]: dist/windows/storrent
-[INSTALL]: INSTALL
 [prototype/BUILD_PROMPT.md]: prototype/BUILD_PROMPT.md
 [prototype/minimal-ui/canvas]: prototype/minimal-ui/canvas
 [prototype/README.md]: prototype/README.md

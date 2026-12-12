@@ -1,6 +1,6 @@
 [Desktop Entry]
 Categories=Network;FileTransfer;P2P;Qt;
-Exec=qbittorrent %U
+Exec=storrent %U
 GenericName=BitTorrent client
 Comment=Download and share files over BitTorrent
 Icon=qbittorrent

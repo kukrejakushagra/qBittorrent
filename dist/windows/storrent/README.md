@@ -3,6 +3,7 @@
 `storrent.nsi` builds the setup program of sTorrent with [NSIS] 3. It needs no extra NSIS plugins.
 
 1. Put `storrent.exe` (and any files it needs beside it) in a folder.
+
 2. Run:
 
    ```shell

@@ -193,8 +193,8 @@ jobs:
           mkdir upload
           mkdir upload/qBittorrent
           # binaries
-          copy build/qbittorrent.exe upload/qBittorrent
-          copy build/qbittorrent.pdb upload/qBittorrent
+          copy build/storrent.exe upload/qBittorrent
+          copy build/storrent.pdb upload/qBittorrent
           copy dist/windows/qt.conf upload/qBittorrent
           # runtimes
           copy "${{ env.Qt_ROOT_DIR }}/bin/Qt6Core.dll" upload/qBittorrent
@@ -245,13 +245,11 @@ jobs:
 
       - name: Create installer
         run: |
-          7z x -o"dist/windows/" "dist/windows/NSISPlugins.zip"
           makensis `
-            /DQBT_CPU_ARCH="${{ matrix.config.arch }}" `
-            /DQBT_DIST_DIR="../../upload/qBittorrent" `
-            /WX `
-            dist/windows/qbittorrent.nsi
-          move "dist/windows/qbittorrent_*_setup.exe" "qBittorrent-CI_Windows-${{ matrix.config.arch }}_libtorrent-${{ matrix.libtorrent.version }}-setup.exe"
+            /DSTORRENT_ARCH="${{ matrix.config.arch }}" `
+            /DSTORRENT_DIST_DIR="../../../upload/qBittorrent" `
+            dist/windows/storrent/storrent.nsi
+          move "dist/windows/storrent/storrent_*_setup.exe" "qBittorrent-CI_Windows-${{ matrix.config.arch }}_libtorrent-${{ matrix.libtorrent.version }}-setup.exe"
 
       - name: Upload installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
