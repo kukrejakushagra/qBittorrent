@@ -70,7 +70,14 @@ add_library(qbt_gui STATIC
     log/loglistview.h
     log/logmodel.h
     mainwindow.h
+    minimal/detailspane.h
+    minimal/minimaladdtrackersdialog.h
+    minimal/minimalremovedialog.h
+    minimal/minimalsettingsdialog.h
+    minimal/minimaltray.h
     minimal/minimalwindow.h
+    minimal/miniwindow.h
+    minimal/torrentadder.h
     optionsdialog.h
     powermanagement/inhibitor.h
     powermanagement/powermanagement.h
@@ -177,7 +184,14 @@ add_library(qbt_gui STATIC
     log/loglistview.cpp
     log/logmodel.cpp
     mainwindow.cpp
+    minimal/detailspane.cpp
+    minimal/minimaladdtrackersdialog.cpp
+    minimal/minimalremovedialog.cpp
+    minimal/minimalsettingsdialog.cpp
+    minimal/minimaltray.cpp
     minimal/minimalwindow.cpp
+    minimal/miniwindow.cpp
+    minimal/torrentadder.cpp
     optionsdialog.cpp
     powermanagement/inhibitor.cpp
     powermanagement/powermanagement.cpp
