@@ -31,6 +31,7 @@
 #include <algorithm>
 
 #include <QContextMenuEvent>
+#include <QCursor>
 #include <QHeaderView>
 #include <QKeyEvent>
 #include <QMouseEvent>
@@ -52,31 +53,114 @@ namespace
     const int CELL_PADDING = 10;
     const int CHECK_BOX = 16;
     const int CHECK_BOX_LEFT = 16;
-    const int NAME_MIN_WIDTH = 200;
+    const int NAME_MIN_WIDTH = 180;
     const int MAX_HINT_HEIGHT = 20000;
 
-    int columnWidth(const int column)
+    int fixedColumnWidth(const int column)
     {
         switch (column)
         {
         case MinimalFilterModel::SizeColumn:
-            return 92;
+            return 80;
         case MinimalFilterModel::ProgressColumn:
-            return 92;
+            return 82;
         case MinimalFilterModel::StatusColumn:
-            return 124;
+            return 112;
         case MinimalFilterModel::DownColumn:
-            return 100;
+            return 92;
         case MinimalFilterModel::UpColumn:
-            return 100;
+            return 92;
         case MinimalFilterModel::TimeLeftColumn:
-            return 104;
+            return 92;
         case MinimalFilterModel::RatioColumn:
-            return 76;
+            return 64;
         default:
             return NAME_MIN_WIDTH;
         }
     }
+
+    // The heading row. It is painted here, because the style sheet puts the sort arrow over right-aligned text.
+    class TableHeader final : public QHeaderView
+    {
+    public:
+        explicit TableHeader(QWidget *parent)
+            : QHeaderView(Qt::Horizontal, parent)
+        {
+            setMouseTracking(true);
+        }
+
+        void setSorting(const int column, const Qt::SortOrder order)
+        {
+            m_sortColumn = column;
+            m_sortOrder = order;
+            viewport()->update();
+        }
+
+    protected:
+        void paintSection(QPainter *painter, const QRect &rect, const int logicalIndex) const override
+        {
+            if (!rect.isValid())
+                return;
+
+            painter->save();
+            painter->setRenderHint(QPainter::Antialiasing);
+            painter->fillRect(rect, MinimalTheme::color(MinimalTheme::Background));
+            painter->fillRect(QRect(rect.left(), rect.bottom(), rect.width(), 1), MinimalTheme::color(MinimalTheme::Border));
+
+            MinimalUtils::SortField field {};
+            const bool sorts = MinimalFilterModel::sortFieldOfColumn(logicalIndex, field);
+            const bool isHovered = sorts && underMouse()
+                    && (logicalIndexAt(viewport()->mapFromGlobal(QCursor::pos())) == logicalIndex);
+            const bool isSorted = (logicalIndex == m_sortColumn);
+
+            const QFont font = MinimalTheme::font(MinimalTheme::FontRole::SmallMedium);
+            const QFontMetrics metrics {font};
+            const QString text = model()->headerData(logicalIndex, Qt::Horizontal, Qt::DisplayRole).toString();
+            const Qt::Alignment alignment = model()->headerData(logicalIndex, Qt::Horizontal, Qt::TextAlignmentRole).value<Qt::Alignment>();
+            const bool alignRight = alignment.testFlag(Qt::AlignRight);
+
+            const int arrowSize = 12;
+            const int arrowGap = 4;
+            QRect textRect = rect.adjusted(CELL_PADDING, 0, -CELL_PADDING, -1);
+            const int textWidth = std::min(metrics.horizontalAdvance(text), (textRect.width() - (isSorted ? (arrowSize + arrowGap) : 0)));
+
+            const QColor color = MinimalTheme::color((isHovered || isSorted) ? MinimalTheme::Foreground : MinimalTheme::MutedForeground);
+            painter->setPen(color);
+            painter->setFont(font);
+
+            int textLeft = alignRight ? (textRect.right() + 1 - textWidth) : textRect.left();
+            const QRect drawRect {textLeft, textRect.top(), textWidth, textRect.height()};
+            painter->drawText(drawRect, (Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine)
+                    , metrics.elidedText(text, Qt::ElideRight, textWidth));
+
+            if (isSorted)
+            {
+                // The arrow stands next to the text, on the inner side.
+                const int arrowLeft = alignRight ? (textLeft - arrowGap - arrowSize) : (textLeft + textWidth + arrowGap);
+                const QRectF arrowRect {static_cast<qreal>(arrowLeft), (rect.center().y() - (arrowSize / 2.0)), static_cast<qreal>(arrowSize), static_cast<qreal>(arrowSize)};
+                MinimalTheme::paintIcon(painter, ((m_sortOrder == Qt::AscendingOrder) ? MinimalTheme::Icon::ArrowUp : MinimalTheme::Icon::ArrowDown)
+                        , arrowRect, color);
+            }
+
+            painter->restore();
+        }
+
+        void mouseMoveEvent(QMouseEvent *event) override
+        {
+            QHeaderView::mouseMoveEvent(event);
+            viewport()->update();
+        }
+
+        void leaveEvent(QEvent *event) override
+        {
+            QHeaderView::leaveEvent(event);
+            viewport()->update();
+        }
+
+    private:
+        int m_sortColumn = -1;
+        Qt::SortOrder m_sortOrder = Qt::AscendingOrder;
+    };
 
     class TableDelegate final : public QStyledItemDelegate
     {
@@ -145,7 +229,7 @@ namespace
 
         QSize sizeHint([[maybe_unused]] const QStyleOptionViewItem &option, const QModelIndex &index) const override
         {
-            return {columnWidth(index.column()), ROW_HEIGHT};
+            return {fixedColumnWidth(index.column()), ROW_HEIGHT};
         }
 
     private:
@@ -184,18 +268,18 @@ TorrentTableView::TorrentTableView(MinimalFilterModel *model, QWidget *parent)
     verticalHeader()->setDefaultSectionSize(ROW_HEIGHT);
     verticalHeader()->setSectionResizeMode(QHeaderView::Fixed);
 
-    QHeaderView *header = horizontalHeader();
+    auto *header = new TableHeader(this);
+    setHorizontalHeader(header);
     header->setFixedHeight(HEADER_HEIGHT);
     header->setSectionsMovable(false);
     header->setSectionsClickable(true);
     header->setHighlightSections(false);
     header->setStretchLastSection(false);
     header->setSectionResizeMode(QHeaderView::Fixed);
-    header->setSortIndicatorShown(true);
-    header->setSortIndicatorClearable(true);
+    header->setSortIndicatorShown(false);
     header->setMinimumSectionSize(60);
     for (int column = 0; column < MinimalFilterModel::ColumnCount; ++column)
-        header->resizeSection(column, columnWidth(column));
+        header->resizeSection(column, fixedColumnWidth(column));
     connect(header, &QHeaderView::sectionClicked, this, [this](const int column)
     {
         MinimalUtils::SortField field {};
@@ -208,6 +292,8 @@ TorrentTableView::TorrentTableView(MinimalFilterModel *model, QWidget *parent)
     connect(model, &QAbstractItemModel::rowsRemoved, this, geometryChanged);
     connect(model, &QAbstractItemModel::modelReset, this, geometryChanged);
     connect(model, &QAbstractItemModel::layoutChanged, this, geometryChanged);
+    connect(model, &QAbstractItemModel::layoutChanged, this, &TorrentTableView::fitNameColumn, Qt::QueuedConnection);
+    connect(model, &QAbstractItemModel::modelReset, this, &TorrentTableView::fitNameColumn, Qt::QueuedConnection);
 
     connect(MinimalTheme::notifier(), &MinimalTheme::themeChanged, viewport(), qOverload<>(&QWidget::update));
 }
@@ -216,8 +302,9 @@ QSize TorrentTableView::sizeHint() const
 {
     const qint64 rowsHeight = static_cast<qint64>(m_model->rowCount()) * ROW_HEIGHT;
     int height = HEADER_HEIGHT + static_cast<int>(std::min<qint64>(MAX_HINT_HEIGHT, rowsHeight));
-    if (horizontalScrollBar()->isVisible())
-        height += horizontalScrollBar()->height();
+    // room for the horizontal scroll bar of a narrow window
+    if (horizontalHeader()->length() > viewport()->width())
+        height += horizontalScrollBar()->sizeHint().height();
     return {640, height};
 }
 
@@ -228,10 +315,7 @@ QSize TorrentTableView::minimumSizeHint() const
 
 void TorrentTableView::showSortIndicator(const int column, const Qt::SortOrder order)
 {
-    // Qt draws the "down" arrow for the ascending order. Here ascending (A to Z) gets the "up" arrow.
-    const Qt::SortOrder shownOrder = (order == Qt::AscendingOrder) ? Qt::DescendingOrder : Qt::AscendingOrder;
-    const QSignalBlocker blocker {horizontalHeader()};
-    horizontalHeader()->setSortIndicator(column, shownOrder);
+    static_cast<TableHeader *>(horizontalHeader())->setSorting(column, order);
 }
 
 int TorrentTableView::hoveredRow() const
@@ -455,13 +539,20 @@ void TorrentTableView::updateRow(const int row)
 
 void TorrentTableView::fitNameColumn()
 {
+    // The header forgets its section sizes when the model changes its layout, so all of them are set here.
+    QHeaderView *header = horizontalHeader();
     int others = 0;
     for (int column = 1; column < MinimalFilterModel::ColumnCount; ++column)
-        others += horizontalHeader()->sectionSize(column);
+    {
+        const int width = fixedColumnWidth(column);
+        if (header->sectionSize(column) != width)
+            header->resizeSection(column, width);
+        others += width;
+    }
 
     const int nameWidth = std::max(NAME_MIN_WIDTH, (viewport()->width() - others));
-    if (horizontalHeader()->sectionSize(MinimalFilterModel::NameColumn) != nameWidth)
-        horizontalHeader()->resizeSection(MinimalFilterModel::NameColumn, nameWidth);
+    if (header->sectionSize(MinimalFilterModel::NameColumn) != nameWidth)
+        header->resizeSection(MinimalFilterModel::NameColumn, nameWidth);
 }
 
 void TorrentTableView::pickWithModifiers(const QModelIndex &index, const Qt::KeyboardModifiers modifiers)

@@ -286,6 +286,8 @@ MinimalWindow::MinimalWindow(IGUIApplication *app, const WindowState initialStat
     loadState();
     refresh();
     refreshSpeedLine();
+    // The first focus goes to the list, not to the search box: typing there would filter at once.
+    ((m_view == VIEW_TABLE) ? static_cast<QWidget *>(m_tableView) : static_cast<QWidget *>(m_listView))->setFocus(Qt::OtherFocusReason);
 
     if (initialState == WindowState::Normal)
         activate();
@@ -783,19 +785,21 @@ void MinimalWindow::connectHelpers()
     connect(session, &BitTorrent::Session::statsUpdated, this, &MinimalWindow::refreshSpeedLine);
     connect(session, &BitTorrent::Session::torrentAdded, this, [this](BitTorrent::Torrent *torrent)
     {
-        m_lastAddedID = torrent->id();
-        m_lastAddedClock.start();
         if (m_openNextAdded && m_openNextAddedClock.isValid() && (m_openNextAddedClock.elapsed() < OPEN_ADDED_WINDOW))
         {
             m_openNextAdded = false;
+            m_lastAddedClock.invalidate();
             // The model learns about the torrent from the same signal; wait until it has the row.
-            const BitTorrent::TorrentID id = torrent->id();
-            QTimer::singleShot(0, this, [this, id]()
+            QTimer::singleShot(0, this, [this, id = torrent->id()]()
             {
                 if (BitTorrent::Torrent *added = BitTorrent::Session::instance()->getTorrent(id))
                     revealTorrent(added);
             });
+            return;
         }
+
+        m_lastAddedID = torrent->id();
+        m_lastAddedClock.start();
     });
     connect(session, &BitTorrent::Session::torrentAboutToBeRemoved, this, [this](BitTorrent::Torrent *torrent)
     {
@@ -814,9 +818,11 @@ void MinimalWindow::connectHelpers()
         if (count != 1)
             return;
 
-        // "The new torrent opens in the details pane."
-        if (m_lastAddedClock.isValid() && (m_lastAddedClock.elapsed() < 2000))
+        // "The new torrent opens in the details pane." The engine may report the new torrent
+        // just before or some time after the adder does.
+        if (m_lastAddedClock.isValid() && (m_lastAddedClock.elapsed() < 1000))
         {
+            m_lastAddedClock.invalidate();
             if (BitTorrent::Torrent *torrent = BitTorrent::Session::instance()->getTorrent(m_lastAddedID))
             {
                 revealTorrent(torrent);
