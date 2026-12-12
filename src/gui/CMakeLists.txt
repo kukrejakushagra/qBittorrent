@@ -355,6 +355,15 @@ if (STORRENT_GALLERY)
 endif()
 # sTorrent: end of the theme and widget kit block
 
+# sTorrent: dialogs of the minimal interface that have no stub in the lists above
+target_sources(qbt_gui PRIVATE
+    minimal/minimaladdtorrentdialog.cpp
+    minimal/minimaladdtorrentdialog.h
+    minimal/minimalshutdowndialog.cpp
+    minimal/minimalshutdowndialog.h
+)
+# sTorrent: end of the dialogs block
+
 # UI headers will be generated in ${CMAKE_CURRENT_BINARY_DIR}
 target_include_directories(qbt_gui PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
 

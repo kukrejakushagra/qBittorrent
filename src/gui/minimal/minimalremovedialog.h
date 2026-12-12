@@ -28,24 +28,40 @@
 
 #pragma once
 
-#include <QDialog>
 #include <QList>
+#include <QString>
+
+#include "base/bittorrent/infohash.h"
+#include "gui/minimal/widgets/minimaldialog.h"
 
 namespace BitTorrent
 {
     class Torrent;
 }
 
+class CheckRow;
+
 // "Remove this torrent?" / "Remove 3 torrents?" with the optional deletion of the downloaded files.
 // The dialog removes the torrents itself when confirmed. Use open(); it deletes itself when closed.
-class MinimalRemoveDialog final : public QDialog
+class MinimalRemoveDialog final : public MinimalDialog
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(MinimalRemoveDialog)
 
 public:
     explicit MinimalRemoveDialog(const QList<BitTorrent::Torrent *> &torrents, QWidget *parent = nullptr);
+    // The same dialog for torrents that are known by ID. firstName is the name of the first torrent.
+    MinimalRemoveDialog(const QList<BitTorrent::TorrentID> &ids, const QString &firstName, QWidget *parent = nullptr);
+
+    void accept() override;
 
 signals:
     void removed(int count, bool filesDeleted);
+
+private:
+    void updateTexts();
+
+    QList<BitTorrent::TorrentID> m_ids;
+    QString m_firstName;
+    CheckRow *m_deleteFilesRow = nullptr;
 };

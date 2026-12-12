@@ -5,6 +5,7 @@ add_executable(storrent_gallery
     gallery.cpp
     kitpages.cpp
     main.cpp
+    page_dialogs.cpp
 )
 
 target_link_libraries(storrent_gallery PRIVATE qbt_base qbt_gui)

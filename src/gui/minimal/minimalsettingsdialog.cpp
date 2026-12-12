@@ -28,8 +28,346 @@
 
 #include "minimalsettingsdialog.h"
 
+#include <QtSystemDetection>
+#include <QComboBox>
+#include <QFileDialog>
+#include <QHBoxLayout>
+#include <QPainter>
+#include <QSignalBlocker>
+#include <QSpinBox>
+#include <QVBoxLayout>
+
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+#include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
+#include <QStandardPaths>
+#endif
+
+#include "base/bittorrent/session.h"
+#include "base/global.h"
+#include "base/preferences.h"
+#include "base/profile.h"
+#include "gui/minimal/minimaltheme.h"
+#include "gui/minimal/widgets/pillbutton.h"
+#include "gui/minimal/widgets/switchbutton.h"
+#include "gui/minimal/widgets/themedlabel.h"
+
+namespace
+{
+    const int MAX_CONNECTIONS = 2000;
+    const int NUMBER_FIELD_WIDTH = 104;
+    const int CHOICE_FIELD_WIDTH = 200;
+
+    // One setting: a label and a hint on the left, a control on the right, and a line below.
+    class SettingRow final : public QWidget
+    {
+    public:
+        SettingRow(const QString &label, ThemedLabel *hint, QWidget *control, QWidget *parent)
+            : QWidget(parent)
+        {
+            auto *labelWidget = new ThemedLabel(label, MinimalTheme::FontRole::BodyMedium, MinimalTheme::Foreground, this);
+            hint->setParent(this);
+            hint->setWordWrap(true);
+            control->setParent(this);
+            control->setAccessibleName(label);
+
+            auto *textLayout = new QVBoxLayout;
+            textLayout->setContentsMargins(0, 0, 0, 0);
+            textLayout->setSpacing(0);
+            textLayout->addWidget(labelWidget);
+            textLayout->addWidget(hint);
+
+            auto *layout = new QHBoxLayout(this);
+            layout->setContentsMargins(0, 12, 0, 13);
+            layout->setSpacing(16);
+            layout->addLayout(textLayout, 1);
+            layout->addWidget(control, 0, Qt::AlignVCenter);
+
+            MinimalTheme::follow(this);
+        }
+
+    protected:
+        void paintEvent([[maybe_unused]] QPaintEvent *event) override
+        {
+            QPainter painter {this};
+            painter.fillRect(0, (height() - 1), width(), 1, MinimalTheme::color(MinimalTheme::Border));
+        }
+    };
+
+    ThemedLabel *createHint(const QString &text = {})
+    {
+        return new ThemedLabel(text, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground);
+    }
+
+    QSpinBox *createNumberField(const int value)
+    {
+        auto *field = new QSpinBox;
+        field->setRange(1, MAX_CONNECTIONS);
+        field->setValue(value);
+        field->setFixedWidth(NUMBER_FIELD_WIDTH);
+        field->setFont(MinimalTheme::font(MinimalTheme::FontRole::Body, true));
+        // The limits are compared when the owner has finished typing, not after each digit.
+        field->setKeyboardTracking(false);
+        return field;
+    }
+
+    // A long path has no spaces. This lets the label break it after each folder name.
+    QString breakable(const QString &path)
+    {
+        QString result;
+        result.reserve(path.size() + 16);
+        for (const QChar c : path)
+        {
+            result.append(c);
+            if ((c == u'\\') || (c == u'/'))
+                result.append(QChar(0x200B));
+        }
+        return result;
+    }
+
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    // On Linux the desktop starts every program that has a desktop file in this folder.
+    QString autostartFilePath()
+    {
+        return QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + u"/autostart/sTorrent.desktop"_s;
+    }
+
+    bool isAutostartEnabled()
+    {
+        return QFile::exists(autostartFilePath());
+    }
+
+    void setAutostartEnabled(const bool enabled)
+    {
+        const QString filePath = autostartFilePath();
+        if (!enabled)
+        {
+            QFile::remove(filePath);
+            return;
+        }
+
+        QString command = u"\"%1\""_s.arg(QCoreApplication::applicationFilePath());
+        const Profile *profile = Profile::instance();
+        if (!profile->rootPath().isEmpty())
+            command += u" \"--profile=%1\""_s.arg(profile->rootPath().toString());
+        if (!profile->configurationName().isEmpty())
+            command += u" \"--configuration=%1\""_s.arg(profile->configurationName());
+
+        QDir().mkpath(QFileInfo(filePath).absolutePath());
+        QFile file {filePath};
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text))
+            return;
+
+        const QString content = u"[Desktop Entry]\nType=Application\nName=sTorrent\nExec=%1\nTerminal=false\n"_s.arg(command);
+        file.write(content.toUtf8());
+    }
+#endif
+}
+
 MinimalSettingsDialog::MinimalSettingsDialog(QWidget *parent)
-    : QDialog(parent)
+    : MinimalDialog(tr("Settings"), parent)
+    , m_initial {load()}
+    , m_downloadFolder {m_initial.downloadFolder}
 {
     setAttribute(Qt::WA_DeleteOnClose);
+    setDialogSize(Size::Large);
+    setConfirmText(tr("Save settings"));
+    contentLayout()->setSpacing(0);
+
+#if defined(Q_OS_WIN)
+    m_startSwitch = new SwitchButton;
+    m_startSwitch->setChecked(m_initial.startWithSystem);
+    addContent(new SettingRow(tr("Start with Windows"), createHint(tr("sTorrent opens in the tray when you sign in.")), m_startSwitch, this));
+#elif defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    m_startSwitch = new SwitchButton;
+    m_startSwitch->setChecked(m_initial.startWithSystem);
+    addContent(new SettingRow(tr("Start when you sign in"), createHint(tr("sTorrent opens in the tray when you sign in.")), m_startSwitch, this));
+#endif
+
+    m_awakeSwitch = new SwitchButton;
+    m_awakeSwitch->setChecked(m_initial.keepAwake);
+    addContent(new SettingRow(tr("Keep the PC awake"), createHint(tr("No sleep while a download is running.")), m_awakeSwitch, this));
+
+    m_folderHint = createHint();
+    auto *folderButton = new PillButton(tr("Change"), PillButton::Variant::Outline);
+    folderButton->setSize(PillButton::Size::Small);
+    folderButton->setLeadingIcon(MinimalTheme::Icon::Folder);
+    addContent(new SettingRow(tr("Download folder"), m_folderHint, folderButton, this));
+    folderButton->setAccessibleName(tr("Change the download folder"));
+    showDownloadFolder();
+
+    m_connectionsSpin = createNumberField(m_initial.maxConnections);
+    addContent(new SettingRow(tr("Connections, all torrents"), createHint(tr("The most peers sTorrent talks to at once.")), m_connectionsSpin, this));
+
+    m_perTorrentHint = createHint(tr("The most peers for a single torrent."));
+    m_perTorrentSpin = createNumberField(m_initial.maxConnectionsPerTorrent);
+    addContent(new SettingRow(tr("Connections per torrent"), m_perTorrentHint, m_perTorrentSpin, this));
+
+    m_finishHint = createHint();
+    m_finishCombo = new QComboBox;
+    m_finishCombo->setFixedWidth(CHOICE_FIELD_WIDTH);
+    m_finishCombo->addItem(tr("Do nothing"), static_cast<int>(FinishAction::Nothing));
+    m_finishCombo->addItem(tr("Exit sTorrent"), static_cast<int>(FinishAction::Exit));
+    m_finishCombo->addItem(tr("Put the PC to sleep"), static_cast<int>(FinishAction::Sleep));
+    m_finishCombo->addItem(tr("Shut down the PC"), static_cast<int>(FinishAction::ShutDown));
+    m_finishCombo->setCurrentIndex(m_finishCombo->findData(static_cast<int>(m_initial.finishAction)));
+    addContent(new SettingRow(tr("When all downloads finish"), m_finishHint, m_finishCombo, this));
+    updateFinishHint();
+
+    connect(folderButton, &QAbstractButton::clicked, this, &MinimalSettingsDialog::chooseDownloadFolder);
+    connect(m_connectionsSpin, &QSpinBox::valueChanged, this, [this] { limitPerTorrentConnections(true); });
+    connect(m_perTorrentSpin, &QSpinBox::valueChanged, this, [this] { limitPerTorrentConnections(false); });
+    connect(m_finishCombo, &QComboBox::currentIndexChanged, this, &MinimalSettingsDialog::updateFinishHint);
+}
+
+void MinimalSettingsDialog::accept()
+{
+    // A number that is still being typed counts too.
+    m_connectionsSpin->interpretText();
+    m_perTorrentSpin->interpretText();
+    if (m_perTorrentSpin->value() > m_connectionsSpin->value())
+        m_perTorrentSpin->setValue(m_connectionsSpin->value());
+
+    Values values;
+    values.startWithSystem = m_startSwitch ? m_startSwitch->isChecked() : m_initial.startWithSystem;
+    values.keepAwake = m_awakeSwitch->isChecked();
+    values.downloadFolder = m_downloadFolder;
+    values.maxConnections = m_connectionsSpin->value();
+    values.maxConnectionsPerTorrent = m_perTorrentSpin->value();
+    values.finishAction = static_cast<FinishAction>(m_finishCombo->currentData().toInt());
+    store(values);
+
+    emit saved();
+    MinimalDialog::accept();
+}
+
+MinimalSettingsDialog::Values MinimalSettingsDialog::load()
+{
+    Values values;
+
+    if (const Preferences *pref = Preferences::instance())
+    {
+#if defined(Q_OS_WIN)
+        values.startWithSystem = pref->WinStartup();
+#elif defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+        values.startWithSystem = isAutostartEnabled();
+#endif
+        values.keepAwake = pref->preventFromSuspendWhenDownloading();
+
+        if (pref->shutdownWhenDownloadsComplete())
+            values.finishAction = FinishAction::ShutDown;
+        else if (pref->suspendWhenDownloadsComplete())
+            values.finishAction = FinishAction::Sleep;
+        else if (pref->shutdownqBTWhenDownloadsComplete())
+            values.finishAction = FinishAction::Exit;
+    }
+
+    if (const BitTorrent::Session *session = BitTorrent::Session::instance())
+    {
+        values.downloadFolder = session->savePath();
+        // The engine stores "no limit" as a number below 1. The dialog shows it as the highest number.
+        const auto shown = [](const int limit) { return ((limit < 1) || (limit > MAX_CONNECTIONS)) ? MAX_CONNECTIONS : limit; };
+        values.maxConnections = shown(session->maxConnections());
+        values.maxConnectionsPerTorrent = std::min(shown(session->maxConnectionsPerTorrent()), values.maxConnections);
+    }
+
+    return values;
+}
+
+void MinimalSettingsDialog::store(const Values &values) const
+{
+    // Only what the owner changed is written, so that values this dialog cannot show
+    // (for example "no limit" for the connections) stay as they are.
+    if (Preferences *pref = Preferences::instance())
+    {
+        if (values.startWithSystem != m_initial.startWithSystem)
+        {
+#if defined(Q_OS_WIN)
+            pref->setWinStartup(values.startWithSystem);
+#elif defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+            setAutostartEnabled(values.startWithSystem);
+#endif
+        }
+
+        if (values.keepAwake != m_initial.keepAwake)
+            pref->setPreventFromSuspendWhenDownloading(values.keepAwake);
+
+        if (values.finishAction != m_initial.finishAction)
+        {
+            pref->setShutdownWhenDownloadsComplete(values.finishAction == FinishAction::ShutDown);
+            pref->setSuspendWhenDownloadsComplete(values.finishAction == FinishAction::Sleep);
+            pref->setHibernateWhenDownloadsComplete(false);
+            pref->setRebootWhenDownloadsComplete(false);
+            pref->setShutdownqBTWhenDownloadsComplete(values.finishAction == FinishAction::Exit);
+            // "Exit sTorrent" closes the program without a question. Sleep and shut down keep their countdown.
+            if (values.finishAction == FinishAction::Exit)
+                pref->setDontConfirmAutoExit(true);
+        }
+
+        pref->apply();
+    }
+
+    if (BitTorrent::Session *session = BitTorrent::Session::instance())
+    {
+        if (values.downloadFolder != m_initial.downloadFolder)
+            session->setSavePath(values.downloadFolder);
+        if (values.maxConnections != m_initial.maxConnections)
+            session->setMaxConnections(values.maxConnections);
+        if (values.maxConnectionsPerTorrent != m_initial.maxConnectionsPerTorrent)
+            session->setMaxConnectionsPerTorrent(values.maxConnectionsPerTorrent);
+    }
+}
+
+void MinimalSettingsDialog::chooseDownloadFolder()
+{
+    const QString chosen = QFileDialog::getExistingDirectory(this, tr("Choose the download folder"), m_downloadFolder.data());
+    if (chosen.isEmpty())
+        return;
+
+    m_downloadFolder = Path(chosen);
+    showDownloadFolder();
+}
+
+void MinimalSettingsDialog::limitPerTorrentConnections(const bool allTorrentsLimitChanged)
+{
+    const int limit = m_connectionsSpin->value();
+    if (m_perTorrentSpin->value() > limit)
+    {
+        const QSignalBlocker blocker {m_perTorrentSpin};
+        m_perTorrentSpin->setValue(limit);
+        m_perTorrentHint->setText(tr("Lowered to %1. It cannot be higher than the limit for all torrents.").arg(limit));
+    }
+    else if (!allTorrentsLimitChanged)
+    {
+        m_perTorrentHint->setText(tr("The most peers for a single torrent."));
+    }
+
+    if (isVisible())
+        adjustSize();
+}
+
+void MinimalSettingsDialog::updateFinishHint()
+{
+    switch (static_cast<FinishAction>(m_finishCombo->currentData().toInt()))
+    {
+    case FinishAction::Nothing:
+        m_finishHint->setText(tr("sTorrent keeps seeding."));
+        break;
+    case FinishAction::Exit:
+        m_finishHint->setText(tr("sTorrent closes itself."));
+        break;
+    case FinishAction::Sleep:
+    case FinishAction::ShutDown:
+        m_finishHint->setText(tr("You get 15 seconds to cancel first."));
+        break;
+    }
+}
+
+void MinimalSettingsDialog::showDownloadFolder()
+{
+    m_folderHint->setText(m_downloadFolder.isEmpty() ? tr("No folder chosen") : breakable(m_downloadFolder.toString()));
+    if (isVisible())
+        adjustSize();
 }

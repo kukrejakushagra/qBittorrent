@@ -28,18 +28,67 @@
 
 #pragma once
 
-#include <QDialog>
+#include "base/path.h"
+#include "gui/minimal/widgets/minimaldialog.h"
+
+class QComboBox;
+class QSpinBox;
+
+class SwitchButton;
+class ThemedLabel;
 
 // The six settings of the minimal interface. Nothing is stored until "Save settings" is pressed.
 // Use open(); it deletes itself when closed.
-class MinimalSettingsDialog final : public QDialog
+class MinimalSettingsDialog final : public MinimalDialog
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(MinimalSettingsDialog)
 
 public:
+    // What sTorrent does when all downloads have finished.
+    enum class FinishAction
+    {
+        Nothing,
+        Exit,
+        Sleep,
+        ShutDown
+    };
+
     explicit MinimalSettingsDialog(QWidget *parent = nullptr);
+
+    void accept() override;
 
 signals:
     void saved();
+
+private:
+    // The values the dialog shows. They are read once, when the dialog opens.
+    struct Values
+    {
+        bool startWithSystem = false;
+        bool keepAwake = false;
+        Path downloadFolder;
+        int maxConnections = 500;
+        int maxConnectionsPerTorrent = 100;
+        FinishAction finishAction = FinishAction::Nothing;
+    };
+
+    static Values load();
+    void store(const Values &values) const;
+
+    void chooseDownloadFolder();
+    void limitPerTorrentConnections(bool allTorrentsLimitChanged);
+    void updateFinishHint();
+    void showDownloadFolder();
+
+    Values m_initial;
+    Path m_downloadFolder;
+    SwitchButton *m_startSwitch = nullptr;
+    SwitchButton *m_awakeSwitch = nullptr;
+    ThemedLabel *m_folderHint = nullptr;
+    QSpinBox *m_connectionsSpin = nullptr;
+    QSpinBox *m_perTorrentSpin = nullptr;
+    ThemedLabel *m_perTorrentHint = nullptr;
+    QComboBox *m_finishCombo = nullptr;
+    ThemedLabel *m_finishHint = nullptr;
 };

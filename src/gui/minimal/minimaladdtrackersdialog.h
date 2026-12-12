@@ -28,18 +28,26 @@
 
 #pragma once
 
-#include <QDialog>
 #include <QList>
+#include <QString>
+
+#include "base/bittorrent/infohash.h"
+#include "gui/minimal/widgets/minimaldialog.h"
+
+class QPlainTextEdit;
 
 namespace BitTorrent
 {
     class Torrent;
 }
 
+class CheckRow;
+class ThemedLabel;
+
 // "Add trackers" for the given torrents, or for every torrent (and new ones) when the box is ticked.
 // With an empty list the box is ticked and cannot be cleared.
 // The dialog adds the trackers itself when confirmed. Use open(); it deletes itself when closed.
-class MinimalAddTrackersDialog final : public QDialog
+class MinimalAddTrackersDialog final : public MinimalDialog
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(MinimalAddTrackersDialog)
@@ -47,7 +55,19 @@ class MinimalAddTrackersDialog final : public QDialog
 public:
     explicit MinimalAddTrackersDialog(const QList<BitTorrent::Torrent *> &torrents, bool toAllTorrents, QWidget *parent = nullptr);
 
+    void accept() override;
+
 signals:
     // targetName is the torrent name when the trackers went to one torrent, else empty.
     void trackersAdded(int count, bool toAllTorrents, const QString &targetName);
+
+private:
+    QStringList addresses() const;
+    void updateTexts();
+
+    QList<BitTorrent::TorrentID> m_ids;
+    QString m_firstName;
+    QPlainTextEdit *m_addressEdit = nullptr;
+    ThemedLabel *m_hintLabel = nullptr;
+    CheckRow *m_allTorrentsRow = nullptr;
 };

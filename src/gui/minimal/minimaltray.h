@@ -28,9 +28,15 @@
 
 #pragma once
 
+#include <memory>
+
 #include <QObject>
 
+class QAction;
+class QTimer;
+
 class IGUIApplication;
+class PowerManagement;
 
 // Everything the minimal interface does outside its windows:
 // the tray menu ("Open sTorrent", "Mini view", "Pause all", "Resume all", "Exit"),
@@ -42,6 +48,7 @@ class MinimalTray final : public QObject
 
 public:
     explicit MinimalTray(IGUIApplication *app, QObject *parent = nullptr);
+    ~MinimalTray() override;
 
     // True when a tray icon exists, so the window may hide instead of exit.
     bool isAvailable() const;
@@ -50,10 +57,23 @@ public:
     // Stops timers. Called once before the application exits.
     void cleanup();
 
+    // Pauses or resumes every torrent. The tray menu uses them; the window may use them too.
+    static void pauseAll();
+    static void resumeAll();
+
 signals:
     void openRequested();
     void miniViewRequested();
 
 private:
+    void populateMenu();
+    void updateMenu();
+    void updateToolTip();
+    void updateKeepAwake();
+
     IGUIApplication *m_app = nullptr;
+    QAction *m_pauseAllAction = nullptr;
+    QAction *m_resumeAllAction = nullptr;
+    QTimer *m_keepAwakeTimer = nullptr;
+    std::unique_ptr<PowerManagement> m_powerManagement;
 };

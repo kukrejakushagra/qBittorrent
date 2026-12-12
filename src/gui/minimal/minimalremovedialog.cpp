@@ -28,8 +28,73 @@
 
 #include "minimalremovedialog.h"
 
-MinimalRemoveDialog::MinimalRemoveDialog([[maybe_unused]] const QList<BitTorrent::Torrent *> &torrents, QWidget *parent)
-    : QDialog(parent)
+#include "base/bittorrent/session.h"
+#include "base/bittorrent/torrent.h"
+#include "base/global.h"
+#include "gui/minimal/minimalutils.h"
+#include "gui/minimal/widgets/checkrow.h"
+
+namespace
+{
+    QList<BitTorrent::TorrentID> idsOf(const QList<BitTorrent::Torrent *> &torrents)
+    {
+        QList<BitTorrent::TorrentID> ids;
+        ids.reserve(torrents.size());
+        for (const BitTorrent::Torrent *torrent : torrents)
+            ids.append(torrent->id());
+        return ids;
+    }
+}
+
+MinimalRemoveDialog::MinimalRemoveDialog(const QList<BitTorrent::Torrent *> &torrents, QWidget *parent)
+    : MinimalRemoveDialog(idsOf(torrents), (torrents.isEmpty() ? QString() : torrents.first()->name()), parent)
+{
+}
+
+MinimalRemoveDialog::MinimalRemoveDialog(const QList<BitTorrent::TorrentID> &ids, const QString &firstName, QWidget *parent)
+    : MinimalDialog(MinimalUtils::removeTitle(ids.size()), parent)
+    , m_ids {ids}
+    , m_firstName {firstName}
+    , m_deleteFilesRow {new CheckRow(tr("Also delete the downloaded files"), tr("Leave this off to keep the files on your disk."), this)}
 {
     setAttribute(Qt::WA_DeleteOnClose);
+
+    addContent(m_deleteFilesRow);
+    setConfirmStyle(ConfirmStyle::Destructive);
+    setDefaultFocus(Button::Cancel);
+    updateTexts();
+
+    connect(m_deleteFilesRow, &CheckRow::toggled, this, &MinimalRemoveDialog::updateTexts);
+}
+
+void MinimalRemoveDialog::accept()
+{
+    const bool deleteFiles = m_deleteFilesRow->isChecked();
+    const BitTorrent::TorrentRemoveOption option = deleteFiles
+            ? BitTorrent::TorrentRemoveOption::RemoveContent : BitTorrent::TorrentRemoveOption::KeepContent;
+
+    int count = 0;
+    if (BitTorrent::Session *session = BitTorrent::Session::instance())
+    {
+        for (const BitTorrent::TorrentID &id : asConst(m_ids))
+        {
+            if (session->removeTorrent(id, option))
+                ++count;
+        }
+    }
+
+    if (count > 0)
+        emit removed(count, deleteFiles);
+
+    MinimalDialog::accept();
+}
+
+void MinimalRemoveDialog::updateTexts()
+{
+    const bool deleteFiles = m_deleteFilesRow->isChecked();
+    setDescription(MinimalUtils::removeDescription(m_ids.size(), m_firstName, deleteFiles));
+    setConfirmText(MinimalUtils::removeConfirmText(deleteFiles));
+    // The text has a different length now, so the dialog needs a different height.
+    if (isVisible())
+        adjustSize();
 }

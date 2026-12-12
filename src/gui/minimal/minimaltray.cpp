@@ -28,21 +28,166 @@
 
 #include "minimaltray.h"
 
+#include <algorithm>
+#include <chrono>
+
+#include <QAction>
+#include <QCoreApplication>
+#include <QMenu>
+#include <QTimer>
+
+#include "base/bittorrent/session.h"
+#include "base/bittorrent/sessionstatus.h"
+#include "base/bittorrent/torrent.h"
+#include "base/global.h"
+#include "base/preferences.h"
+#include "gui/desktopintegration.h"
+#include "gui/interfaces/iguiapplication.h"
+#include "gui/minimal/minimalutils.h"
+#include "gui/powermanagement/powermanagement.h"
+
+using namespace std::chrono_literals;
+
+namespace
+{
+    // How often the "keep the PC awake" state is checked again.
+    const std::chrono::seconds KEEP_AWAKE_INTERVAL = 30s;
+}
+
 MinimalTray::MinimalTray(IGUIApplication *app, QObject *parent)
     : QObject(parent)
     , m_app {app}
+    , m_keepAwakeTimer {new QTimer(this)}
+    , m_powerManagement {std::make_unique<PowerManagement>()}
 {
+    populateMenu();
+
+    DesktopIntegration *desktopIntegration = m_app->desktopIntegration();
+    // A click on the tray icon, or on a notification, opens the window.
+    connect(desktopIntegration, &DesktopIntegration::activationRequested, this, &MinimalTray::openRequested);
+    connect(desktopIntegration, &DesktopIntegration::notificationClicked, this, &MinimalTray::openRequested);
+
+    const BitTorrent::Session *session = BitTorrent::Session::instance();
+    connect(session, &BitTorrent::Session::statsUpdated, this, &MinimalTray::updateToolTip);
+    updateToolTip();
+
+    m_keepAwakeTimer->setInterval(KEEP_AWAKE_INTERVAL);
+    connect(m_keepAwakeTimer, &QTimer::timeout, this, &MinimalTray::updateKeepAwake);
+    connect(Preferences::instance(), &Preferences::changed, this, &MinimalTray::updateKeepAwake);
+    // Downloads that start or end change the answer at once; the timer catches everything else.
+    connect(session, &BitTorrent::Session::torrentAdded, this, &MinimalTray::updateKeepAwake);
+    connect(session, &BitTorrent::Session::torrentFinished, this, &MinimalTray::updateKeepAwake);
+    connect(session, &BitTorrent::Session::torrentStopped, this, &MinimalTray::updateKeepAwake);
+    connect(session, &BitTorrent::Session::torrentStarted, this, &MinimalTray::updateKeepAwake);
+    m_keepAwakeTimer->start();
+    updateKeepAwake();
 }
+
+MinimalTray::~MinimalTray() = default;
 
 bool MinimalTray::isAvailable() const
 {
-    return false;
+    return m_app->desktopIntegration()->isActive();
 }
 
 void MinimalTray::notifyStillRunning()
 {
+#ifndef Q_OS_MACOS
+    Preferences *pref = Preferences::instance();
+    if (pref->closeToTrayNotified())
+        return;
+
+    m_app->desktopIntegration()->showNotification(tr("sTorrent is still running"), tr("Use Exit in the menu to close it."));
+    pref->setCloseToTrayNotified(true);
+#endif
 }
 
 void MinimalTray::cleanup()
 {
+    m_keepAwakeTimer->stop();
+    // The PC may sleep again as soon as sTorrent is gone.
+    m_powerManagement.reset();
+    m_app->desktopIntegration()->menu()->setEnabled(false);
+}
+
+void MinimalTray::pauseAll()
+{
+    const QList<BitTorrent::Torrent *> torrents = BitTorrent::Session::instance()->torrents();
+    for (BitTorrent::Torrent *torrent : torrents)
+    {
+        if (!torrent->isStopped())
+            torrent->stop();
+    }
+}
+
+void MinimalTray::resumeAll()
+{
+    const QList<BitTorrent::Torrent *> torrents = BitTorrent::Session::instance()->torrents();
+    for (BitTorrent::Torrent *torrent : torrents)
+    {
+        if (torrent->isStopped())
+            torrent->start();
+    }
+}
+
+void MinimalTray::populateMenu()
+{
+    // The menu belongs to the tray icon. The application has put its own "Exit" into it; the minimal
+    // interface replaces the whole content, like the classic window does.
+    QMenu *menu = m_app->desktopIntegration()->menu();
+    menu->clear();
+
+    const QAction *openAction = menu->addAction(tr("Open sTorrent"));
+    const QAction *miniViewAction = menu->addAction(tr("Mini view"));
+    menu->addSeparator();
+    m_pauseAllAction = menu->addAction(tr("Pause all"));
+    m_resumeAllAction = menu->addAction(tr("Resume all"));
+    menu->addSeparator();
+    QAction *exitAction = menu->addAction(tr("Exit"));
+    exitAction->setMenuRole(QAction::QuitRole);
+
+    connect(openAction, &QAction::triggered, this, &MinimalTray::openRequested);
+    connect(miniViewAction, &QAction::triggered, this, &MinimalTray::miniViewRequested);
+    connect(m_pauseAllAction, &QAction::triggered, this, &MinimalTray::pauseAll);
+    connect(m_resumeAllAction, &QAction::triggered, this, &MinimalTray::resumeAll);
+    // "Exit" asks nothing.
+    connect(exitAction, &QAction::triggered, this, [] { QCoreApplication::exit(); });
+    connect(menu, &QMenu::aboutToShow, this, &MinimalTray::updateMenu);
+}
+
+void MinimalTray::updateMenu()
+{
+    const QList<BitTorrent::Torrent *> torrents = BitTorrent::Session::instance()->torrents();
+    const auto stoppedCount = std::ranges::count_if(torrents, [](const BitTorrent::Torrent *torrent) { return torrent->isStopped(); });
+    m_pauseAllAction->setEnabled(stoppedCount < torrents.size());
+    m_resumeAllAction->setEnabled(stoppedCount > 0);
+}
+
+void MinimalTray::updateToolTip()
+{
+    const BitTorrent::SessionStatus &status = BitTorrent::Session::instance()->status();
+    m_app->desktopIntegration()->setToolTip(u"sTorrent\n"_s
+            + MinimalUtils::speedLine(status.payloadDownloadRate, status.payloadUploadRate));
+}
+
+void MinimalTray::updateKeepAwake()
+{
+    if (!m_powerManagement)
+        return;
+
+    const Preferences *pref = Preferences::instance();
+    const bool whenDownloading = pref->preventFromSuspendWhenDownloading();
+    const bool whenSeeding = pref->preventFromSuspendWhenSeeding();
+
+    // The same rules as in the classic window.
+    const QList<BitTorrent::Torrent *> torrents = BitTorrent::Session::instance()->torrents();
+    const bool keepAwake = std::ranges::any_of(torrents, [whenDownloading, whenSeeding](const BitTorrent::Torrent *torrent)
+    {
+        if (whenDownloading && !torrent->isFinished() && !torrent->isStopped() && !torrent->isErrored() && torrent->hasMetadata())
+            return true;
+        if (whenSeeding && torrent->isFinished() && !torrent->isStopped())
+            return true;
+        return torrent->isMoving();
+    });
+    m_powerManagement->setActivityState(keepAwake ? PowerManagement::ActivityState::Busy : PowerManagement::ActivityState::Idle);
 }

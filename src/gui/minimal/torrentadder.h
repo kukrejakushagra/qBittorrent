@@ -28,12 +28,25 @@
 
 #pragma once
 
+#include <QHash>
 #include <QObject>
+#include <QPointer>
 #include <QStringList>
 
+#include "base/3rdparty/expected.hpp"
 #include "base/bittorrent/infohash.h"
+#include "base/pathfwd.h"
 
 class QWidget;
+
+namespace BitTorrent
+{
+    class Torrent;
+    class TorrentDescriptor;
+    struct AddTorrentParams;
+}
+
+class MinimalAddTorrentDialog;
 
 // Adds torrents for the minimal window: quick add, the Add torrent dialog,
 // the system file picker, and sources that come from outside (command line, browser, drop).
@@ -57,6 +70,14 @@ public:
     // one source opens the dialog, several are added at once.
     void addFromOutside(const QStringList &sources);
 
+    // Reads a magnet link, or a .torrent file given by its path or by a file:// address.
+    // The error is the raw text of the engine; put a plain sentence in front of it.
+    static nonstd::expected<BitTorrent::TorrentDescriptor, QString> loadSource(const QString &source);
+    // A short name for messages: the file name of a .torrent file, or "The magnet link".
+    static QString sourceName(const QString &source);
+    // The system file picker for .torrent files. It remembers the folder of the last choice.
+    static QStringList pickTorrentFiles(QWidget *parent);
+
 signals:
     // count torrents were accepted by the engine and are saved to savePath.
     void added(int count, const QString &savePath);
@@ -68,5 +89,30 @@ signals:
     void notEnoughSpace(const BitTorrent::TorrentID &id, qint64 neededBytes, qint64 freeBytes, const QString &volume);
 
 private:
+    enum class AddResult
+    {
+        Added,
+        AddedPaused,  // not enough free space
+        Duplicate,
+        Failed
+    };
+
+    struct SpaceProblem
+    {
+        qint64 neededBytes = 0;
+        qint64 freeBytes = 0;
+        QString volume;
+    };
+
+    // selectedBytes is the size of the files to download, or -1 when it is not known.
+    AddResult addDescriptor(const BitTorrent::TorrentDescriptor &descriptor, BitTorrent::AddTorrentParams params
+            , qint64 selectedBytes, const QString &name, QString *reason);
+    void handleTorrentAdded(BitTorrent::Torrent *torrent);
+    void handleAddTorrentFailed(const BitTorrent::InfoHash &infoHash, const QString &reason);
+
     QWidget *m_dialogParent = nullptr;
+    QPointer<MinimalAddTorrentDialog> m_dialog;
+    // Torrents the engine has accepted but not listed yet, with the name to use in messages.
+    QHash<BitTorrent::TorrentID, QString> m_pendingNames;
+    QHash<BitTorrent::TorrentID, SpaceProblem> m_spaceProblems;
 };
