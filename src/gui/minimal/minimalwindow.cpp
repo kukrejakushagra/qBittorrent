@@ -1038,6 +1038,8 @@ void MinimalWindow::arrangeRows()
     {
         m_headerIsNarrow = headerIsNarrow;
         m_miniButtonFits = miniButtonFits;
+        // Moving the search box to another row must not take the keyboard focus away from it.
+        const bool searchHadFocus = m_searchField->hasFocus();
 
         clearLayout(m_headerTopRow);
         clearLayout(m_headerSecondRow);
@@ -1077,6 +1079,9 @@ void MinimalWindow::arrangeRows()
             setTabOrder(m_addButton, m_settingsButton);
             setTabOrder(m_settingsButton, m_moreButton);
         }
+
+        if (searchHadFocus)
+            m_searchField->setFocus(Qt::OtherFocusReason);
     }
 
     // --- filter row: the speed line and the sort controls move to a second row when they do not fit

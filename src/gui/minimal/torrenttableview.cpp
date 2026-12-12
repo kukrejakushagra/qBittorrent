@@ -122,7 +122,8 @@ namespace
             const int arrowSize = 12;
             const int arrowGap = 4;
             QRect textRect = rect.adjusted(CELL_PADDING, 0, -CELL_PADDING, -1);
-            const int textWidth = std::min(metrics.horizontalAdvance(text), (textRect.width() - (isSorted ? (arrowSize + arrowGap) : 0)));
+            // textWidth() rounds up; QFontMetrics::horizontalAdvance() may round down, and then the text would be cut.
+            const int textWidth = std::min(MinimalTheme::textWidth(font, text), (textRect.width() - (isSorted ? (arrowSize + arrowGap) : 0)));
 
             const QColor color = MinimalTheme::color((isHovered || isSorted) ? MinimalTheme::Foreground : MinimalTheme::MutedForeground);
             painter->setPen(color);
