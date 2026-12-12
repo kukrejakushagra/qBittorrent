@@ -28,17 +28,470 @@
 
 #include "detailspane.h"
 
+#include <algorithm>
+#include <chrono>
+
+#include <QBoxLayout>
+#include <QDate>
+#include <QFuture>
+#include <QLayout>
+#include <QLocale>
+#include <QPainter>
+#include <QPointer>
+#include <QScrollArea>
+#include <QStyle>
+#include <QTimer>
+
+#include "base/bittorrent/peeraddress.h"
+#include "base/bittorrent/peerinfo.h"
+#include "base/bittorrent/session.h"
+#include "base/bittorrent/torrent.h"
+#include "base/bittorrent/trackerentrystatus.h"
+#include "base/global.h"
+#include "base/path.h"
+#include "gui/utils.h"
+#include "detailsfilelist.h"
+#include "detailsrowlist.h"
+#include "detailstext.h"
+#include "minimaltheme.h"
+#include "minimalutils.h"
+#include "speedchart.h"
+#include "speedhistory.h"
+#include "torrentsummary.h"
+#include "widgets/badge.h"
+#include "widgets/banner.h"
+#include "widgets/iconbutton.h"
+#include "widgets/keyvaluelist.h"
+#include "widgets/pillbutton.h"
+#include "widgets/segmentedcontrol.h"
+#include "widgets/themedlabel.h"
+
+using namespace std::chrono_literals;
+using MinimalUtils::SimpleState;
+
+namespace
+{
+    const int PANE_RADIUS = 24;
+    const int MAX_SHOWN_PEERS = 50;
+    const int STALLED_SECONDS_BEFORE_BANNER = 5;
+
+    // Puts widgets side by side and starts a new line when the width is used up.
+    class FlowLayout final : public QLayout
+    {
+    public:
+        explicit FlowLayout(const int spacing)
+        {
+            setContentsMargins(0, 0, 0, 0);
+            setSpacing(spacing);
+        }
+
+        ~FlowLayout() override
+        {
+            qDeleteAll(m_items);
+        }
+
+        void addItem(QLayoutItem *item) override
+        {
+            m_items.append(item);
+        }
+
+        int count() const override
+        {
+            return static_cast<int>(m_items.size());
+        }
+
+        QLayoutItem *itemAt(const int index) const override
+        {
+            return m_items.value(index);
+        }
+
+        QLayoutItem *takeAt(const int index) override
+        {
+            return ((index >= 0) && (index < m_items.size())) ? m_items.takeAt(index) : nullptr;
+        }
+
+        Qt::Orientations expandingDirections() const override
+        {
+            return {};
+        }
+
+        bool hasHeightForWidth() const override
+        {
+            return true;
+        }
+
+        int heightForWidth(const int width) const override
+        {
+            return arrange(QRect(0, 0, width, 0), false);
+        }
+
+        void setGeometry(const QRect &rect) override
+        {
+            QLayout::setGeometry(rect);
+            arrange(rect, true);
+        }
+
+        QSize sizeHint() const override
+        {
+            int width = 0;
+            int height = 0;
+            for (const QLayoutItem *item : m_items)
+            {
+                if (item->isEmpty())
+                    continue;
+                if (width > 0)
+                    width += spacing();
+                width += item->sizeHint().width();
+                height = std::max(height, item->sizeHint().height());
+            }
+            return {width, height};
+        }
+
+        QSize minimumSize() const override
+        {
+            QSize size;
+            for (const QLayoutItem *item : m_items)
+            {
+                if (!item->isEmpty())
+                    size = size.expandedTo(item->minimumSize());
+            }
+            return size;
+        }
+
+    private:
+        int arrange(const QRect &rect, const bool apply) const
+        {
+            int x = rect.x();
+            int y = rect.y();
+            int lineHeight = 0;
+            for (QLayoutItem *item : m_items)
+            {
+                if (item->isEmpty())
+                    continue;
+
+                const QSize size = item->sizeHint();
+                if ((x > rect.x()) && ((x + size.width()) > (rect.right() + 1)))
+                {
+                    x = rect.x();
+                    y += lineHeight + spacing();
+                    lineHeight = 0;
+                }
+                if (apply)
+                    item->setGeometry(QRect(QPoint(x, y), size));
+                x += size.width() + spacing();
+                lineHeight = std::max(lineHeight, size.height());
+            }
+            return (y + lineHeight) - rect.y();
+        }
+
+        QList<QLayoutItem *> m_items;
+    };
+
+    // The Overview tab normally fits without scrolling. In a very low window it scrolls inside itself,
+    // so that the pane as a whole still does not.
+    class FitScrollArea final : public QScrollArea
+    {
+    public:
+        explicit FitScrollArea(QWidget *content, QWidget *parent)
+            : QScrollArea(parent)
+        {
+            setFrameShape(QFrame::NoFrame);
+            setWidgetResizable(true);
+            setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+            setFocusPolicy(Qt::NoFocus);
+            viewport()->setAutoFillBackground(false);
+            content->setAutoFillBackground(false);
+            setWidget(content);
+            setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+        }
+
+        bool hasHeightForWidth() const override
+        {
+            return true;
+        }
+
+        int heightForWidth(const int width) const override
+        {
+            const QWidget *content = widget();
+            return content->hasHeightForWidth() ? content->heightForWidth(width) : content->sizeHint().height();
+        }
+
+        QSize sizeHint() const override
+        {
+            const int width = std::max(this->width(), 280);
+            return {width, heightForWidth(width)};
+        }
+
+        QSize minimumSizeHint() const override
+        {
+            return {200, 96};
+        }
+    };
+
+    ThemedLabel *createNoteLabel(QWidget *parent)
+    {
+        auto *label = new ThemedLabel({}, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, parent);
+        label->setWordWrap(true);
+        return label;
+    }
+
+    QString addedText(const QDateTime &added)
+    {
+        if (!added.isValid())
+            return {};
+
+        const QDateTime local = added.toLocalTime();
+        const QLocale locale;
+        const QString time = locale.toString(local.time(), QLocale::ShortFormat);
+        const qint64 daysAgo = local.date().daysTo(QDate::currentDate());
+        if (daysAgo == 0)
+            return DetailsPane::tr("Today, %1").arg(time);
+        if (daysAgo == 1)
+            return DetailsPane::tr("Yesterday, %1").arg(time);
+        return DetailsPane::tr("%1, %2", "date, time").arg(locale.toString(local.date(), u"d MMM yyyy"_s), time);
+    }
+
+    // "4 connected of 96" when the swarm is known to be larger than what is connected.
+    QString swarmText(const int connected, const int total)
+    {
+        if (total > connected)
+            return DetailsPane::tr("%1 connected of %2").arg(connected).arg(total);
+        return DetailsPane::tr("%1 connected").arg(connected);
+    }
+
+    // "less than 1 min", "14 min", "3 h"
+    QString durationText(const qint64 seconds)
+    {
+        if (seconds < 60)
+            return DetailsPane::tr("less than 1 min");
+        if (seconds < 3600)
+            return DetailsPane::tr("%1 min").arg(seconds / 60);
+        return DetailsPane::tr("%1 h").arg(seconds / 3600);
+    }
+
+    QString upperFirst(QString text)
+    {
+        if (!text.isEmpty())
+            text[0] = text.at(0).toUpper();
+        return text;
+    }
+
+    QString trackerKey(const BitTorrent::Torrent *torrent, const QString &url)
+    {
+        return torrent->id().toString() + u'|' + url;
+    }
+}
+
 DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
     : QWidget(parent)
     , m_speedHistory {speedHistory}
 {
+    setMinimumWidth(360);
+    setMaximumWidth(420);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    setAccessibleName(tr("Torrent details"));
+
+    // the name and the close button
+    m_nameLabel = new DetailsWrapLabel(MinimalTheme::FontRole::Title, MinimalTheme::Foreground, this);
+    m_nameLabel->setMaxLines(3);
+
+    auto *closeButton = new IconButton(MinimalTheme::Icon::Close, tr("Close details"), this);
+    connect(closeButton, &QAbstractButton::clicked, this, &DetailsPane::closeRequested);
+
+    m_stateBadge = new Badge({}, Badge::Tone::Secondary, this);
+    m_statusLabel = new DetailsWrapLabel(MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, this);
+    m_statusLabel->setTabularFigures(true);
+
+    auto *statusLayout = new QHBoxLayout;
+    statusLayout->setContentsMargins(0, 0, 0, 0);
+    statusLayout->setSpacing(8);
+    statusLayout->addWidget(m_stateBadge, 0, Qt::AlignTop);
+    statusLayout->addWidget(m_statusLabel, 1, Qt::AlignVCenter);
+
+    auto *titleLayout = new QVBoxLayout;
+    titleLayout->setContentsMargins(0, 0, 0, 0);
+    titleLayout->setSpacing(4);
+    titleLayout->addWidget(m_nameLabel);
+    titleLayout->addLayout(statusLayout);
+
+    auto *headerLayout = new QHBoxLayout;
+    headerLayout->setContentsMargins(0, 0, 0, 0);
+    headerLayout->setSpacing(8);
+    headerLayout->addLayout(titleLayout, 1);
+    headerLayout->addWidget(closeButton, 0, Qt::AlignTop);
+
+    // a problem, when there is one
+    m_banner = new Banner(Banner::Tone::Warning, Banner::Variant::Soft, this);
+    m_banner->setCompact(true);
+    m_banner->hide();
+    m_errorDetailLabel = new DetailsWrapLabel(MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, this);
+    m_errorDetailLabel->setMaxLines(2);
+    m_errorDetailLabel->hide();
+
+    // buttons
+    m_openFolderButton = new PillButton(tr("Open folder"), PillButton::Variant::Outline, this);
+    m_openFolderButton->setSize(PillButton::Size::Small);
+    m_openFolderButton->setLeadingIcon(MinimalTheme::Icon::Folder);
+    connect(m_openFolderButton, &QAbstractButton::clicked, this, &DetailsPane::openFolder);
+
+    m_toggleButton = new PillButton(tr("Pause"), PillButton::Variant::Outline, this);
+    m_toggleButton->setSize(PillButton::Size::Small);
+    m_toggleButton->setLeadingIcon(MinimalTheme::Icon::Pause);
+    connect(m_toggleButton, &QAbstractButton::clicked, this, &DetailsPane::toggleRunning);
+
+    m_recheckButton = new PillButton(tr("Check files again"), PillButton::Variant::Outline, this);
+    m_recheckButton->setSize(PillButton::Size::Small);
+    m_recheckButton->setLeadingIcon(MinimalTheme::Icon::Refresh);
+    m_recheckButton->hide();
+    connect(m_recheckButton, &QAbstractButton::clicked, this, &DetailsPane::checkFilesAgain);
+
+    auto *buttonLayout = new FlowLayout(8);
+    buttonLayout->addWidget(m_openFolderButton);
+    buttonLayout->addWidget(m_toggleButton);
+    buttonLayout->addWidget(m_recheckButton);
+
+    // tabs
+    m_tabs = new SegmentedControl(SegmentedControl::Variant::Tabs, this);
+    m_tabs->setAccessibleName(tr("Details"));
+    m_tabs->addOption(static_cast<int>(Tab::Overview), tr("Overview"));
+    m_tabs->addOption(static_cast<int>(Tab::Files), tr("Files"));
+    m_tabs->addOption(static_cast<int>(Tab::Peers), tr("Peers"));
+    m_tabs->addOption(static_cast<int>(Tab::Trackers), tr("Trackers"));
+    connect(m_tabs, &SegmentedControl::valueChanged, this, [this](const QVariant &value)
+    {
+        const auto tab = static_cast<Tab>(value.toInt());
+        if (tab == m_currentTab)
+            return;
+
+        m_currentTab = tab;
+        showCurrentPage();
+        emit currentTabChanged(tab);
+    });
+
+    m_pages = {createOverviewPage(), createFilesPage(), createPeersPage(), createTrackersPage()};
+
+    auto *layout = new QVBoxLayout(this);
+    layout->setContentsMargins(20, 16, 20, 20);
+    layout->setSpacing(12);
+    layout->addLayout(headerLayout);
+    layout->addWidget(m_banner);
+    layout->addWidget(m_errorDetailLabel);
+    layout->addLayout(buttonLayout);
+    layout->addWidget(m_tabs);
+    for (QWidget *page : asConst(m_pages))
+        layout->addWidget(page, 1);
+    layout->addStretch(0);
+
+    m_peerTimer = new QTimer(this);
+    m_peerTimer->setInterval(2s);
+    connect(m_peerTimer, &QTimer::timeout, this, &DetailsPane::fetchPeers);
+
+    if (m_speedHistory)
+    {
+        connect(m_speedHistory, &SpeedHistory::updated, this, &DetailsPane::handleTick);
+    }
+    else
+    {
+        m_fallbackTimer = new QTimer(this);
+        m_fallbackTimer->setInterval(1s);
+        connect(m_fallbackTimer, &QTimer::timeout, this, &DetailsPane::handleTick);
+        m_fallbackTimer->start();
+    }
+
+    if (const BitTorrent::Session *session = BitTorrent::Session::instance())
+    {
+        connect(session, &BitTorrent::Session::torrentAboutToBeRemoved, this, [this](const BitTorrent::Torrent *torrent)
+        {
+            const QString prefix = trackerKey(torrent, {});
+            m_lastTrackerContact.removeIf([&prefix](const auto &item) { return item.key().startsWith(prefix); });
+            if (torrent == m_torrent)
+            {
+                setTorrent(nullptr);
+                emit closeRequested();
+            }
+        });
+        connect(session, &BitTorrent::Session::torrentsUpdated, this, [this](const QList<BitTorrent::Torrent *> &torrents)
+        {
+            if (m_torrent && isVisible() && torrents.contains(m_torrent))
+                refreshHeader(MinimalUtils::summarize(m_torrent));
+        });
+        connect(session, &BitTorrent::Session::torrentMetadataReceived, this, [this](const BitTorrent::Torrent *torrent)
+        {
+            if (torrent != m_torrent)
+                return;
+
+            m_fileList->reloadFiles();
+            refresh();
+        });
+        connect(session, &BitTorrent::Session::torrentContentFileRenamed, this, [this](const BitTorrent::Torrent *torrent)
+        {
+            if (torrent == m_torrent)
+                m_fileList->reloadFiles();
+        });
+        connect(session, &BitTorrent::Session::torrentContentFolderRenamed, this, [this](const BitTorrent::Torrent *torrent)
+        {
+            if (torrent == m_torrent)
+                m_fileList->reloadFiles();
+        });
+
+        const auto refreshTrackersOf = [this](const BitTorrent::Torrent *torrent)
+        {
+            if ((torrent == m_torrent) && isVisible() && (m_currentTab == Tab::Trackers))
+                refreshTrackers();
+        };
+        connect(session, &BitTorrent::Session::trackersAdded, this, refreshTrackersOf);
+        connect(session, &BitTorrent::Session::trackersRemoved, this, refreshTrackersOf);
+        connect(session, &BitTorrent::Session::trackersReset, this, refreshTrackersOf);
+        connect(session, &BitTorrent::Session::trackerEntryStatusesUpdated, this, refreshTrackersOf);
+        connect(session, &BitTorrent::Session::trackerSuccess, this, [this](const BitTorrent::Torrent *torrent, const QString &tracker)
+        {
+            m_lastTrackerContact[trackerKey(torrent, tracker)] = QDateTime::currentDateTime();
+        });
+    }
+
+    connect(MinimalTheme::notifier(), &MinimalTheme::themeChanged, this, qOverload<>(&QWidget::update));
+    showCurrentPage();
 }
 
 DetailsPane::~DetailsPane() = default;
 
 void DetailsPane::setTorrent(BitTorrent::Torrent *torrent)
 {
+    if (torrent == m_torrent)
+        return;
+
     m_torrent = torrent;
+    m_stalledSeconds = 0;
+    m_hasPeerData = false;
+    m_shownFacts.clear();
+    m_peerList->setRows({});
+    m_peerList->hide();
+    m_peerNote->setText({});
+
+    if (m_speedHistory)
+        m_speedHistory->setWatchedTorrent(m_torrent ? m_torrent->id() : BitTorrent::TorrentID());
+    m_fileList->setTorrent(m_torrent);
+
+    if (!m_torrent)
+    {
+        m_peerTimer->stop();
+        m_nameLabel->setText({});
+        m_statusLabel->setText({});
+        m_stateBadge->setText({});
+        m_banner->hide();
+        m_errorDetailLabel->hide();
+        m_recheckButton->hide();
+        m_facts->setItems({});
+        m_trackerList->setRows({});
+        return;
+    }
+
+    const MinimalUtils::TorrentSummary summary = MinimalUtils::summarize(m_torrent);
+    // A torrent that is shown for the first time and has no seeds gets its banner at once.
+    if ((summary.state == SimpleState::Stalled) && (summary.seeds == 0))
+        m_stalledSeconds = STALLED_SECONDS_BEFORE_BANNER;
+
+    showCurrentPage();
 }
 
 BitTorrent::Torrent *DetailsPane::torrent() const
@@ -48,10 +501,544 @@ BitTorrent::Torrent *DetailsPane::torrent() const
 
 void DetailsPane::setCurrentTab(const Tab tab)
 {
-    m_currentTab = tab;
+    // the tab control calls back and shows the page
+    m_tabs->setCurrentValue(static_cast<int>(tab));
 }
 
 DetailsPane::Tab DetailsPane::currentTab() const
 {
     return m_currentTab;
+}
+
+void DetailsPane::paintEvent([[maybe_unused]] QPaintEvent *event)
+{
+    QPainter painter {this};
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setPen(QPen(MinimalTheme::color(MinimalTheme::Border), 1));
+    painter.setBrush(MinimalTheme::color(MinimalTheme::Background));
+    painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), PANE_RADIUS, PANE_RADIUS);
+}
+
+void DetailsPane::showEvent(QShowEvent *event)
+{
+    QWidget::showEvent(event);
+    refresh();
+    if (m_torrent && (m_currentTab == Tab::Peers))
+    {
+        fetchPeers();
+        m_peerTimer->start();
+    }
+}
+
+QWidget *DetailsPane::createOverviewPage()
+{
+    auto *content = new QWidget(this);
+
+    m_facts = new KeyValueList(content);
+    m_facts->setTermWidth(76);
+
+    m_chartBox = new QWidget(content);
+    auto *chartTitle = new ThemedLabel(tr("Speed, last minute").toUpper(), MinimalTheme::FontRole::SmallMedium, MinimalTheme::MutedForeground, m_chartBox);
+    m_chart = new SpeedChart(m_chartBox);
+    auto *chartLayout = new QVBoxLayout(m_chartBox);
+    chartLayout->setContentsMargins(0, 0, 0, 0);
+    chartLayout->setSpacing(4);
+    chartLayout->addWidget(chartTitle);
+    chartLayout->addWidget(m_chart);
+
+    m_noChartLabel = createNoteLabel(content);
+    m_noChartLabel->setText(tr("The speed graph shows while the torrent is running."));
+    m_noChartLabel->hide();
+
+    auto *layout = new QVBoxLayout(content);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+    layout->addWidget(m_facts);
+    layout->addWidget(m_chartBox);
+    layout->addWidget(m_noChartLabel);
+    layout->addStretch();
+
+    return new FitScrollArea(content, this);
+}
+
+QWidget *DetailsPane::createFilesPage()
+{
+    auto *page = new QWidget(this);
+
+    m_filesHint = createNoteLabel(page);
+    m_filesHint->setText(tr("Untick a file to skip it. Pick a file for its folder and priority."));
+
+    m_fileList = new DetailsFileList(m_speedHistory, page);
+    connect(m_fileList, &DetailsFileList::toastRequested, this, &DetailsPane::toastRequested);
+
+    m_noFilesLabel = createNoteLabel(page);
+    m_noFilesLabel->setText(tr("The file list shows when sTorrent has the torrent details. This needs at least one peer."));
+    m_noFilesLabel->hide();
+
+    // The rows reach 8 px into the padding of the pane, so that the checkboxes line up with the text above.
+    auto *listLayout = new QHBoxLayout;
+    listLayout->setContentsMargins(-8, 0, -8, 0);
+    listLayout->addWidget(m_fileList);
+
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(8);
+    layout->addWidget(m_filesHint);
+    layout->addWidget(m_noFilesLabel);
+    layout->addLayout(listLayout, 1);
+    layout->addStretch(0);
+    return page;
+}
+
+QWidget *DetailsPane::createPeersPage()
+{
+    auto *page = new QWidget(this);
+
+    m_peerList = new DetailsRowList(page);
+    m_peerList->setPreferredMaximumHeight(320);
+    m_peerList->setAccessibleName(tr("Peers"));
+    m_peerList->hide();
+    connect(m_peerList, &DetailsRowList::copied, this, [this](const QString &text)
+    {
+        emit toastRequested(tr("Address copied"), text);
+    });
+
+    m_peerNote = createNoteLabel(page);
+
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(10);
+    layout->addWidget(m_peerList, 1);
+    layout->addWidget(m_peerNote);
+    layout->addStretch(0);
+    return page;
+}
+
+QWidget *DetailsPane::createTrackersPage()
+{
+    auto *page = new QWidget(this);
+
+    m_trackerList = new DetailsRowList(page);
+    m_trackerList->setPreferredMaximumHeight(280);
+    m_trackerList->setAccessibleName(tr("Trackers"));
+    m_trackerList->hide();
+    connect(m_trackerList, &DetailsRowList::copied, this, [this](const QString &text)
+    {
+        emit toastRequested(tr("Address copied"), text);
+    });
+
+    m_trackerNote = createNoteLabel(page);
+
+    m_addTrackersButton = new PillButton(tr("Add trackers"), PillButton::Variant::Outline, page);
+    m_addTrackersButton->setSize(PillButton::Size::Small);
+    m_addTrackersButton->setLeadingIcon(MinimalTheme::Icon::Plus);
+    connect(m_addTrackersButton, &QAbstractButton::clicked, this, [this]
+    {
+        if (m_torrent)
+            emit addTrackersRequested(m_torrent, false);
+    });
+
+    m_addToAllButton = new PillButton(tr("Add to all torrents"), PillButton::Variant::Ghost, page);
+    m_addToAllButton->setSize(PillButton::Size::Small);
+    connect(m_addToAllButton, &QAbstractButton::clicked, this, [this]
+    {
+        emit addTrackersRequested(m_torrent, true);
+    });
+
+    auto *buttonLayout = new FlowLayout(8);
+    buttonLayout->addWidget(m_addTrackersButton);
+    buttonLayout->addWidget(m_addToAllButton);
+
+    auto *layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
+    layout->addWidget(m_trackerList, 1);
+    layout->addWidget(m_trackerNote);
+    layout->addLayout(buttonLayout);
+    layout->addStretch(0);
+    return page;
+}
+
+void DetailsPane::handleTick()
+{
+    if (!m_torrent)
+        return;
+
+    const MinimalUtils::TorrentSummary summary = MinimalUtils::summarize(m_torrent);
+    if ((summary.state == SimpleState::Stalled) && (summary.seeds == 0))
+        ++m_stalledSeconds;
+    else
+        m_stalledSeconds = 0;
+
+    if (isVisible())
+        refresh();
+}
+
+void DetailsPane::refresh()
+{
+    if (!m_torrent)
+        return;
+
+    const MinimalUtils::TorrentSummary summary = MinimalUtils::summarize(m_torrent);
+    refreshHeader(summary);
+    switch (m_currentTab)
+    {
+    case Tab::Overview:
+        refreshOverview(summary);
+        break;
+    case Tab::Files:
+        refreshFiles();
+        break;
+    case Tab::Peers:
+        if (!m_hasPeerData)
+            updatePeerNote(0, 0);
+        break;
+    case Tab::Trackers:
+        refreshTrackers();
+        break;
+    }
+}
+
+void DetailsPane::refreshHeader(const MinimalUtils::TorrentSummary &summary)
+{
+    m_nameLabel->setText(summary.name);
+
+    // badge
+    Badge::Tone tone = Badge::Tone::Secondary;
+    switch (summary.state)
+    {
+    case SimpleState::Downloading:
+    case SimpleState::Seeding:
+    case SimpleState::Checking:
+    case SimpleState::FetchingMetadata:
+        tone = Badge::Tone::Soft;
+        break;
+    case SimpleState::Stalled:
+        tone = Badge::Tone::Warning;
+        break;
+    case SimpleState::Error:
+        tone = Badge::Tone::Danger;
+        break;
+    case SimpleState::Paused:
+    case SimpleState::Queued:
+        break;
+    }
+    const QString word = MinimalUtils::stateWord(summary.state);
+    if (m_stateBadge->text() != word)
+        m_stateBadge->setText(word);
+    m_stateBadge->setTone(tone);
+
+    // The badge already says the state, so the line does not repeat it.
+    QString line = MinimalUtils::statusLine(summary);
+    if (summary.state == SimpleState::Error)
+        line = upperFirst(summary.errorText);
+    else if (const QString prefix = word + u", "; line.startsWith(prefix))
+        line = upperFirst(line.mid(prefix.size()));
+    m_statusLabel->setText(line);
+
+    // banner
+    const bool hasError = summary.state == SimpleState::Error;
+    const bool waitsForSeeds = (summary.state == SimpleState::Stalled) && (m_stalledSeconds >= STALLED_SECONDS_BEFORE_BANNER);
+    QString detail;
+    if (hasError)
+    {
+        m_banner->setTone(Banner::Tone::Danger);
+        if (m_torrent->hasMissingFiles())
+        {
+            m_banner->setTitle(tr("Files are missing"));
+            m_banner->setText(tr("sTorrent cannot find the files in %1. Reconnect the drive, then check the files again.").arg(summary.savePath));
+        }
+        else
+        {
+            m_banner->setTitle(tr("The download stopped"));
+            m_banner->setText(tr("sTorrent could not read or write the files. Check that the drive is connected and has free space, then check the files again."));
+            detail = m_torrent->error().trimmed();
+        }
+    }
+    else if (waitsForSeeds)
+    {
+        m_banner->setTone(Banner::Tone::Warning);
+        m_banner->setTitle(tr("Waiting for seeds"));
+        m_banner->setText(tr("No seeds are online right now. The download continues when one appears."));
+    }
+    const bool hasProblem = hasError || waitsForSeeds;
+    m_banner->setVisible(hasProblem);
+    m_recheckButton->setVisible(hasProblem);
+    m_errorDetailLabel->setText(detail);
+    m_errorDetailLabel->setVisible(!detail.isEmpty());
+
+    // buttons
+    const bool isRunning = MinimalUtils::isRunning(summary.state);
+    const QString toggleText = isRunning ? tr("Pause") : tr("Resume");
+    if (m_toggleButton->text() != toggleText)
+    {
+        m_toggleButton->setText(toggleText);
+        m_toggleButton->setLeadingIcon(isRunning ? MinimalTheme::Icon::Pause : MinimalTheme::Icon::Play);
+        m_toggleButton->updateGeometry();
+    }
+}
+
+void DetailsPane::refreshOverview(const MinimalUtils::TorrentSummary &summary)
+{
+    const QList<std::pair<QString, QString>> facts
+    {
+        {tr("Save to"), summary.savePath},
+        {tr("Size"), MinimalUtils::selectedSizeText(summary.wantedSize, summary.totalSize)},
+        {tr("Added"), addedText(summary.addedOn)},
+        {tr("Ratio"), MinimalUtils::formatRatio(summary.ratio)},
+        {tr("Seeds"), swarmText(summary.seeds, summary.totalSeeds)},
+        {tr("Peers"), swarmText(summary.peers, summary.totalPeers)}
+    };
+    // The list builds its lines anew, so do it only when a value has changed.
+    if (facts != m_shownFacts)
+    {
+        m_shownFacts = facts;
+        m_facts->setItems(facts);
+    }
+
+    const bool showChart = (summary.state == SimpleState::Downloading) || (summary.state == SimpleState::Seeding)
+            || (summary.state == SimpleState::Stalled);
+    if (showChart && m_speedHistory)
+        m_chart->setSeries(m_speedHistory->downloadHistory(m_torrent->id()), m_speedHistory->uploadHistory(m_torrent->id()));
+    m_chartBox->setVisible(showChart);
+    m_noChartLabel->setVisible(!showChart);
+}
+
+void DetailsPane::refreshFiles()
+{
+    const bool hasFiles = m_torrent && m_torrent->hasMetadata();
+    m_filesHint->setVisible(hasFiles);
+    m_fileList->setVisible(hasFiles);
+    m_noFilesLabel->setVisible(!hasFiles);
+    if (hasFiles)
+        m_fileList->refresh();
+}
+
+void DetailsPane::refreshTrackers()
+{
+    if (!m_torrent)
+        return;
+
+    const QList<BitTorrent::TrackerEntryStatus> trackers = m_torrent->trackers();
+    const bool isStopped = m_torrent->isStopped();
+    const auto now = BitTorrent::AnnounceTimePoint::clock::now();
+    const QDateTime currentTime = QDateTime::currentDateTime();
+
+    QList<DetailsRow> rows;
+    rows.reserve(trackers.size());
+    bool hasBrokenTracker = false;
+    for (const BitTorrent::TrackerEntryStatus &tracker : trackers)
+    {
+        DetailsRow row;
+        row.title = tracker.url;
+
+        const qint64 secondsToNext = std::chrono::duration_cast<std::chrono::seconds>(tracker.nextAnnounceTime - now).count();
+        if (isStopped)
+        {
+            row.badge = tr("Paused");
+            row.badgeTone = Badge::Tone::Secondary;
+            row.note = tr("Not in use while the torrent is paused");
+        }
+        else
+        {
+            switch (tracker.state)
+            {
+            case BitTorrent::TrackerEndpointState::Working:
+                {
+                    row.badge = tr("Working");
+                    row.badgeTone = Badge::Tone::Soft;
+                    const QDateTime lastContact = m_lastTrackerContact.value(trackerKey(m_torrent, tracker.url));
+                    if (lastContact.isValid())
+                    {
+                        const qint64 secondsAgo = lastContact.secsTo(currentTime);
+                        row.note = (secondsAgo < 60) ? tr("Last contact just now") : tr("Last contact %1 ago").arg(durationText(secondsAgo));
+                    }
+                    else if (secondsToNext > 0)
+                    {
+                        row.note = tr("Next contact in %1").arg(durationText(secondsToNext));
+                    }
+                }
+                break;
+            case BitTorrent::TrackerEndpointState::NotWorking:
+            case BitTorrent::TrackerEndpointState::TrackerError:
+            case BitTorrent::TrackerEndpointState::Unreachable:
+                {
+                    hasBrokenTracker = true;
+                    row.badge = tr("Not working");
+                    row.badgeTone = Badge::Tone::Danger;
+                    row.note = (tracker.state == BitTorrent::TrackerEndpointState::TrackerError)
+                            ? tr("The tracker refused the request.") : tr("The tracker did not answer.");
+                    if (secondsToNext > 0)
+                        row.note += u' ' + tr("Next try in %1").arg(durationText(secondsToNext));
+                    // the text of the engine comes after the plain sentence
+                    const QString message = tracker.message.trimmed();
+                    if (!message.isEmpty())
+                    {
+                        row.note += u" · "_s + message;
+                        row.toolTip = message;
+                    }
+                }
+                break;
+            case BitTorrent::TrackerEndpointState::NotContacted:
+                row.badge = tr("Not contacted yet");
+                row.badgeTone = Badge::Tone::Secondary;
+                row.note = tr("Waiting for its turn");
+                break;
+            }
+            if (tracker.isUpdating)
+                row.note = tr("Contacting now");
+        }
+        rows.append(row);
+    }
+
+    m_trackerList->setRows(rows);
+    m_trackerList->setVisible(!rows.isEmpty());
+
+    const bool isPrivate = m_torrent->isPrivate();
+    QString note;
+    if (rows.isEmpty())
+    {
+        note = isPrivate ? tr("No trackers. A private torrent finds peers only through its own tracker.")
+                : tr("No trackers. This torrent finds peers through DHT only. Add trackers to find more.");
+    }
+    else if (isPrivate)
+    {
+        note = tr("This is a private torrent. It uses only its own trackers, so you cannot add more to it.");
+    }
+    else if (hasBrokenTracker)
+    {
+        note = tr("Other trackers and DHT still find peers.");
+    }
+    m_trackerNote->setText(note);
+    m_trackerNote->setVisible(!note.isEmpty());
+    m_addTrackersButton->setEnabled(!isPrivate);
+}
+
+void DetailsPane::fetchPeers()
+{
+    if (!m_torrent || !isVisible())
+        return;
+
+    m_torrent->fetchPeerInfo().then(this, [this, torrent = QPointer<BitTorrent::Torrent>(m_torrent)](const QList<BitTorrent::PeerInfo> &peers)
+    {
+        if (torrent && (torrent == m_torrent))
+            showPeers(peers);
+    });
+}
+
+void DetailsPane::showPeers(const QList<BitTorrent::PeerInfo> &peers)
+{
+    QList<BitTorrent::PeerInfo> sorted = peers;
+    std::stable_sort(sorted.begin(), sorted.end(), [](const BitTorrent::PeerInfo &left, const BitTorrent::PeerInfo &right)
+    {
+        return (left.payloadDownSpeed() + left.payloadUpSpeed()) > (right.payloadDownSpeed() + right.payloadUpSpeed());
+    });
+
+    QList<DetailsRow> rows;
+    const qsizetype shownCount = std::min<qsizetype>(sorted.size(), MAX_SHOWN_PEERS);
+    rows.reserve(shownCount);
+    for (qsizetype i = 0; i < shownCount; ++i)
+    {
+        const BitTorrent::PeerInfo &peer = sorted.at(i);
+        DetailsRow row;
+        row.title = peer.useI2PSocket() ? peer.I2PAddress() : peer.address().toString();
+        row.note = peer.client().trimmed();
+        if (row.note.isEmpty())
+            row.note = tr("Unknown program");
+        if (peer.payloadDownSpeed() > 0)
+            row.trailing.append(tr("%1 down").arg(MinimalUtils::formatSpeed(peer.payloadDownSpeed())));
+        if (peer.payloadUpSpeed() > 0)
+            row.trailing.append(tr("%1 up").arg(MinimalUtils::formatSpeed(peer.payloadUpSpeed())));
+        if (row.trailing.isEmpty())
+            row.trailing.append(tr("Idle"));
+        rows.append(row);
+    }
+
+    m_hasPeerData = true;
+    m_peerList->setRows(rows);
+    m_peerList->setVisible(!rows.isEmpty());
+    updatePeerNote(static_cast<int>(shownCount), static_cast<int>(peers.size()));
+}
+
+void DetailsPane::updatePeerNote(const int shownCount, const int totalCount)
+{
+    if (!m_torrent)
+        return;
+
+    if (shownCount > 0)
+    {
+        m_peerNote->setText(tr("Showing %1 of %n connected peers.", nullptr, totalCount).arg(shownCount));
+        return;
+    }
+
+    const SimpleState state = MinimalUtils::simpleState(m_torrent->state());
+    m_peerNote->setText(MinimalUtils::isRunning(state) ? tr("No peers yet. Still looking.")
+            : tr("No peers while the torrent is not running."));
+}
+
+void DetailsPane::showCurrentPage()
+{
+    {
+        const QSignalBlocker blocker {m_tabs};
+        m_tabs->setCurrentValue(static_cast<int>(m_currentTab));
+    }
+    for (qsizetype i = 0; i < m_pages.size(); ++i)
+        m_pages.at(i)->setVisible(i == static_cast<qsizetype>(m_currentTab));
+
+    const bool showsPeers = m_torrent && (m_currentTab == Tab::Peers);
+    if (showsPeers && isVisible())
+    {
+        fetchPeers();
+        m_peerTimer->start();
+    }
+    else
+    {
+        m_peerTimer->stop();
+    }
+
+    refresh();
+}
+
+void DetailsPane::openFolder()
+{
+    if (!m_torrent)
+        return;
+
+    // Opens the save folder with the file or the folder of this torrent selected.
+    // When nothing is on the disk yet, the save folder alone opens.
+    const Path contentPath = m_torrent->contentPath();
+    if (contentPath.exists())
+        Utils::Gui::openFolderSelect(contentPath);
+    else
+        Utils::Gui::openPath(m_torrent->savePath());
+    emit toastRequested(tr("Folder opened"), m_torrent->savePath().toString());
+}
+
+void DetailsPane::toggleRunning()
+{
+    if (!m_torrent)
+        return;
+
+    const QString name = m_torrent->name();
+    if (MinimalUtils::isRunning(MinimalUtils::simpleState(m_torrent->state())))
+    {
+        m_torrent->stop();
+        emit toastRequested(MinimalUtils::pausedToastTitle(1), name);
+    }
+    else
+    {
+        m_torrent->start();
+        emit toastRequested(MinimalUtils::resumedToastTitle(1), name);
+    }
+    refresh();
+}
+
+void DetailsPane::checkFilesAgain()
+{
+    if (!m_torrent)
+        return;
+
+    m_torrent->forceRecheck();
+    emit toastRequested(tr("Checking files again"), m_torrent->name());
+    refresh();
 }

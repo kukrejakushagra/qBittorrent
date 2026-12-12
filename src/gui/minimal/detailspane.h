@@ -28,16 +28,42 @@
 
 #pragma once
 
+#include <utility>
+
+#include <QDateTime>
+#include <QHash>
+#include <QList>
+#include <QString>
 #include <QWidget>
 
 namespace BitTorrent
 {
+    class PeerInfo;
     class Torrent;
 }
 
+namespace MinimalUtils
+{
+    struct TorrentSummary;
+}
+
+class QTimer;
+
+class Badge;
+class Banner;
+class DetailsFileList;
+class DetailsRowList;
+class DetailsWrapLabel;
+class KeyValueList;
+class PillButton;
+class SegmentedControl;
+class SpeedChart;
 class SpeedHistory;
+class ThemedLabel;
 
 // The right pane of the minimal window: Overview, Files, Peers and Trackers of one torrent.
+// The pane paints its own border (24 px corners) and has its own padding, so put it into the window as it is.
+// It never scrolls as a whole: only the list inside a tab scrolls. It is 360 to 420 px wide.
 class DetailsPane final : public QWidget
 {
     Q_OBJECT
@@ -69,9 +95,75 @@ signals:
     void addTrackersRequested(BitTorrent::Torrent *torrent, bool toAllTorrents);
     // The pane did something worth a toast, e.g. "Folder opened, file selected".
     void toastRequested(const QString &title, const QString &text);
+    // The user picked another tab. The window can remember it.
+    void currentTabChanged(DetailsPane::Tab tab);
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
+    QWidget *createOverviewPage();
+    QWidget *createFilesPage();
+    QWidget *createPeersPage();
+    QWidget *createTrackersPage();
+
+    void handleTick();
+    void refresh();
+    void refreshHeader(const MinimalUtils::TorrentSummary &summary);
+    void refreshOverview(const MinimalUtils::TorrentSummary &summary);
+    void refreshFiles();
+    void refreshTrackers();
+    void fetchPeers();
+    void showPeers(const QList<BitTorrent::PeerInfo> &peers);
+    void updatePeerNote(int shownCount, int totalCount);
+    void showCurrentPage();
+
+    void openFolder();
+    void toggleRunning();
+    void checkFilesAgain();
+
     SpeedHistory *m_speedHistory = nullptr;
     BitTorrent::Torrent *m_torrent = nullptr;
     Tab m_currentTab = Tab::Overview;
+
+    // top part
+    DetailsWrapLabel *m_nameLabel = nullptr;
+    Badge *m_stateBadge = nullptr;
+    DetailsWrapLabel *m_statusLabel = nullptr;
+    Banner *m_banner = nullptr;
+    DetailsWrapLabel *m_errorDetailLabel = nullptr;
+    PillButton *m_openFolderButton = nullptr;
+    PillButton *m_toggleButton = nullptr;
+    PillButton *m_recheckButton = nullptr;
+    SegmentedControl *m_tabs = nullptr;
+    QList<QWidget *> m_pages;
+
+    // Overview
+    KeyValueList *m_facts = nullptr;
+    QList<std::pair<QString, QString>> m_shownFacts;
+    QWidget *m_chartBox = nullptr;
+    SpeedChart *m_chart = nullptr;
+    ThemedLabel *m_noChartLabel = nullptr;
+
+    // Files
+    ThemedLabel *m_filesHint = nullptr;
+    DetailsFileList *m_fileList = nullptr;
+    ThemedLabel *m_noFilesLabel = nullptr;
+
+    // Peers
+    DetailsRowList *m_peerList = nullptr;
+    ThemedLabel *m_peerNote = nullptr;
+    QTimer *m_peerTimer = nullptr;
+    bool m_hasPeerData = false;
+
+    // Trackers
+    DetailsRowList *m_trackerList = nullptr;
+    ThemedLabel *m_trackerNote = nullptr;
+    PillButton *m_addTrackersButton = nullptr;
+    PillButton *m_addToAllButton = nullptr;
+    QHash<QString, QDateTime> m_lastTrackerContact;  // key: torrent ID and tracker address
+
+    QTimer *m_fallbackTimer = nullptr;
+    int m_stalledSeconds = 0;
 };

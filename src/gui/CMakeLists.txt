@@ -306,6 +306,20 @@ target_sources(qbt_gui PRIVATE
     minimal/torrenttableview.h
 )
 
+# sTorrent: the details pane of the minimal interface
+target_sources(qbt_gui PRIVATE
+    minimal/detailsfilelist.cpp
+    minimal/detailsfilelist.h
+    minimal/detailsrowlist.cpp
+    minimal/detailsrowlist.h
+    minimal/detailstext.cpp
+    minimal/detailstext.h
+    minimal/sparkline.cpp
+    minimal/sparkline.h
+    minimal/speedchart.cpp
+    minimal/speedchart.h
+)
+
 # sTorrent: the theme and the widget kit of the minimal interface
 target_sources(qbt_gui PRIVATE
     minimal/minimaltheme.h

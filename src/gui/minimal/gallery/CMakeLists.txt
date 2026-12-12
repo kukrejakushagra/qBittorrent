@@ -5,6 +5,7 @@ add_executable(storrent_gallery
     gallery.cpp
     kitpages.cpp
     main.cpp
+    page_details.cpp
     page_dialogs.cpp
 )
 
