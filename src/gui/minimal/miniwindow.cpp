@@ -198,6 +198,7 @@ MiniWindow::MiniWindow(QWidget *parent)
     , m_scrollArea {new QScrollArea(this)}
     , m_refreshTimer {new QTimer(this)}
 {
+    setFont(MinimalTheme::font(MinimalTheme::FontRole::Body));  // see MinimalWindow
     setWindowTitle(tr("sTorrent mini view"));
     setFixedWidth(WINDOW_WIDTH);
     setMinimumHeight(MIN_HEIGHT);

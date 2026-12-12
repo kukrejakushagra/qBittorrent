@@ -49,6 +49,7 @@ MinimalDialog::MinimalDialog(const QString &title, QWidget *parent)
     , m_confirmButton {new PillButton(tr("OK"), PillButton::Variant::Primary, this)}
     , m_cancelButton {new PillButton(tr("Cancel"), PillButton::Variant::Outline, this)}
 {
+    setFont(MinimalTheme::font(MinimalTheme::FontRole::Body));  // see MinimalWindow
     setWindowTitle(title);
     setModal(true);
 

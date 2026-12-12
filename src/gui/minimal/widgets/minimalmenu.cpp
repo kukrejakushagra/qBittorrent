@@ -55,6 +55,7 @@ namespace
 MinimalMenu::MinimalMenu(QWidget *parent)
     : QMenu(parent)
 {
+    setFont(MinimalTheme::font(MinimalTheme::FontRole::Body));  // see MinimalWindow
     // The panel has round corners, so the window behind it must be transparent.
     setWindowFlag(Qt::FramelessWindowHint);
     setWindowFlag(Qt::NoDropShadowWindowHint);

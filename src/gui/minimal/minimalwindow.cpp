@@ -221,6 +221,9 @@ MinimalWindow::MinimalWindow(IGUIApplication *app, const WindowState initialStat
 {
     // The theme comes first: the widgets read fonts and colours from it when they are created.
     MinimalTheme::apply();
+    // Not left to the application font: on Windows a window made before the theme was applied keeps the
+    // system font, and the widgets inside copy it.
+    setFont(MinimalTheme::font(MinimalTheme::FontRole::Body));
 
     setWindowTitle(u"sTorrent"_s);
     setWindowIcon(UIThemeManager::instance()->getIcon(u"qbittorrent"_s));
