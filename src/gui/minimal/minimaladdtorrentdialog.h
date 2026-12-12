@@ -30,6 +30,7 @@
 
 #include <optional>
 
+#include <QPoint>
 #include <QStringList>
 
 #include "base/bittorrent/addtorrentparams.h"
@@ -67,6 +68,9 @@ public:
     void accept() override;
     void done(int result) override;
 
+protected:
+    void moveEvent(QMoveEvent *event) override;
+
 signals:
     // The owner confirmed. savePath is the folder the torrent goes to; selectedBytes is the size of the ticked
     // files, or -1 when the file list is not known yet.
@@ -87,6 +91,8 @@ private:
     void showError(const QString &text, const QString &detail = {});
     void showFiles();
     void updateState();
+    void scheduleFit();
+    void fitToContent();
     void updateIcons();
     int selectedFileCount() const;
     qint64 selectedBytes() const;
@@ -97,6 +103,9 @@ private:
     bool m_sourceIsFile = false;
     bool m_metadataRequested = false;
     bool m_alreadyInList = false;
+    bool m_fitScheduled = false;
+    bool m_fitting = false;
+    QPoint m_anchorCenter;
 
     QLineEdit *m_magnetEdit = nullptr;
     QAction *m_linkAction = nullptr;
@@ -105,6 +114,7 @@ private:
     PillButton *m_chooseButton = nullptr;
     ThemedLabel *m_fileNameLabel = nullptr;
     QWidget *m_details = nullptr;
+    QWidget *m_saveRow = nullptr;
     ThemedLabel *m_savePathLabel = nullptr;
     ThemedLabel *m_filesHeading = nullptr;
     QListWidget *m_fileList = nullptr;

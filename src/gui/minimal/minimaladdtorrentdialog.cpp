@@ -31,15 +31,18 @@
 #include <algorithm>
 
 #include <QAction>
+#include <QCoreApplication>
 #include <QFileDialog>
 #include <QHBoxLayout>
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QPainter>
+#include <QScreen>
 #include <QSignalBlocker>
 #include <QStyle>
 #include <QStyledItemDelegate>
+#include <QTimer>
 #include <QVBoxLayout>
 
 #include "base/bittorrent/downloadpriority.h"
@@ -223,9 +226,9 @@ MinimalAddTorrentDialog::MinimalAddTorrentDialog(const Path &defaultSavePath, QW
     contentLayout()->addLayout(chooseLayout);
 
     // Shown when the source is known: the folder, then the files or the wait for them.
-    auto *saveCaption = new ThemedLabel(tr("Save to"), MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, m_details);
+    auto *saveCaption = new ThemedLabel(tr("Save to"), MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, this);
     m_savePathLabel->setWordWrap(true);
-    auto *changeButton = new PillButton(tr("Change"), PillButton::Variant::Outline, m_details);
+    auto *changeButton = new PillButton(tr("Change"), PillButton::Variant::Outline, this);
     changeButton->setSize(PillButton::Size::Small);
     changeButton->setLeadingIcon(MinimalTheme::Icon::Folder);
     changeButton->setAccessibleName(tr("Change the folder"));
@@ -236,7 +239,8 @@ MinimalAddTorrentDialog::MinimalAddTorrentDialog(const Path &defaultSavePath, QW
     saveTextLayout->addWidget(saveCaption);
     saveTextLayout->addWidget(m_savePathLabel);
 
-    auto *saveLayout = new QHBoxLayout;
+    m_saveRow = new QWidget(m_details);
+    auto *saveLayout = new QHBoxLayout(m_saveRow);
     saveLayout->setContentsMargins(0, 0, 0, 0);
     saveLayout->setSpacing(12);
     saveLayout->addLayout(saveTextLayout, 1);
@@ -275,7 +279,7 @@ MinimalAddTorrentDialog::MinimalAddTorrentDialog(const Path &defaultSavePath, QW
     detailsLayout->setContentsMargins(0, 0, 0, 0);
     detailsLayout->setSpacing(12);
     detailsLayout->addWidget(new Separator(m_details));
-    detailsLayout->addLayout(saveLayout);
+    detailsLayout->addWidget(m_saveRow);
     detailsLayout->addWidget(m_filesHeading);
     detailsLayout->addWidget(m_fileList);
     detailsLayout->addWidget(m_waiting);
@@ -541,6 +545,8 @@ void MinimalAddTorrentDialog::updateState()
     const bool hasFileList = sourceReady && m_descriptor->info().has_value() && !m_alreadyInList;
 
     m_details->setVisible(sourceReady);
+    // Nothing is saved for a torrent that is already in the list.
+    m_saveRow->setVisible(!m_alreadyInList);
     m_savePathLabel->setText(breakable(m_savePath.toString()));
     m_filesHeading->setVisible(hasFileList);
     m_fileList->setVisible(hasFileList);
@@ -571,8 +577,57 @@ void MinimalAddTorrentDialog::updateState()
         setConfirmEnabled(true);
     }
 
-    if (isVisible())
-        adjustSize();
+    scheduleFit();
+}
+
+void MinimalAddTorrentDialog::scheduleFit()
+{
+    if (!isVisible() || m_fitScheduled)
+        return;
+
+    m_fitScheduled = true;
+    QTimer::singleShot(0, this, &MinimalAddTorrentDialog::fitToContent);
+}
+
+void MinimalAddTorrentDialog::fitToContent()
+{
+    m_fitScheduled = false;
+    if (!isVisible())
+        return;
+
+    // Parts of the dialog were shown or hidden and texts have wrapped again. The layouts report the new
+    // height only after they have worked through their own requests, so this may take more than one step.
+    for (int step = 0; step < 4; ++step)
+    {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+        const int wantedHeight = sizeHint().height();
+        if (wantedHeight == height())
+            break;
+        resize(width(), wantedHeight);
+    }
+
+    // The dialog grows and shrinks around the place where it was put, and stays on the screen.
+    QRect frame = frameGeometry();
+    frame.moveCenter(m_anchorCenter);
+    if (const QScreen *currentScreen = screen())
+    {
+        const QRect available = currentScreen->availableGeometry();
+        if (frame.bottom() > available.bottom())
+            frame.moveBottom(available.bottom());
+        if (frame.top() < available.top())
+            frame.moveTop(available.top());
+    }
+    m_fitting = true;
+    move(frame.topLeft());
+    m_fitting = false;
+}
+
+void MinimalAddTorrentDialog::moveEvent(QMoveEvent *event)
+{
+    MinimalDialog::moveEvent(event);
+    // The window system or the owner has put the dialog somewhere. That place is kept when the height changes.
+    if (!m_fitting)
+        m_anchorCenter = frameGeometry().center();
 }
 
 void MinimalAddTorrentDialog::updateIcons()

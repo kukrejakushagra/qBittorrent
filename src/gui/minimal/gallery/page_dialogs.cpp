@@ -91,6 +91,16 @@ namespace
         return QByteArray::number(text.size()) + ':' + text;
     }
 
+    // A file with the right name that is not a torrent, written to a temporary folder.
+    QString damagedTorrentFile()
+    {
+        static QTemporaryDir dir;
+        const QString path = dir.filePath(u"holiday-video.torrent"_s);
+        if (QFile file {path}; !file.exists() && file.open(QIODevice::WriteOnly))
+            file.write("this is not a torrent file\n");
+        return path;
+    }
+
     // A small but valid .torrent file with three files, written to a temporary folder.
     QString sampleTorrentFile()
     {
@@ -194,7 +204,7 @@ namespace
         }
         layout->addWidget(Gallery::row({Gallery::snapshot(addDialog(sampleTorrentFile()), page), Gallery::snapshot(partDialog, page)
             , Gallery::snapshot(noneDialog, page)}, page));
-        layout->addWidget(Gallery::row({Gallery::snapshot(addDialog(QString::fromLocal8Bit(qgetenv("HOME")) + u"/.bashrc"_s), page)}, page));
+        layout->addWidget(Gallery::row({Gallery::snapshot(addDialog(damagedTorrentFile()), page)}, page));
         return page;
     }};
 

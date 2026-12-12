@@ -43,6 +43,7 @@
 #include "base/preferences.h"
 #include "gui/desktopintegration.h"
 #include "gui/interfaces/iguiapplication.h"
+#include "gui/minimal/minimaltheme.h"
 #include "gui/minimal/minimalutils.h"
 #include "gui/powermanagement/powermanagement.h"
 
@@ -137,22 +138,35 @@ void MinimalTray::populateMenu()
     QMenu *menu = m_app->desktopIntegration()->menu();
     menu->clear();
 
-    const QAction *openAction = menu->addAction(tr("Open sTorrent"));
-    const QAction *miniViewAction = menu->addAction(tr("Mini view"));
+    m_openAction = menu->addAction(tr("Open sTorrent"));
+    m_miniViewAction = menu->addAction(tr("Mini view"));
     menu->addSeparator();
     m_pauseAllAction = menu->addAction(tr("Pause all"));
     m_resumeAllAction = menu->addAction(tr("Resume all"));
     menu->addSeparator();
-    QAction *exitAction = menu->addAction(tr("Exit"));
-    exitAction->setMenuRole(QAction::QuitRole);
+    m_exitAction = menu->addAction(tr("Exit"));
+    m_exitAction->setMenuRole(QAction::QuitRole);
+    updateIcons();
+    connect(MinimalTheme::notifier(), &MinimalTheme::themeChanged, this, &MinimalTray::updateIcons);
 
-    connect(openAction, &QAction::triggered, this, &MinimalTray::openRequested);
-    connect(miniViewAction, &QAction::triggered, this, &MinimalTray::miniViewRequested);
+    connect(m_openAction, &QAction::triggered, this, &MinimalTray::openRequested);
+    connect(m_miniViewAction, &QAction::triggered, this, &MinimalTray::miniViewRequested);
     connect(m_pauseAllAction, &QAction::triggered, this, &MinimalTray::pauseAll);
     connect(m_resumeAllAction, &QAction::triggered, this, &MinimalTray::resumeAll);
     // "Exit" asks nothing.
-    connect(exitAction, &QAction::triggered, this, [] { QCoreApplication::exit(); });
+    connect(m_exitAction, &QAction::triggered, this, [] { QCoreApplication::exit(); });
     connect(menu, &QMenu::aboutToShow, this, &MinimalTray::updateMenu);
+}
+
+void MinimalTray::updateIcons()
+{
+    // The icons are pictures in one colour, so they are made again when the theme changes.
+    const QColor color = MinimalTheme::color(MinimalTheme::Foreground);
+    m_openAction->setIcon(MinimalTheme::icon(MinimalTheme::Icon::Maximize, color));
+    m_miniViewAction->setIcon(MinimalTheme::icon(MinimalTheme::Icon::Minus, color));
+    m_pauseAllAction->setIcon(MinimalTheme::icon(MinimalTheme::Icon::Pause, color));
+    m_resumeAllAction->setIcon(MinimalTheme::icon(MinimalTheme::Icon::Play, color));
+    m_exitAction->setIcon(MinimalTheme::icon(MinimalTheme::Icon::Exit, color));
 }
 
 void MinimalTray::updateMenu()

@@ -29,6 +29,7 @@
 #include "minimaladdtrackersdialog.h"
 
 #include <QPlainTextEdit>
+#include <QSet>
 #include <QStyle>
 #include <QVBoxLayout>
 
@@ -197,9 +198,10 @@ void MinimalAddTrackersDialog::updateTexts()
         m_addressEdit->style()->polish(m_addressEdit);
     }
 
-    const int count = addresses().size();
+    // The button says how many addresses there are, also while one of them still needs a correction.
+    const int count = static_cast<int>(hasError ? QSet<QString>(parsed.lines.cbegin(), parsed.lines.cend()).size() : addresses().size());
     setConfirmText(MinimalUtils::trackerConfirmText(count));
-    setConfirmEnabled(count > 0);
+    setConfirmEnabled(!hasError && (count > 0));
 
     if (isVisible())
         adjustSize();

@@ -68,12 +68,16 @@ signals:
 private:
     void populateMenu();
     void updateMenu();
+    void updateIcons();
     void updateToolTip();
     void updateKeepAwake();
 
     IGUIApplication *m_app = nullptr;
+    QAction *m_openAction = nullptr;
+    QAction *m_miniViewAction = nullptr;
     QAction *m_pauseAllAction = nullptr;
     QAction *m_resumeAllAction = nullptr;
+    QAction *m_exitAction = nullptr;
     QTimer *m_keepAwakeTimer = nullptr;
     std::unique_ptr<PowerManagement> m_powerManagement;
 };
