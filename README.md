@@ -27,7 +27,7 @@ Packages:
 | Platform | Package | State |
 | --- | --- | --- |
 | Windows 10 and 11, x64 | Setup EXE and portable ZIP | Built and tested under Wine. Not yet tested on a real Windows PC. |
-| Linux x86_64 | AppImage | The release workflow has a job for it. The job has not run yet. |
+| Linux x86_64 | AppImage | Built by the release workflow. Not tested yet. |
 | Android | None | Not planned. qBittorrent has no Android port. |
 | macOS | None | Not planned |
 
@@ -46,9 +46,10 @@ Build from source:
 
 Make a release:
 
-* [.github/workflows/storrent_release.yaml] builds the Windows packages and the Linux AppImage. \
-  Start it by hand ("Run workflow"), or push a tag that starts with `storrent-v`, for example `storrent-v1.0.0`. A tag also creates a GitHub release with the packages.
-* GitHub Actions must be enabled on the fork first (repository "Actions" tab). The workflow has not run yet, so expect to fix small problems on its first run.
+* [.github/workflows/storrent_release.yaml] builds the Windows packages (with MSVC) and the Linux AppImage on GitHub Actions. \
+  It runs on every push that changes the program. To download the packages, open the "Actions" tab of the repository, open the latest "sTorrent - Release" run, and look under "Artifacts".
+* You can also start it by hand ("Run workflow", after the workflow file is on the default branch), or push a tag that starts with `storrent-v`, for example `storrent-v1.0.0`. \
+  A tag also creates a GitHub release with the packages.
 
 Where to look:
 

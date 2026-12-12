@@ -211,6 +211,18 @@ jobs:
           copy "${{ env.Qt_ROOT_DIR }}/bin/Qt6Svg.dll" upload/sTorrent
           copy "${{ env.Qt_ROOT_DIR }}/bin/Qt6Widgets.dll" upload/sTorrent
           copy "${{ env.Qt_ROOT_DIR }}/bin/Qt6Xml.dll" upload/sTorrent
+          # Visual C++ runtime, so that sTorrent also starts on a PC that does not have it installed
+          $crtDir = Get-ChildItem -Directory "$env:VCToolsRedistDir/${{ env.arch }}/Microsoft.VC*.CRT" | Select-Object -First 1
+          if ($null -eq $crtDir)
+          {
+            throw "Cannot find the Visual C++ runtime files in '$env:VCToolsRedistDir'"
+          }
+          copy "$crtDir/msvcp140*.dll" upload/sTorrent
+          copy "$crtDir/vcruntime140*.dll" upload/sTorrent
+          if (!(Test-Path "upload/sTorrent/vcruntime140.dll") -or !(Test-Path "upload/sTorrent/msvcp140.dll"))
+          {
+            throw "The Visual C++ runtime files were not copied"
+          }
           mkdir upload/sTorrent/plugins/iconengines
           copy "${{ env.Qt_ROOT_DIR }}/plugins/iconengines/qsvgicon.dll" upload/sTorrent/plugins/iconengines
           mkdir upload/sTorrent/plugins/imageformats
