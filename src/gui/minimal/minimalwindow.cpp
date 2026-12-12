@@ -1009,6 +1009,7 @@ void MinimalWindow::refreshSpeedLine()
         m_offline = offline;
         m_offlineBanner->setVisible(offline);
         m_model->setOffline(offline);
+        m_miniWindow->setOffline(offline);
     }
 
     const BitTorrent::SessionStatus &status = session->status();

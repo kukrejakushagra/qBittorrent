@@ -101,6 +101,7 @@
 #ifndef DISABLE_GUI
 #include "gui/desktopintegration.h"
 #include "gui/mainwindow.h"
+#include "gui/minimal/minimalshutdowndialog.h"
 #include "gui/minimal/minimalwindow.h"
 #include "gui/shutdownconfirmdialog.h"
 #include "gui/uithememanager.h"
@@ -860,7 +861,10 @@ void Application::allTorrentsFinished()
     }
     else
     {
-        if (!ShutdownConfirmDialog::askForConfirmation(mainWidget(), action)) return;
+        const bool isConfirmed = m_minimalWindow
+            ? MinimalShutdownDialog::askForConfirmation(mainWidget(), action)
+            : ShutdownConfirmDialog::askForConfirmation(mainWidget(), action);
+        if (!isConfirmed) return;
     }
 #endif // DISABLE_GUI
 
