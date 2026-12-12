@@ -101,6 +101,7 @@
 #ifndef DISABLE_GUI
 #include "gui/desktopintegration.h"
 #include "gui/mainwindow.h"
+#include "gui/minimal/minimalwindow.h"
 #include "gui/shutdownconfirmdialog.h"
 #include "gui/uithememanager.h"
 #include "gui/windowstate.h"
@@ -409,6 +410,13 @@ MainWindow *Application::mainWindow()
     return m_window;
 }
 
+QWidget *Application::mainWidget()
+{
+    if (m_window)
+        return m_window;
+    return m_minimalWindow;
+}
+
 WindowState Application::startUpWindowState() const
 {
     return m_startUpWindowState;
@@ -562,7 +570,11 @@ void Application::processMessage(const QString &message)
         if (const auto *btSession = BitTorrent::Session::instance();
                 btSession && btSession->isRestored()) [[likely]]
         {
-            m_window->activate(); // show UI
+            // show UI
+            if (m_window)
+                m_window->activate();
+            else if (m_minimalWindow)
+                m_minimalWindow->activate();
         }
         else if (m_startupProgressDialog)
         {
@@ -847,7 +859,7 @@ void Application::allTorrentsFinished()
     }
     else
     {
-        if (!ShutdownConfirmDialog::askForConfirmation(m_window, action)) return;
+        if (!ShutdownConfirmDialog::askForConfirmation(mainWidget(), action)) return;
     }
 #endif // DISABLE_GUI
 
@@ -881,6 +893,14 @@ void Application::processParams(const QBtCommandLineParameters &params)
     // be shown and skipTorrentDialog is undefined. The other is when
     // skipTorrentDialog is false, meaning that the application setting
     // should be overridden.
+    if (m_minimalWindow)
+    {
+        // the minimal window has its own way to add torrents
+        if (!params.torrentSources.isEmpty())
+            m_minimalWindow->addTorrentSources(params.torrentSources);
+        return;
+    }
+
     AddTorrentOption addTorrentOption = AddTorrentOption::Default;
     if (params.skipDialog.has_value())
         addTorrentOption = params.skipDialog.value() ? AddTorrentOption::SkipDialog : AddTorrentOption::ShowDialog;
@@ -1007,12 +1027,16 @@ int Application::exec()
         const WindowState windowState = (m_startupProgressDialog->windowState() & Qt::WindowMinimized)
                 ? WindowState::Minimized : WindowState::Normal;
 #endif
-        m_window = new MainWindow(this, windowState, instanceName());
+        if (commandLineArgs().classicUI)
+            m_window = new MainWindow(this, windowState, instanceName());
+        else
+            m_minimalWindow = new MinimalWindow(this, windowState);
 
 #ifdef Q_OS_MACOS
         // macOS convention: Cmd+0 brings the main window to the front (e.g. Apple Mail).
         const auto *showMainWindowShortcut = new QShortcut((Qt::CTRL | Qt::Key_0), this, nullptr, nullptr, Qt::ApplicationShortcut);
-        connect(showMainWindowShortcut, &QShortcut::activated, m_window, &MainWindow::activate);
+        if (m_window)
+            connect(showMainWindowShortcut, &QShortcut::activated, m_window, &MainWindow::activate);
 #endif
 
         delete m_startupProgressDialog;
@@ -1485,6 +1509,18 @@ void Application::cleanup()
         // though we created a ShutdownBlockReason
         m_window->cleanup();
     }
+    else if (m_minimalWindow)
+    {
+        m_minimalWindow->hide();
+
+#ifdef Q_OS_WIN
+        const std::wstring msg = tr("Saving torrent progress...").toStdWString();
+        ::ShutdownBlockReasonCreate(reinterpret_cast<HWND>(m_minimalWindow->effectiveWinId())
+            , msg.c_str());
+#endif // Q_OS_WIN
+
+        m_minimalWindow->cleanup();
+    }
 #endif // DISABLE_GUI
 
 #ifndef DISABLE_WEBUI
@@ -1523,6 +1559,15 @@ void Application::cleanup()
         ::ShutdownBlockReasonDestroy(reinterpret_cast<HWND>(m_window->effectiveWinId()));
 #endif // Q_OS_WIN
         delete m_window;
+        delete m_desktopIntegration;
+        UIThemeManager::freeInstance();
+    }
+    else if (m_minimalWindow)
+    {
+#ifdef Q_OS_WIN
+        ::ShutdownBlockReasonDestroy(reinterpret_cast<HWND>(m_minimalWindow->effectiveWinId()));
+#endif // Q_OS_WIN
+        delete m_minimalWindow;
         delete m_desktopIntegration;
         UIThemeManager::freeInstance();
     }

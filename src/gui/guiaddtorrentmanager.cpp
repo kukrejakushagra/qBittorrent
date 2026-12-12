@@ -225,13 +225,13 @@ bool GUIAddTorrentManager::processTorrent(const QString &source
             {
                 // We cannot merge trackers for private torrent but we still notify user
                 // about duplicate torrent if confirmation dialog is enabled.
-                RaisedMessageBox::warning(app()->mainWindow(), dialogCaption
+                RaisedMessageBox::warning(app()->mainWidget(), dialogCaption
                         , tr("Trackers cannot be merged because it is a private torrent."));
             }
             else
             {
                 const bool mergeTrackers = btSession()->isMergeTrackersEnabled();
-                const QMessageBox::StandardButton btn = RaisedMessageBox::question(app()->mainWindow(), dialogCaption
+                const QMessageBox::StandardButton btn = RaisedMessageBox::question(app()->mainWidget(), dialogCaption
                         , tr("Torrent '%1' is already in the transfer list. Do you want to merge trackers from new source?").arg(torrent->name())
                         , (QMessageBox::Yes | QMessageBox::No), (mergeTrackers ? QMessageBox::Yes : QMessageBox::No));
                 if (btn == QMessageBox::Yes)
@@ -260,7 +260,7 @@ bool GUIAddTorrentManager::processTorrent(const QString &source
 
     // By not setting a parent to the "AddNewTorrentDialog", all those dialogs
     // will be displayed on top and will not overlap with the main window.
-    auto *dlg = new AddNewTorrentDialog(torrentDescr, params, (attached ? app()->mainWindow() : nullptr));
+    auto *dlg = new AddNewTorrentDialog(torrentDescr, params, (attached ? app()->mainWidget() : nullptr));
     // Qt::Window is required to avoid showing only two dialog on top (see #12852).
     // Also improves the general convenience of adding multiple torrents.
     if (!attached)
@@ -288,7 +288,7 @@ bool GUIAddTorrentManager::processTorrent(const QString &source
         m_dialogs.remove(infoHash);
     });
 
-    adjustDialogGeometry(dlg, app()->mainWindow());
+    adjustDialogGeometry(dlg, app()->mainWidget());
     dlg->show();
 
     return true;

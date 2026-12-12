@@ -71,6 +71,7 @@ class QProgressDialog;
 
 class DesktopIntegration;
 class MainWindow;
+class MinimalWindow;
 
 using AddTorrentManagerImpl = GUIAddTorrentManager;
 using BaseApplication = QApplication;
@@ -140,6 +141,7 @@ public:
 #ifndef DISABLE_GUI
     DesktopIntegration *desktopIntegration() override;
     MainWindow *mainWindow() override;
+    QWidget *mainWidget() override;
 
     WindowState startUpWindowState() const override;
     void setStartUpWindowState(WindowState windowState) override;
@@ -227,6 +229,7 @@ private:
 
     DesktopIntegration *m_desktopIntegration = nullptr;
     MainWindow *m_window = nullptr;
+    MinimalWindow *m_minimalWindow = nullptr;
     QProgressDialog *m_startupProgressDialog = nullptr;
 #endif
 

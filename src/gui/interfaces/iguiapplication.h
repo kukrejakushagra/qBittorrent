@@ -34,6 +34,8 @@
 #include "gui/guiaddtorrentmanager.h"
 #include "gui/windowstate.h"
 
+class QWidget;
+
 class DesktopIntegration;
 class MainWindow;
 
@@ -45,7 +47,8 @@ public:
     GUIAddTorrentManager *addTorrentManager() const override = 0;
 
     virtual DesktopIntegration *desktopIntegration() = 0;
-    virtual MainWindow *mainWindow() = 0;
+    virtual MainWindow *mainWindow() = 0;  // the classic window; null when the minimal window is used
+    virtual QWidget *mainWidget() = 0;  // the window that is in use; suitable as a dialog parent
 
     virtual WindowState startUpWindowState() const = 0;
     virtual void setStartUpWindowState(WindowState windowState) = 0;
