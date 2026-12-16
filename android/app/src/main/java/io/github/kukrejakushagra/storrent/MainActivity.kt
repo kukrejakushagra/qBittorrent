@@ -39,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.lifecycleScope
 import io.github.kukrejakushagra.storrent.engine.TorrentSource
+import io.github.kukrejakushagra.storrent.service.Notifications
 import io.github.kukrejakushagra.storrent.service.TorrentService
 import io.github.kukrejakushagra.storrent.system.FileOpener
 import io.github.kukrejakushagra.storrent.system.Incoming
@@ -99,6 +100,10 @@ class MainActivity : ComponentActivity() {
         if (savedInstanceState == null) {
             handleIntent(intent)
         }
+        // "Exit" from the notification, or "Stop sTorrent" after downloads finish, closes the screen too.
+        lifecycleScope.launch {
+            TorrentService.exitEvents.collect { finishAndRemoveTask() }
+        }
         setContent {
             val settings by AppGraph.settings.settings.collectAsState()
             val dark = colorsFor(settings.theme).isDark
@@ -131,7 +136,7 @@ class MainActivity : ComponentActivity() {
         if (intent == null) {
             return
         }
-        val torrentId = intent.getStringExtra(EXTRA_TORRENT_ID)
+        val torrentId = intent.getStringExtra(Notifications.EXTRA_TORRENT_ID)
         if (torrentId != null) {
             state.openDetails(torrentId)
             return
@@ -228,9 +233,6 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        /** The extra of a notification intent that opens a torrent's details. The engine side defines the same key. */
-        const val EXTRA_TORRENT_ID = "torrentId"
-
         const val MAX_TORRENT_FILE_BYTES = 32 * 1024 * 1024
     }
 }

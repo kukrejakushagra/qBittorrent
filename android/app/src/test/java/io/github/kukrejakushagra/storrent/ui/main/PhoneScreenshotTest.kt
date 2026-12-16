@@ -20,6 +20,7 @@
 package io.github.kukrejakushagra.storrent.ui.main
 
 import android.app.Application
+import android.os.Looper
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -40,8 +41,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 
 // Screenshots of the phone screens in the Light, Dark and Sepia themes.
 // Record them with `./gradlew recordRoborazziDebug`; `verifyRoborazziDebug` compares them.
@@ -57,8 +60,9 @@ class PhoneScreenshotTest(private val theme: ThemeChoice) {
     val compose = createComposeRule()
 
     private fun shot(name: String) {
-        // let ripples of taps fade out
+        // Let ripples of taps fade out. The ripple is a platform drawable, animated by the main looper's clock.
         compose.mainClock.advanceTimeBy(2_000)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("$SCREENSHOTS/${name}_${theme.name.lowercase()}.png")
     }

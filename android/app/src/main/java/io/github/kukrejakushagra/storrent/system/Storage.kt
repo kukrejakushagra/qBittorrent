@@ -126,7 +126,8 @@ object Storage {
 
     /** True when "All files access" is granted (Android 11 and later), or storage access on Android 9 and 10. */
     fun hasAllFilesAccess(context: Context): Boolean = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        Environment.isExternalStorageManager()
+        // isExternalStorageManager() throws when Android reports no shared storage (no volume mounted).
+        runCatching { Environment.isExternalStorageManager() }.getOrDefault(false)
     } else {
         ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
     }

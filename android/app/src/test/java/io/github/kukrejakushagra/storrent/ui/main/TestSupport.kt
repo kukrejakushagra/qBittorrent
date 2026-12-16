@@ -20,6 +20,8 @@
 package io.github.kukrejakushagra.storrent.ui.main
 
 import android.content.Context
+import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -143,7 +145,12 @@ fun installFakes(
 
 /** Shows the whole app (as MainActivity does) with a test platform. */
 fun ComposeContentTestRule.showApp(state: AppState = AppState(), platform: TestPlatform = TestPlatform()): AppState {
-    setContent { StorrentRoot(state, platform) }
+    // No ripples: they are animated by the platform, so a screenshot could catch one half faded.
+    setContent {
+        CompositionLocalProvider(LocalRippleConfiguration provides null) {
+            StorrentRoot(state, platform)
+        }
+    }
     waitForIdle()
     return state
 }
