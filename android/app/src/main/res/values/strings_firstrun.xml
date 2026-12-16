@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of the first start (ui/firstrun), prototype/android/ANDROID_BUILD_PROMPT.md section 3.7. -->
+<resources>
+    <string name="firstrun_title">Welcome to sTorrent</string>
+    <string name="firstrun_text">Download and share files with BitTorrent. Downloads go to the folder below.</string>
+    <string name="firstrun_notifications">Next, Android asks if sTorrent may show notifications. sTorrent uses them to show download progress.</string>
+    <string name="firstrun_storage">Next, Android asks for access to your files. sTorrent needs it to save downloads in the Download folder.</string>
+    <string name="firstrun_permission_note">If you say no, sTorrent still works.</string>
+    <string name="firstrun_start">Get started</string>
+</resources>

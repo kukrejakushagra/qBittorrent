@@ -1,6 +1,7 @@
 name: sTorrent - Release
 
 # Builds the sTorrent packages: the Windows setup program, the Windows portable ZIP and the Linux AppImage.
+# For "storrent-v*" tags it also calls storrent_android.yaml, so the release has the Android APKs too.
 # It runs on every push that changes the program, the packaging files or this file. The packages are then
 # attached to the workflow run as artifacts.
 # You can also start it by hand ("Run workflow") or push a tag that starts with "storrent-v", for example
@@ -407,10 +408,22 @@ jobs:
           name: sTorrent-linux-x86_64
           path: packages
 
+  android:
+    name: Android
+    if: github.ref_type == 'tag'
+    permissions:
+      contents: read
+    uses: $/.github/workflows/storrent_android.yaml   # the "self-repository" syntax for this repository
+    secrets:
+      STORRENT_ANDROID_KEYSTORE_BASE64: ${{ secrets.STORRENT_ANDROID_KEYSTORE_BASE64 }}
+      STORRENT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.STORRENT_ANDROID_KEYSTORE_PASSWORD }}
+      STORRENT_ANDROID_KEY_ALIAS: ${{ secrets.STORRENT_ANDROID_KEY_ALIAS }}
+      STORRENT_ANDROID_KEY_PASSWORD: ${{ secrets.STORRENT_ANDROID_KEY_PASSWORD }}
+
   release:
     name: Publish the release
     if: github.ref_type == 'tag'
-    needs: [windows, linux]
+    needs: [windows, linux, android]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -430,4 +443,4 @@ jobs:
           gh release create "$TAG_NAME" packages/* \
             --repo "${{ github.repository }}" \
             --title "sTorrent ${TAG_NAME#storrent-v}" \
-            --notes "sTorrent is a minimal interface for qBittorrent. The Windows setup program and the portable ZIP are not code-signed, so Windows SmartScreen may ask for confirmation on the first start."
+            --notes "sTorrent is a minimal interface for qBittorrent. The Windows setup program and the portable ZIP are not code-signed, so Windows SmartScreen may ask for confirmation on the first start. For Android, install sTorrent-*-android-arm64-v8a.apk on most phones (allow \"Install unknown apps\" first)."
