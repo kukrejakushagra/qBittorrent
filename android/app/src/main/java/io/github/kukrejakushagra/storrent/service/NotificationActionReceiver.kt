@@ -22,8 +22,43 @@ package io.github.kukrejakushagra.storrent.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import io.github.kukrejakushagra.storrent.AppGraph
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
-// OWNER: engine agent. Handles "Pause all", "Resume all" and "Exit" from the notification.
+/** Handles "Pause all", "Resume all" and "Exit" from the ongoing notification. */
 class NotificationActionReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) = Unit
+    override fun onReceive(context: Context, intent: Intent) {
+        if (!AppGraph.isInstalled) {
+            return
+        }
+        val app = context.applicationContext
+        when (intent.action) {
+            ACTION_EXIT -> TorrentService.exit(app)
+            ACTION_PAUSE_ALL, ACTION_RESUME_ALL -> {
+                val pending = goAsync()
+                scope.launch {
+                    try {
+                        TorrentService.ensureRunning(app)
+                        val engine = AppGraph.engine
+                        engine.start()
+                        if (intent.action == ACTION_PAUSE_ALL) engine.pauseAll() else engine.resumeAll()
+                        TorrentService.ensureRunning(app)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        const val ACTION_PAUSE_ALL = "io.github.kukrejakushagra.storrent.action.PAUSE_ALL"
+        const val ACTION_RESUME_ALL = "io.github.kukrejakushagra.storrent.action.RESUME_ALL"
+        const val ACTION_EXIT = "io.github.kukrejakushagra.storrent.action.EXIT"
+
+        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    }
 }
