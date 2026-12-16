@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of Settings and About (ui/settings). They follow prototype/android/ANDROID_BUILD_PROMPT.md section 3.6. -->
+<resources>
+    <string name="settings_title">Settings</string>
+    <string name="settings_back">Back</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_hint">System follows your phone.</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_sepia">Sepia</string>
+    <string name="settings_folder">Download folder</string>
+    <string name="settings_folder_free">%1$s free</string>
+    <string name="settings_folder_change">Change</string>
+    <string name="settings_folder_change_description">Change the download folder</string>
+    <string name="settings_folder_refused_title">sTorrent cannot save in this folder</string>
+    <string name="settings_folder_refused_text">Android does not let sTorrent save in this folder. Allow all files access, or choose a folder inside Download.</string>
+    <string name="settings_folder_phone">Phone storage</string>
+    <string name="settings_wifi">Wi-Fi only</string>
+    <string name="settings_wifi_hint">Pauses on mobile data and on metered Wi-Fi.</string>
+    <string name="settings_connections">Connections, all torrents</string>
+    <string name="settings_connections_hint">The most peers sTorrent talks to at once.</string>
+    <string name="settings_per_torrent">Connections per torrent</string>
+    <string name="settings_per_torrent_hint">The most peers for a single torrent.</string>
+    <string name="settings_per_torrent_lowered">Lowered to %1$d. It cannot be higher than the limit for all torrents.</string>
+    <string name="settings_number_range">Type a number from 1 to 2000.</string>
+    <string name="settings_finish">When downloads finish</string>
+    <string name="settings_finish_keep">Keep seeding</string>
+    <string name="settings_finish_stop">Stop sTorrent</string>
+    <string name="settings_finish_keep_hint">sTorrent keeps sharing what it downloaded.</string>
+    <string name="settings_finish_stop_hint">sTorrent stops when nothing is downloading.</string>
+    <string name="settings_files_access">All files access</string>
+    <string name="settings_files_access_hint">Lets sTorrent save anywhere and share files without copying them.</string>
+    <string name="settings_files_access_allow">Allow</string>
+    <string name="settings_files_access_allowed">Allowed</string>
+    <string name="settings_battery">Run with the screen off</string>
+    <string name="settings_battery_hint">Android may slow sTorrent down to save battery.</string>
+    <string name="settings_battery_open">Open battery settings</string>
+    <string name="settings_about">About sTorrent</string>
+    <string name="settings_about_hint">Version, engine and licences</string>
+    <string name="settings_no_app_title">Android has no screen for this</string>
+    <string name="settings_no_app_text">Open the system Settings app and find sTorrent under Apps.</string>
+
+    <string name="about_title">About sTorrent</string>
+    <string name="about_name">sTorrent %1$s</string>
+    <string name="about_summary">Download and share files with BitTorrent.</string>
+    <string name="about_engine">Engine: libtorrent %1$s through libtorrent4j %2$s.</string>
+    <string name="about_engine_unknown">Engine: libtorrent through libtorrent4j.</string>
+    <string name="about_licence">Licence: GNU General Public License, version 2 or later.</string>
+    <string name="about_source">Source code: %1$s</string>
+    <string name="about_source_url" translatable="false">https://github.com/kukrejakushagra/qBittorrent</string>
+    <string name="about_note">sTorrent is not made or endorsed by the qBittorrent project.</string>
+    <string name="about_licences">Licences</string>
+    <string name="about_licences_hint">sTorrent is built with these projects. Tap one to read its licence.</string>
+    <string name="about_licence_gpl">GNU General Public License 2.0 or later</string>
+    <string name="about_licence_bsd3">BSD 3-Clause License</string>
+    <string name="about_licence_mit">MIT License</string>
+    <string name="about_licence_bsl">Boost Software License 1.0</string>
+    <string name="about_licence_apache">Apache License 2.0</string>
+    <string name="about_licence_ofl">SIL Open Font License 1.1</string>
+    <string name="about_geist">Geist font</string>
+    <string name="about_licence_title">%1$s licence</string>
+</resources>

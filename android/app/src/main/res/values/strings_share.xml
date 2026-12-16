@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The words of the share flow (ui/share). They follow the desktop share dialog, prototype/BUILD_PROMPT.md section 7.15. -->
+<resources>
+    <string name="share_title_file">Share a file</string>
+    <string name="share_title_folder">Share a folder</string>
+    <string name="share_title_existing">Share \"%1$s\"</string>
+    <string name="share_close_description">Close</string>
+    <string name="share_intro">sTorrent makes a torrent of it and starts sharing it. Then you send the magnet link to the people who should get it.</string>
+    <string name="share_counting">Counting the files</string>
+    <plurals name="share_folder_details">
+        <item quantity="one">%1$d file, %2$s</item>
+        <item quantity="other">%1$d files, %2$s</item>
+    </plurals>
+    <string name="share_folder_details_partial">More than %1$d files, more than %2$s</string>
+    <string name="share_copy_title">A copy is made first</string>
+    <string name="share_copy_note">sTorrent copies this into its folder first, so other people can download it.</string>
+    <string name="share_copy_size">The copy needs %1$s. The phone has %2$s free.</string>
+    <string name="share_copy_size_only">The copy needs %1$s.</string>
+    <string name="share_no_space_title">Not enough space</string>
+    <string name="share_no_space_text">The copy needs %1$s and the phone has %2$s free. Free some space, or allow all files access in Settings to share without a copy.</string>
+    <string name="share_trackers_label">Trackers (optional)</string>
+    <string name="share_trackers_placeholder" translatable="false">udp://tracker.example.org:6969/announce</string>
+    <string name="share_trackers_hint">One address per line. You can leave this empty: the magnet link works without trackers.</string>
+    <string name="share_tracker_error">Line %1$d is not a tracker address.</string>
+    <string name="share_tracker_error_text">Tracker addresses start with udp://, http://, https:// or wss://.</string>
+    <string name="share_cancel">Cancel</string>
+    <string name="share_confirm">Share</string>
+    <string name="share_copying">Copying: %1$d%%</string>
+    <string name="share_reading">Reading the files: %1$d%%</string>
+    <string name="share_copying_text">sTorrent copies the files into its folder, then reads every file once to make the torrent. Large folders take a while.</string>
+    <string name="share_reading_text">sTorrent reads every file once to make the torrent. Large folders take a while.</string>
+    <string name="share_ready_title">Ready to share</string>
+    <string name="share_ready_text">sTorrent is sharing \"%1$s\". Send the magnet link or the .torrent file to the people who should get it.</string>
+    <string name="share_already_title">Already shared</string>
+    <string name="share_already_text">sTorrent already shares \"%1$s\". Send the magnet link or the .torrent file to the people who should get it.</string>
+    <string name="share_existing_text">Send the magnet link or the .torrent file. Anyone who has it can download this torrent.</string>
+    <string name="share_magnet_label">Magnet link</string>
+    <string name="share_ready_hint">People can download it while sTorrent runs on this phone. Keep the files where they are.</string>
+    <string name="share_copy_magnet">Copy magnet link</string>
+    <string name="share_send_link">Send link</string>
+    <string name="share_send_title">Send the magnet link</string>
+    <string name="share_save_torrent">Save .torrent file</string>
+    <string name="share_save_unavailable">Available when sTorrent has the file list of this torrent.</string>
+    <string name="share_close">Close</string>
+    <string name="share_toast_started">Sharing started</string>
+    <string name="share_toast_copied">Magnet link copied</string>
+    <string name="share_toast_saved">Torrent file saved</string>
+    <string name="share_error_missing_title">This file or folder does not exist</string>
+    <string name="share_error_missing_text">It may have been moved or deleted. Choose it again.</string>
+    <string name="share_error_empty_title">This folder has nothing to share</string>
+    <string name="share_error_empty_text">It has no files, or only hidden files.</string>
+    <string name="share_error_make_title">sTorrent could not make the torrent</string>
+    <string name="share_error_copy_title">sTorrent could not copy the files</string>
+    <string name="share_error_copy_text">Check that the phone has enough free space, then try again.</string>
+    <string name="share_error_save_title">The .torrent file was not saved</string>
+    <string name="share_error_save_text">Choose another place and try again.</string>
+    <string name="share_error_gone_title">This torrent is no longer in the list</string>
+    <string name="share_error_gone_text">It may have been removed. Close this and share it again.</string>
+    <string name="share_parent_phone">Phone storage</string>
+    <string name="share_parent_card">SD card</string>
+</resources>
