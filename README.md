@@ -42,8 +42,9 @@ sTorrent is a fork with a new interface. It is not made or supported by the qBit
 ## Features
 
 - **Add in one step.** Paste a magnet link into the search box, open `.torrent` files, or drop them on the window.
-- **Pick the files you want.** Untick the files you do not need, and give the important ones a higher priority.
-  Open a finished file, or its folder, straight from the list.
+- **Pick the files you want.** Browse the folders of a torrent, untick what you do not need, and give files or whole
+  folders a higher priority. If you clear everything by mistake, "Restore" brings your last choice back, and every
+  change can be undone.
 - **See what is happening.** Status, speed with ↓ and ↑ arrows, time left and a progress bar on every torrent.
   The details show a speed graph, peers and trackers.
 - **Share your own files.** Choose files or a folder. sTorrent makes the torrent, starts seeding it, and gives you a magnet link to send.
@@ -57,7 +58,7 @@ sTorrent is a fork with a new interface. It is not made or supported by the qBit
 | | Windows | Android |
 | --- | :---: | :---: |
 | Download from magnet links and `.torrent` files | Yes | Yes |
-| Choose files and set priorities | Yes | Yes |
+| Choose files and folders, set priorities | Yes | Yes |
 | Share files and folders as a new torrent | Yes | Yes |
 | List view | Yes | Yes |
 | Table view | Yes | No |
