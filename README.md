@@ -4,10 +4,10 @@
 
 ## sTorrent: a minimal interface (this fork)
 
-This repository is a personal fork of qBittorrent. Its goal is **sTorrent**: a small, calm interface on top of the unchanged qBittorrent engine, for everyday use on a Windows PC. \
+This repository is a personal fork of qBittorrent. Its goal is **sTorrent**: a small, calm interface on top of the unchanged qBittorrent engine, for everyday use on a Windows PC and on Android phones. \
 sTorrent is not part of the qBittorrent project and is not supported by it. Do not report sTorrent problems to qBittorrent.
 
-**Status: version 1.0.0 is built for Windows.** The minimal interface is the default window. \
+**Status: version 1.0.0 is built for Windows and Android.** On Windows the minimal interface is the default window. \
 The classic qBittorrent window is still there: start the program with `--classic-ui`.
 
 What the minimal interface has:
@@ -30,7 +30,7 @@ Packages:
 | --- | --- | --- |
 | Windows 10 and 11, x64 | Setup EXE and portable ZIP | Built and tested under Wine. Not yet tested on a real Windows PC. |
 | Linux x86_64 | AppImage | Built by the release workflow. Not tested yet. |
-| Android | None | Not planned. qBittorrent has no Android port. |
+| Android 9 and later | APK (arm64-v8a for most phones, armeabi-v7a, x86_64, universal) | Built, with JVM tests and screenshot tests. Not yet tested on a real phone. |
 | macOS | None | Not planned |
 
 Install on Windows:
@@ -39,6 +39,12 @@ Install on Windows:
   Shortcuts and the `.torrent` and magnet link associations are optional. The uninstaller asks whether to keep the settings and never removes downloaded files.
 * Portable ZIP: unpack it anywhere and start `storrent.exe`. All settings stay in the `profile` folder beside the program.
 * The packages are not code-signed. On the first start, Windows SmartScreen can show a warning: choose "More info", then "Run anyway".
+
+Install on Android:
+
+* Download `sTorrent-<version>-android-arm64-v8a.apk` (most phones) or the universal APK, allow "Install unknown apps" for your browser or file manager, and open the APK.
+* The Android app is a separate program in [android/]: Kotlin, Jetpack Compose and libtorrent4j. It has the same look, words and themes as the desktop app.
+  See [android/README.md] for building, testing, signing and the permissions it asks for.
 
 Build from source:
 
@@ -49,20 +55,27 @@ Build from source:
 Make a release:
 
 * [.github/workflows/storrent_release.yaml] builds the Windows packages (with MSVC) and the Linux AppImage on GitHub Actions. \
+  [.github/workflows/storrent_android.yaml] builds and tests the Android APKs on every push that changes `android/`. \
   It runs on every push that changes the program. To download the packages, open the "Actions" tab of the repository, open the latest "sTorrent - Release" run, and look under "Artifacts".
 * You can also start it by hand ("Run workflow", after the workflow file is on the default branch), or push a tag that starts with `storrent-v`, for example `storrent-v1.0.0`. \
-  A tag also creates a GitHub release with the packages.
+  A tag also creates a GitHub release with the packages, the Android APKs included.
 
 Where to look:
 
 * [prototype/README.md] explains the design prototype and how to view it.
 * [prototype/BUILD_PROMPT.md] is the full build specification: every screen, the exact wording, the engine calls, the installers, and the checks.
 * [prototype/minimal-ui/canvas] holds the source of the design canvas.
+* [prototype/android/RESEARCH_FINDINGS.md] and [prototype/android/ANDROID_BUILD_PROMPT.md] explain the Android choices and specification.
 
 The rest of this file is the README of qBittorrent itself.
 
+[.github/workflows/storrent_android.yaml]: .github/workflows/storrent_android.yaml
 [.github/workflows/storrent_release.yaml]: .github/workflows/storrent_release.yaml
+[android/]: android
+[android/README.md]: android/README.md
 [dist/windows/storrent]: dist/windows/storrent
+[prototype/android/ANDROID_BUILD_PROMPT.md]: prototype/android/ANDROID_BUILD_PROMPT.md
+[prototype/android/RESEARCH_FINDINGS.md]: prototype/android/RESEARCH_FINDINGS.md
 [prototype/BUILD_PROMPT.md]: prototype/BUILD_PROMPT.md
 [prototype/minimal-ui/canvas]: prototype/minimal-ui/canvas
 [prototype/README.md]: prototype/README.md
