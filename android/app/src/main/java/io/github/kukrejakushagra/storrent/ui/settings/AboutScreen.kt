@@ -23,19 +23,15 @@ import androidx.activity.compose.BackHandler
 import androidx.annotation.RawRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
@@ -64,7 +60,6 @@ import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.BuildConfig
 import io.github.kukrejakushagra.storrent.R
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
-import io.github.kukrejakushagra.storrent.ui.theme.LogoPurple
 import io.github.kukrejakushagra.storrent.ui.theme.Radius
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
@@ -170,16 +165,8 @@ fun AboutScreen(onBack: () -> Unit) {
 
 @Composable
 private fun AppMark() {
-    Box(
-        Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            // The icon keeps its own teal in every theme, like the launcher icon.
-            .background(LogoPurple),
-        contentAlignment = Alignment.Center,
-    ) {
-        Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(84.dp))
-    }
+    // The logo keeps its own purple in every theme, like the launcher icon.
+    Image(painterResource(R.drawable.storrent_logo), contentDescription = null, modifier = Modifier.size(48.dp))
 }
 
 @Composable

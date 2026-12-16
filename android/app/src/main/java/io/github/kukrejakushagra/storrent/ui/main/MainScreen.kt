@@ -202,29 +202,29 @@ private fun TopBar(state: AppState) {
                 StorrentMenuItem("Settings", {
                     moreOpen = false
                     state.navigate(Screen.Settings)
-                })
+                }, icon = StorrentIcons.Settings)
                 StorrentMenuItem("Pause all", {
                     moreOpen = false
                     val running = engine.torrents.value.count { Format.isRunning(it.state) }
                     engine.pauseAll()
                     state.toast.show(Format.pausedToastTitle(running))
-                })
+                }, icon = StorrentIcons.Pause)
                 StorrentMenuItem("Resume all", {
                     moreOpen = false
                     val stopped = engine.torrents.value.count { !Format.isRunning(it.state) }
                     engine.resumeAll()
                     platform.ensureServiceRunning()
                     state.toast.show(Format.resumedToastTitle(stopped))
-                })
+                }, icon = StorrentIcons.Play)
                 StorrentMenuDivider()
                 StorrentMenuItem("About sTorrent", {
                     moreOpen = false
                     state.navigate(Screen.About)
-                })
+                }, icon = StorrentIcons.Info)
                 StorrentMenuItem("Exit", {
                     moreOpen = false
                     platform.exitApp()
-                })
+                }, icon = StorrentIcons.Exit)
             }
         }
     }

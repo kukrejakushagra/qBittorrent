@@ -46,12 +46,24 @@ object StorrentIcons {
         return builder.build()
     }
 
+    /** An icon of filled shapes, for marks that must stay solid at small sizes (the three dots of "More"). */
+    private fun solidIcon(name: String, vararg paths: String): ImageVector {
+        val builder = ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
+        paths.forEach { data -> builder.addPath(pathData = addPathNodes(data), fill = SolidColor(Color.Black)) }
+        return builder.build()
+    }
+
     val Add = lineIcon("Add", "M12 5v14", "M5 12h14")
     val Close = lineIcon("Close", "M6 6l12 12", "M18 6L6 18")
     val Back = lineIcon("Back", "M15 5l-7 7 7 7")
     val Check = lineIcon("Check", "M5 12.5l4.5 4.5L19 7.5")
     val ChevronDown = lineIcon("ChevronDown", "M6 9l6 6 6-6")
-    val More = lineIcon("More", "M12 5.5h.01", "M12 12h.01", "M12 18.5h.01")
+    val More = solidIcon(
+        "More",
+        "M12 3.8a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8z",
+        "M12 10.1a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8z",
+        "M12 16.4a1.9 1.9 0 1 0 0 3.8a1.9 1.9 0 1 0 0-3.8z",
+    )
     val Search = lineIcon("Search", "M10.5 4a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z", "M15.5 15.5L20 20")
     val Pause = lineIcon("Pause", "M9 6v12", "M15 6v12")
     val Play = lineIcon("Play", "M8 5.5v13l10.5-6.5z")
@@ -75,5 +87,7 @@ object StorrentIcons {
     )
     val Sort = lineIcon("Sort", "M7 5v14", "M4 16l3 3 3-3", "M17 19V5", "M14 8l3-3 3 3")
     val Wifi = lineIcon("Wifi", "M3.5 9a12 12 0 0 1 17 0", "M6.5 12.5a7.5 7.5 0 0 1 11 0", "M9.5 16a3 3 0 0 1 5 0", "M12 19.5h.01")
+    val Send = lineIcon("Send", "M20.5 3.5L10 14", "M20.5 3.5l-6.5 17-4-6.5-6.5-4z")
+    val Exit = lineIcon("Exit", "M12 3.5V11", "M7 6.2a7.5 7.5 0 1 0 10 0")
     val Info = lineIcon("Info", "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17z", "M12 11v5", "M12 8h.01")
 }

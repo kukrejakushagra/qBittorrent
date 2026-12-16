@@ -139,7 +139,7 @@ class DetailsScreenTest {
         state.openDetails(DemoIds.sintel)
         compose.waitForIdle()
         compose.onNodeWithText("Waiting for seeds").assertExists()
-        compose.onNode(hasText("Pause") and hasClickAction()).performClick()
+        compose.onNode(hasContentDescription("Pause") and hasClickAction()).performClick()
         compose.waitForIdle()
         assertEquals(SimpleState.Paused, engine.torrents.value.first { it.id == DemoIds.sintel }.state)
         compose.onNodeWithText("Waiting for seeds").assertDoesNotExist()

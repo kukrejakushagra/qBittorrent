@@ -21,6 +21,7 @@ the decisions and their reasons are in `RESEARCH_FINDINGS.md`. The desktop speci
 | Downloads | `Download/sTorrent` by default. Other folders and sharing without a copy need the optional "All files access" |
 | Distribution | APK from GitHub releases first. No Google Play work in this version |
 | Look | The desktop tokens (purple brand colour for downloading, green for seeding), the Geist font and the four themes System, Light, Dark and Sepia |
+| Logo | `src/icons/storrent.svg`: a purple tile with a white "S" that flows into a download arrow over a lavender bar |
 | Reference | Flud for the flow (closed source: ideas only, nothing copied); LibreTorrent shows the engine use |
 
 ## 2. Architecture
@@ -60,6 +61,7 @@ the decisions and their reasons are in `RESEARCH_FINDINGS.md`. The desktop speci
   and a progress bar in the state colour. On the right, a pause or resume icon button and a "More" button.
 - A tap opens the details. A long press starts selection. Then taps add or remove rows, and the top bar
   reads "3 torrents selected" with "Pause", "Resume", "Remove" and a close button. Back clears the selection.
+- Every menu item has a leading line icon. The "More" icon is three solid dots in the text colour.
 - The torrent menu: "Pause" or "Resume", "Open folder", "Copy magnet link", "Send magnet link",
   "Share", "Copy name", "Add trackers", "Check files again", and "Remove" in the destructive colour.
 - Empty list: "No torrents yet" and "Tap the button 'Add or share' to add a torrent or share your own files.
@@ -71,9 +73,9 @@ the decisions and their reasons are in `RESEARCH_FINDINGS.md`. The desktop speci
 ### 3.2 Details
 
 Phones show the details as a full screen with a back button. The content follows desktop section 7.8:
-the name, the state badge and the status line, a banner only when there is a problem, the buttons
-"Open folder", "Pause" or "Resume" and (with a problem) "Check files again", and four tabs
-"Overview", "Files", "Peers", "Trackers".
+the name with the icon buttons "Open folder" and "Pause" or "Resume" at its top right (and "Close details"
+in the side pane), the state badge and the status line, a banner only when there is a problem with the
+button "Check files again", and four tabs "Overview", "Files", "Peers", "Trackers".
 
 - Overview: Save to, Size ("1.2 GB of 1.2 GB selected"), Added, Ratio, Seeds, Peers, and the graph
   "Speed, last minute" with Download and Upload lines. When the torrent is not running:

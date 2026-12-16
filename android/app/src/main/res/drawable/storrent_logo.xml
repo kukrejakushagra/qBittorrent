@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The whole sTorrent logo (src/icons/storrent.svg) for screens inside the app: the tile and the mark. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="64dp"
+    android:height="64dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <path android:pathData="M68,8H188A60,60 0,0 1,248 68V188A60,60 0,0 1,188 248H68A60,60 0,0 1,8 188V68A60,60 0,0 1,68 8Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="128"
+                android:startY="8"
+                android:endX="128"
+                android:endY="248">
+                <item android:offset="0" android:color="#FF7C3AED" />
+                <item android:offset="1" android:color="#FF5B21B6" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <group>
+        <path
+            android:pathData="M158,48C118,40 92,70 112,92C128,110 152,112 140,140C136,150 128,156 128,172"
+            android:strokeWidth="24"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M94,140L128,174L162,140"
+            android:strokeWidth="24"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M84,210H172"
+            android:strokeWidth="24"
+            android:strokeColor="#FFC4B5FD"
+            android:strokeLineCap="round" />
+    </group>
+</vector>

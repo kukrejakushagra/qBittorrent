@@ -158,16 +158,16 @@ fun TorrentMenu(torrent: TorrentSnapshot, actions: TorrentActions, expanded: Boo
     }
     StorrentMenu(expanded = expanded, onDismissRequest = onDismiss) {
         val running = Format.isRunning(torrent.state)
-        StorrentMenuItem(if (running) "Pause" else "Resume", run { actions.toggle(torrent) })
-        StorrentMenuItem("Open folder", run { actions.openFolder(torrent) })
-        StorrentMenuItem("Copy magnet link", run { actions.copyMagnet(torrent) })
-        StorrentMenuItem("Send magnet link", run { actions.sendMagnet(torrent) })
-        StorrentMenuItem("Share", run { actions.share(torrent) })
-        StorrentMenuItem("Copy name", run { actions.copyName(torrent) })
+        StorrentMenuItem(if (running) "Pause" else "Resume", run { actions.toggle(torrent) }, icon = if (running) StorrentIcons.Pause else StorrentIcons.Play)
+        StorrentMenuItem("Open folder", run { actions.openFolder(torrent) }, icon = StorrentIcons.Folder)
+        StorrentMenuItem("Copy magnet link", run { actions.copyMagnet(torrent) }, icon = StorrentIcons.Link)
+        StorrentMenuItem("Send magnet link", run { actions.sendMagnet(torrent) }, icon = StorrentIcons.Send)
+        StorrentMenuItem("Share", run { actions.share(torrent) }, icon = StorrentIcons.Upload)
+        StorrentMenuItem("Copy name", run { actions.copyName(torrent) }, icon = StorrentIcons.Copy)
         StorrentMenuDivider()
-        StorrentMenuItem("Add trackers", run { actions.addTrackers(torrent) })
-        StorrentMenuItem("Check files again", run { actions.checkFilesAgain(torrent) })
+        StorrentMenuItem("Add trackers", run { actions.addTrackers(torrent) }, icon = StorrentIcons.Add)
+        StorrentMenuItem("Check files again", run { actions.checkFilesAgain(torrent) }, icon = StorrentIcons.Refresh)
         StorrentMenuDivider()
-        StorrentMenuItem("Remove", run { actions.remove(listOf(torrent.id)) }, destructive = true)
+        StorrentMenuItem("Remove", run { actions.remove(listOf(torrent.id)) }, destructive = true, icon = StorrentIcons.Trash)
     }
 }

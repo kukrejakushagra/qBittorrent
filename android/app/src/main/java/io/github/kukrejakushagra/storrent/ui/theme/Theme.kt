@@ -41,9 +41,6 @@ import androidx.compose.ui.unit.sp
 import io.github.kukrejakushagra.storrent.R
 import io.github.kukrejakushagra.storrent.ThemeChoice
 
-/** The colour of the app icon, the same in every theme. */
-val LogoPurple = Color(0xff6d28d9)
-
 // The sTorrent look on Android. The colours are the desktop tokens (src/gui/minimal/minimaltheme.cpp,
 // prototype/BUILD_PROMPT.md section 6) so both apps look like one product.
 

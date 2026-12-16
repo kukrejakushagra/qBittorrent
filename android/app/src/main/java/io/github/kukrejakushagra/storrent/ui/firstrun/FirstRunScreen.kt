@@ -28,7 +28,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -36,20 +35,16 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,7 +60,6 @@ import io.github.kukrejakushagra.storrent.ui.settings.DownloadFolderSetting
 import io.github.kukrejakushagra.storrent.ui.settings.RowDivider
 import io.github.kukrejakushagra.storrent.ui.settings.SettingRow
 import io.github.kukrejakushagra.storrent.ui.settings.StorrentSwitch
-import io.github.kukrejakushagra.storrent.ui.theme.LogoPurple
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
 
@@ -106,16 +100,8 @@ fun FirstRunScreen(onDone: () -> Unit) {
                 .padding(horizontal = Spacing.xl),
         ) {
             Spacer(Modifier.height(48.dp))
-            Box(
-                Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    // The mark keeps the teal of the launcher icon in every theme.
-                    .background(LogoPurple),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(98.dp))
-            }
+            // The logo keeps its own purple in every theme, like the launcher icon.
+            Image(painterResource(R.drawable.storrent_logo), contentDescription = null, modifier = Modifier.size(64.dp))
             Spacer(Modifier.height(Spacing.xl))
             Text(
                 stringResource(R.string.firstrun_title),

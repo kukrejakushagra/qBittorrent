@@ -22,7 +22,6 @@ package io.github.kukrejakushagra.storrent.ui.details
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -140,6 +139,14 @@ private fun DetailsContent(
                         .padding(top = 12.dp, start = if (asScreen) Spacing.xs else 0.dp)
                         .semantics { heading() },
                 )
+                // The two everyday actions sit at the top right, next to the name.
+                val running = Format.isRunning(torrent.state)
+                RoundIconButton(StorrentIcons.Folder, "Open folder", onClick = { actions.openFolder(torrent) })
+                RoundIconButton(
+                    if (running) StorrentIcons.Pause else StorrentIcons.Play,
+                    if (running) "Pause" else "Resume",
+                    onClick = { actions.toggle(torrent) },
+                )
                 if (!asScreen) {
                     RoundIconButton(StorrentIcons.Close, "Close details", onClick = { state.closeDetails() })
                 }
@@ -159,19 +166,8 @@ private fun DetailsContent(
                 )
             }
             val hasProblem = ProblemBanner(torrent, actions)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                PillButton("Open folder", onClick = { actions.openFolder(torrent) }, style = PillStyle.Outline, small = true, icon = StorrentIcons.Folder)
-                val running = Format.isRunning(torrent.state)
-                PillButton(
-                    if (running) "Pause" else "Resume",
-                    onClick = { actions.toggle(torrent) },
-                    style = PillStyle.Outline,
-                    small = true,
-                    icon = if (running) StorrentIcons.Pause else StorrentIcons.Play,
-                )
-                if (hasProblem) {
-                    PillButton("Check files again", onClick = { actions.checkFilesAgain(torrent) }, style = PillStyle.Outline, small = true, icon = StorrentIcons.Refresh)
-                }
+            if (hasProblem) {
+                PillButton("Check files again", onClick = { actions.checkFilesAgain(torrent) }, style = PillStyle.Outline, small = true, icon = StorrentIcons.Refresh)
             }
             SegmentedControl(
                 options = DetailsTab.entries,
