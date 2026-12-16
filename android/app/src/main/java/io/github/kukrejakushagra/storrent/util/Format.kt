@@ -21,12 +21,63 @@ package io.github.kukrejakushagra.storrent.util
 
 import io.github.kukrejakushagra.storrent.engine.SimpleState
 import io.github.kukrejakushagra.storrent.engine.TorrentSnapshot
+import io.github.kukrejakushagra.storrent.engine.TrackerStatus
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
 import java.util.Locale
 import kotlin.math.floor
 import kotlin.math.roundToLong
 
 // Text rules of sTorrent, ported from src/gui/minimal/minimalutils.cpp so both apps use the same words.
 // Everything here is pure Kotlin and has unit tests in FormatTest.
+
+/** The filter chips. Stalled, checking, getting details and queued torrents count as Downloading. */
+enum class FilterGroup {
+    All,
+    Downloading,
+    Seeding,
+    Paused,
+    Errors,
+}
+
+/** The fields of "Sort by", in the order of the menu. */
+enum class SortField {
+    DateAdded,
+    Name,
+    Size,
+    Progress,
+    Status,
+    DownloadSpeed,
+    UploadSpeed,
+    Ratio,
+}
+
+enum class SortOrder {
+    Ascending,
+    Descending,
+}
+
+data class FilterChip(val group: FilterGroup, val label: String, val count: Int, val selected: Boolean)
+
+data class StateCounts(val downloading: Int = 0, val seeding: Int = 0, val paused: Int = 0, val errors: Int = 0)
+
+/** Tracker addresses typed by the owner: trimmed, without empty lines. */
+data class TrackerLines(
+    val lines: List<String>,
+    /** 1-based position in `lines`; 0 when every line is valid. */
+    val firstInvalidLine: Int,
+) {
+    val isValid: Boolean
+        get() = lines.isNotEmpty() && (firstInvalidLine == 0)
+}
+
+data class SearchMatch(
+    val matches: Boolean,
+    /** "File match: a.flac and 2 more"; empty when the torrent name itself matches. */
+    val fileNote: String = "",
+)
 
 object Format {
     const val SEPARATOR = " · "
@@ -94,8 +145,9 @@ object Format {
 
     /** "64%" for 0.64. Rounds down, so 100% shows only when really complete. */
     fun percent(progress: Float): String {
-        val bounded = progress.toDouble().coerceIn(0.0, 1.0)
-        val value = floor((bounded * 100) + 1e-6).toInt().coerceAtMost(100)
+        // Through the shortest decimal text, so 0.64f (stored as 0.63999998...) gives 64%, as on the desktop.
+        val bounded = progress.toString().toDouble().coerceIn(0.0, 1.0)
+        val value = floor((bounded * 100) + 1e-9).toInt().coerceAtMost(100)
         return "$value%"
     }
 
@@ -143,4 +195,408 @@ object Format {
     /** "5.3 MB/s down · 672 KB/s up", or "Offline". */
     fun speedLine(downloadSpeed: Long, uploadSpeed: Long, offline: Boolean = false): String =
         if (offline) "Offline" else "${speed(downloadSpeed)} down · ${speed(uploadSpeed)} up"
+
+    /** "Waiting", "3.2 MB/s", "Seeding", "Paused", ...: the short state of a compact row. */
+    fun miniStateText(torrent: TorrentSnapshot, offline: Boolean = false): String = when {
+        offline && waitsForConnection(torrent.state) -> "Waiting"
+        torrent.state == SimpleState.Downloading -> speed(torrent.downloadSpeed)
+        else -> stateWord(torrent.state)
+    }
+
+    /** "1.2 GB of 1.2 GB selected" */
+    fun selectedSizeText(wantedSize: Long, totalSize: Long): String = "${size(wantedSize)} of ${size(totalSize)} selected"
+
+    /** The line under a file name: "1.1 GB · 28% · 1.9 MB/s", "57 MB · Done", "10 KB · Skipped". */
+    fun fileLine(size: Long, progress: Float, skipped: Boolean, speed: Long = 0, showSpeed: Boolean = false): String {
+        val sizeText = size(size)
+        if (skipped) {
+            return sizeText + SEPARATOR + "Skipped"
+        }
+        if (progress >= 1f) {
+            return sizeText + SEPARATOR + "Done"
+        }
+        val line = sizeText + SEPARATOR + percent(progress)
+        return if (showSpeed) line + SEPARATOR + speed(speed) else line
+    }
+
+    // --- Filter chips ---------------------------------------------------------------------
+
+    fun filterGroup(state: SimpleState): FilterGroup = when (state) {
+        SimpleState.Seeding -> FilterGroup.Seeding
+        SimpleState.Paused -> FilterGroup.Paused
+        SimpleState.Error -> FilterGroup.Errors
+        else -> FilterGroup.Downloading
+    }
+
+    fun matchesFilter(state: SimpleState, filter: FilterGroup): Boolean =
+        (filter == FilterGroup.All) || (filterGroup(state) == filter)
+
+    fun filterLabel(group: FilterGroup): String = when (group) {
+        FilterGroup.All -> "All"
+        FilterGroup.Downloading -> "Downloading"
+        FilterGroup.Seeding -> "Seeding"
+        FilterGroup.Paused -> "Paused"
+        FilterGroup.Errors -> "Errors"
+    }
+
+    /** The chips to show, in order. A chip with no torrents is hidden, except "All" and the selected one. */
+    fun filterChips(states: List<SimpleState>, selected: FilterGroup): List<FilterChip> {
+        val counts = countStates(states)
+        val all = listOf(
+            FilterGroup.All to states.size,
+            FilterGroup.Downloading to counts.downloading,
+            FilterGroup.Seeding to counts.seeding,
+            FilterGroup.Paused to counts.paused,
+            FilterGroup.Errors to counts.errors,
+        )
+        return all.filter { (group, count) -> (group == FilterGroup.All) || (count > 0) || (group == selected) }
+            .map { (group, count) -> FilterChip(group, filterLabel(group), count, group == selected) }
+    }
+
+    fun countStates(states: List<SimpleState>): StateCounts {
+        var downloading = 0
+        var seeding = 0
+        var paused = 0
+        var errors = 0
+        states.forEach { state ->
+            when (filterGroup(state)) {
+                FilterGroup.Seeding -> seeding += 1
+                FilterGroup.Paused -> paused += 1
+                FilterGroup.Errors -> errors += 1
+                else -> downloading += 1
+            }
+        }
+        return StateCounts(downloading, seeding, paused, errors)
+    }
+
+    /** "2 downloading · 2 seeding · 1 paused · 1 error". Parts with zero are left out. "No torrents" when empty. */
+    fun summaryLine(counts: StateCounts): String {
+        val parts = buildList {
+            if (counts.downloading > 0) add("${counts.downloading} downloading")
+            if (counts.seeding > 0) add("${counts.seeding} seeding")
+            if (counts.paused > 0) add("${counts.paused} paused")
+            if (counts.errors == 1) add("1 error") else if (counts.errors > 1) add("${counts.errors} errors")
+        }
+        return if (parts.isEmpty()) "No torrents" else parts.joinToString(SEPARATOR)
+    }
+
+    /** "1 torrent selected", "3 torrents selected" */
+    fun selectionLabel(count: Int): String = if (count == 1) "1 torrent selected" else "$count torrents selected"
+
+    // --- Magnet links ---------------------------------------------------------------------
+
+    private val fullMagnet = Regex("""^magnet:\?(?:\S*&)?xt=urn:bt(?:ih|mh):[a-z0-9]{8,}""", RegexOption.IGNORE_CASE)
+
+    /** True when the text starts with "magnet" (any case, surrounding spaces ignored). */
+    fun looksLikeMagnet(text: String): Boolean = text.trim().startsWith("magnet", ignoreCase = true)
+
+    /** True for "magnet:?xt=urn:btih:<8 or more letters or digits>" and for the v2 form "urn:btmh:". */
+    fun isFullMagnetLink(text: String): Boolean = fullMagnet.containsMatchIn(text.trim())
+
+    /** True when the "This magnet link is incomplete" error should show. */
+    fun isIncompleteMagnetLink(text: String): Boolean =
+        looksLikeMagnet(text) && !isFullMagnetLink(text) && (text.trim().length > 7)
+
+    const val INCOMPLETE_MAGNET_TITLE = "This magnet link is incomplete"
+    const val INCOMPLETE_MAGNET_TEXT = "It should start with magnet:?xt=urn:btih: followed by the hash. Copy the link again."
+
+    /** The error under the box of the Add sheet. */
+    const val NOT_FULL_MAGNET_TEXT = "This is not a full magnet link. It should start with magnet:?xt=urn:btih:"
+
+    // --- Trackers -------------------------------------------------------------------------
+
+    private val trackerAddress = Regex("""^(?:udp|https?|wss)://\S+$""", RegexOption.IGNORE_CASE)
+
+    /** A valid line starts with udp://, http://, https:// or wss:// and has no spaces. */
+    fun isTrackerAddress(line: String): Boolean = trackerAddress.matches(line)
+
+    fun parseTrackerLines(text: String): TrackerLines {
+        val lines = mutableListOf<String>()
+        var firstInvalid = 0
+        text.split('\n').forEach { raw ->
+            val line = raw.trim()
+            if (line.isEmpty()) {
+                return@forEach
+            }
+            lines.add(line)
+            if ((firstInvalid == 0) && !isTrackerAddress(line)) {
+                firstInvalid = lines.size
+            }
+        }
+        return TrackerLines(lines, firstInvalid)
+    }
+
+    /** "Line 2 is not a tracker address." */
+    fun trackerErrorText(line: Int): String = "Line $line is not a tracker address."
+
+    /** "Type an address to start", "Add 1 tracker", "Add 2 trackers" */
+    fun trackerConfirmText(count: Int): String = when {
+        count <= 0 -> "Type an address to start"
+        count == 1 -> "Add 1 tracker"
+        else -> "Add $count trackers"
+    }
+
+    /** "1 tracker added", "2 trackers added" */
+    fun trackersAddedToastTitle(count: Int): String = if (count == 1) "1 tracker added" else "$count trackers added"
+
+    /** "To every torrent, and to new ones", or "To <name>" */
+    fun trackersAddedToastText(toAllTorrents: Boolean, torrentName: String): String =
+        if (toAllTorrents || torrentName.isEmpty()) "To every torrent, and to new ones" else "To $torrentName"
+
+    /** "Trackers help find more peers. These are added to <name>." or "... added to every torrent." */
+    fun addTrackersDescription(toAllTorrents: Boolean, torrentName: String): String =
+        if (toAllTorrents || torrentName.isEmpty()) {
+            "Trackers help find more peers. These are added to every torrent."
+        } else {
+            "Trackers help find more peers. These are added to $torrentName."
+        }
+
+    /** The badge of a tracker row. */
+    fun trackerBadge(status: TrackerStatus): String = when (status) {
+        TrackerStatus.Working -> "Working"
+        TrackerStatus.NotWorking -> "Not working"
+        TrackerStatus.NotContacted -> "Not contacted yet"
+        TrackerStatus.Paused -> "Paused"
+    }
+
+    /** The note under the tracker list, or an empty text when nothing needs saying. */
+    fun trackerFootnote(statuses: List<TrackerStatus>): String = when {
+        statuses.isEmpty() -> "No trackers. This torrent finds peers through DHT only. Add trackers to find more."
+        TrackerStatus.NotWorking !in statuses -> ""
+        statuses.size > 1 -> "Other trackers and DHT still find peers."
+        else -> "DHT still finds peers."
+    }
+
+    // --- Search ---------------------------------------------------------------------------
+
+    /**
+     * Case-insensitive "contains" on the torrent name, then on the file names.
+     * `lowerCaseFileNames` is what is searched; `originalFileNames` (same order) is what the note shows.
+     * An empty query and a query that looks like a magnet link match everything.
+     */
+    fun matchTorrent(
+        query: String,
+        torrentName: String,
+        lowerCaseFileNames: List<String>,
+        originalFileNames: List<String> = emptyList(),
+    ): SearchMatch {
+        val needle = query.trim().lowercase()
+        if (needle.isEmpty() || looksLikeMagnet(needle) || torrentName.contains(needle, ignoreCase = true)) {
+            return SearchMatch(true)
+        }
+        var firstHit = ""
+        var hits = 0
+        lowerCaseFileNames.forEachIndexed { index, name ->
+            if (!name.contains(needle)) {
+                return@forEachIndexed
+            }
+            if (hits == 0) {
+                firstHit = originalFileNames.getOrNull(index) ?: name
+            }
+            hits += 1
+        }
+        return when (hits) {
+            0 -> SearchMatch(false)
+            1 -> SearchMatch(true, "File match: $firstHit")
+            else -> SearchMatch(true, "File match: $firstHit and ${hits - 1} more")
+        }
+    }
+
+    // --- Sorting --------------------------------------------------------------------------
+
+    /** All fields, in the order of the "Sort by" list. */
+    val sortFields: List<SortField> = SortField.entries
+
+    fun fieldLabel(field: SortField): String = when (field) {
+        SortField.DateAdded -> "Date added"
+        SortField.Name -> "Name"
+        SortField.Size -> "Size"
+        SortField.Progress -> "Progress"
+        SortField.Status -> "Status"
+        SortField.DownloadSpeed -> "Download speed"
+        SortField.UploadSpeed -> "Upload speed"
+        SortField.Ratio -> "Ratio"
+    }
+
+    /** Name and Status start ascending (A to Z); the rest start descending. */
+    fun defaultOrder(field: SortField): SortOrder =
+        if ((field == SortField.Name) || (field == SortField.Status)) SortOrder.Ascending else SortOrder.Descending
+
+    /** "Newest first"/"Oldest first", "A to Z"/"Z to A", "Largest first"/"Smallest first", "Highest first"/"Lowest first" */
+    fun orderButtonText(field: SortField, order: SortOrder): String {
+        val ascending = order == SortOrder.Ascending
+        return when (field) {
+            SortField.DateAdded -> if (ascending) "Oldest first" else "Newest first"
+            SortField.Name, SortField.Status -> if (ascending) "A to Z" else "Z to A"
+            SortField.Size -> if (ascending) "Smallest first" else "Largest first"
+            else -> if (ascending) "Lowest first" else "Highest first"
+        }
+    }
+
+    /** Negative, zero or positive for the plain ascending order of the field. */
+    fun compare(left: TorrentSnapshot, right: TorrentSnapshot, field: SortField): Int {
+        val result = when (field) {
+            SortField.DateAdded -> left.addedOn.compareTo(right.addedOn)
+            SortField.Name -> left.name.compareTo(right.name, ignoreCase = true)
+            SortField.Size -> left.wantedSize.compareTo(right.wantedSize)
+            SortField.Progress -> left.progress.compareTo(right.progress)
+            SortField.Status -> stateWord(left.state).compareTo(stateWord(right.state), ignoreCase = true)
+            SortField.DownloadSpeed -> left.downloadSpeed.compareTo(right.downloadSpeed)
+            SortField.UploadSpeed -> left.uploadSpeed.compareTo(right.uploadSpeed)
+            SortField.Ratio -> left.ratio.compareTo(right.ratio)
+        }
+        return result.coerceIn(-1, 1)
+    }
+
+    /** True when left belongs above right. Equal values fall back to date added, newest first, in both orders. */
+    fun sortsBefore(left: TorrentSnapshot, right: TorrentSnapshot, field: SortField, order: SortOrder): Boolean {
+        val result = compare(left, right, field)
+        if (result != 0) {
+            return if (order == SortOrder.Ascending) result < 0 else result > 0
+        }
+        return right.addedOn < left.addedOn
+    }
+
+    /** A comparator for `sortedWith` that follows sortsBefore(). */
+    fun comparator(field: SortField, order: SortOrder): Comparator<TorrentSnapshot> = Comparator { left, right ->
+        when {
+            sortsBefore(left, right, field, order) -> -1
+            sortsBefore(right, left, field, order) -> 1
+            else -> 0
+        }
+    }
+
+    // --- Add, remove, pause and resume texts --------------------------------------------------
+
+    /** "Paste a link to start", "Select something", "Download 1 file, 702 MB", "Download 3 files, 6.1 GB" */
+    fun addConfirmText(sourceReady: Boolean, selectedFiles: Int, selectedBytes: Long): String = when {
+        !sourceReady -> "Paste a link to start"
+        selectedFiles <= 0 -> "Select something"
+        selectedFiles == 1 -> "Download 1 file, ${size(selectedBytes)}"
+        else -> "Download $selectedFiles files, ${size(selectedBytes)}"
+    }
+
+    /** The confirm button is enabled when a source is there and at least one file is ticked. */
+    fun isAddConfirmEnabled(sourceReady: Boolean, selectedFiles: Int): Boolean = sourceReady && (selectedFiles > 0)
+
+    /** For a magnet link whose file list has not arrived yet. */
+    const val ADD_ALL_FILES_TEXT = "Download all files"
+
+    /** "Torrent added", "3 torrents added" */
+    fun addedToastTitle(count: Int): String = if (count == 1) "Torrent added" else "$count torrents added"
+
+    /** "Saving to Download/sTorrent" */
+    fun addedToastText(savePath: String): String = "Saving to ${friendlyPath(savePath)}"
+
+    /** "31.2 GB free" */
+    fun freeSpaceText(bytes: Long): String = "${size(bytes)} free"
+
+    /** "This torrent needs 5.8 GB and the phone has 3.7 GB free." */
+    fun notEnoughSpaceText(neededBytes: Long, freeBytes: Long): String =
+        "This torrent needs ${size(neededBytes)} and the phone has ${size(freeBytes)} free."
+
+    /** "1 of 3 files could not be added" */
+    fun someNotAddedTitle(failed: Int, total: Int): String =
+        if (total == 1) "The file could not be added" else "$failed of $total files could not be added"
+
+    /** "holiday.torrent is damaged or is not a torrent file. The other 2 were added." */
+    fun someNotAddedText(firstMessage: String, added: Int): String = when (added) {
+        0 -> firstMessage
+        1 -> "$firstMessage The other 1 was added."
+        else -> "$firstMessage The other $added were added."
+    }
+
+    /** "Remove this torrent?", "Remove 3 torrents?" */
+    fun removeTitle(count: Int): String = if (count == 1) "Remove this torrent?" else "Remove $count torrents?"
+
+    /** "<name> leaves the list. The downloaded files stay on your disk." and the other three forms. */
+    fun removeDescription(count: Int, firstName: String, deleteFiles: Boolean): String {
+        val lead = if (count == 1) "$firstName leaves the list." else "They leave the list."
+        val rest = if (deleteFiles) {
+            "The downloaded files are deleted from your disk. This cannot be undone."
+        } else {
+            "The downloaded files stay on your disk."
+        }
+        return "$lead $rest"
+    }
+
+    /** "Remove", "Remove and delete files" */
+    fun removeConfirmText(deleteFiles: Boolean): String = if (deleteFiles) "Remove and delete files" else "Remove"
+
+    /** "Torrent removed", "3 torrents removed" */
+    fun removedToastTitle(count: Int): String = if (count == 1) "Torrent removed" else "$count torrents removed"
+
+    /** "Files kept on disk", "Files deleted" */
+    fun removedToastText(filesDeleted: Boolean): String = if (filesDeleted) "Files deleted" else "Files kept on disk"
+
+    /** "3 paused" */
+    fun pausedToastTitle(count: Int): String = "$count paused"
+
+    /** "3 resumed" */
+    fun resumedToastTitle(count: Int): String = "$count resumed"
+
+    fun pauseManyText(count: Int): String = "Pause $count torrents"
+
+    fun resumeManyText(count: Int): String = "Resume $count torrents"
+
+    fun removeManyText(count: Int): String = "Remove $count torrents"
+
+    // --- Details ----------------------------------------------------------------------------
+
+    /**
+     * The line next to the state badge. The badge already says the state, so the line does not repeat it:
+     * an error shows its plain sentence, and "Seeding, 702 MB · ..." becomes "702 MB · ...".
+     */
+    fun detailsStatusLine(torrent: TorrentSnapshot, offline: Boolean = false): String {
+        if (torrent.state == SimpleState.Error) {
+            return upperFirst(torrent.errorText.ifEmpty { "something went wrong" })
+        }
+        val line = statusLine(torrent, offline)
+        val prefix = stateWord(torrent.state) + ", "
+        return if (line.startsWith(prefix)) upperFirst(line.removePrefix(prefix)) else line
+    }
+
+    private fun upperFirst(text: String): String = text.replaceFirstChar { it.uppercaseChar() }
+
+    /** "Today, 10:00", "Yesterday, 9:30 AM", "16 Dec 2026, 10:00". Empty when the date is unknown. */
+    fun addedText(addedOn: Long, now: Long, zone: ZoneId, is24Hour: Boolean): String {
+        if (addedOn <= 0) {
+            return ""
+        }
+        val added = Instant.ofEpochMilli(addedOn).atZone(zone)
+        val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
+        val time = added.format(DateTimeFormatter.ofPattern(if (is24Hour) "HH:mm" else "h:mm a", Locale.US))
+        return when (ChronoUnit.DAYS.between(added.toLocalDate(), today)) {
+            0L -> "Today, $time"
+            1L -> "Yesterday, $time"
+            else -> "${added.format(DateTimeFormatter.ofPattern("d MMM yyyy", Locale.US))}, $time"
+        }
+    }
+
+    /** "4 connected of 96" when the swarm is known to be larger than what is connected, else "4 connected". */
+    fun swarmText(connected: Int, total: Int): String =
+        if (total > connected) "$connected connected of $total" else "$connected connected"
+
+    /** The speeds of a peer: "1.2 MB/s down · 64 KB/s up", or "Idle". */
+    fun peerSpeedText(downloadSpeed: Long, uploadSpeed: Long): String {
+        val parts = buildList {
+            if (downloadSpeed > 0) add("${speed(downloadSpeed)} down")
+            if (uploadSpeed > 0) add("${speed(uploadSpeed)} up")
+        }
+        return if (parts.isEmpty()) "Idle" else parts.joinToString(SEPARATOR)
+    }
+
+    /** The note under the peer list. */
+    fun peerNote(shown: Int, connected: Int, running: Boolean): String = when {
+        shown > 0 && connected <= 1 -> "Showing the 1 connected peer."
+        shown > 0 -> "Showing $shown of $connected connected peers."
+        running -> "No peers yet. Still looking."
+        else -> "No peers while the torrent is not running."
+    }
+
+    /** A path for people: "/storage/emulated/0/Download/sTorrent" reads "Download/sTorrent". */
+    fun friendlyPath(path: String): String {
+        val prefix = "/storage/emulated/0/"
+        return if (path.startsWith(prefix) && (path.length > prefix.length)) path.removePrefix(prefix) else path
+    }
 }

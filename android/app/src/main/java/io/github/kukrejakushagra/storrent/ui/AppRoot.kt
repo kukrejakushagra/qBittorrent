@@ -1,0 +1,237 @@
+/*
+ * sTorrent for Android, a minimal BitTorrent client.
+ * Copyright (C) 2026  sTorrent contributors
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ */
+
+package io.github.kukrejakushagra.storrent.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import io.github.kukrejakushagra.storrent.AppGraph
+import io.github.kukrejakushagra.storrent.engine.EngineEvent
+import io.github.kukrejakushagra.storrent.ui.add.AddSheet
+import io.github.kukrejakushagra.storrent.ui.add.AddSheetState
+import io.github.kukrejakushagra.storrent.ui.common.LocalToast
+import io.github.kukrejakushagra.storrent.ui.common.ToastHost
+import io.github.kukrejakushagra.storrent.ui.details.DetailsPane
+import io.github.kukrejakushagra.storrent.ui.firstrun.FirstRunScreen
+import io.github.kukrejakushagra.storrent.ui.main.AddTrackersDialog
+import io.github.kukrejakushagra.storrent.ui.main.MainScreen
+import io.github.kukrejakushagra.storrent.ui.main.RemoveDialog
+import io.github.kukrejakushagra.storrent.ui.settings.AboutScreen
+import io.github.kukrejakushagra.storrent.ui.settings.SettingsScreen
+import io.github.kukrejakushagra.storrent.ui.share.ShareScreen
+import io.github.kukrejakushagra.storrent.ui.theme.Radius
+import io.github.kukrejakushagra.storrent.ui.theme.Spacing
+import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
+import io.github.kukrejakushagra.storrent.util.Format
+import kotlinx.coroutines.launch
+
+// The root of the user interface: the theme, the toast, the screens and the back button.
+// Navigation is a small stack of screens in AppState; no navigation library is needed.
+
+/** Wide enough for the details pane beside the list (840 dp, as tablets and unfolded phones). */
+val TWO_PANE_WIDTH = 840.dp
+
+/** Wide enough for "Share" with its word in the top bar. */
+val MEDIUM_WIDTH = 600.dp
+
+/** The width of the details pane beside the list. */
+val PANE_WIDTH = 400.dp
+
+@Composable
+fun StorrentRoot(state: AppState, platform: AppPlatform) {
+    val settings by AppGraph.settings.settings.collectAsState()
+    CompositionLocalProvider(LocalPlatform provides platform, LocalToast provides state.toast) {
+        StorrentTheme(settings.theme) {
+            BackHandler(enabled = state.canGoBack) { state.back() }
+            EngineToasts(state)
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(StorrentTheme.colors.background),
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.safeDrawing),
+                ) {
+                    if (settings.firstRunDone) {
+                        Screens(state)
+                    } else {
+                        FirstRunScreen(onDone = { platform.ensureServiceRunning() })
+                    }
+                    ToastHost(state.toast)
+                }
+            }
+        }
+    }
+}
+
+/** Engine events that have no screen of their own become toasts. */
+@Composable
+private fun EngineToasts(state: AppState) {
+    val engine = AppGraph.engine
+    LaunchedEffect(engine) {
+        engine.events.collect { event ->
+            when (event) {
+                is EngineEvent.TorrentFinished -> state.toast.show("Download finished", event.name)
+                is EngineEvent.Problem -> state.toast.show(event.title, event.text)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Screens(state: AppState) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= TWO_PANE_WIDTH
+        val medium = maxWidth >= MEDIUM_WIDTH
+        when (val screen = state.screen) {
+            Screen.Main -> MainArea(state, wide, medium)
+            Screen.Settings -> SettingsScreen(onBack = { state.back() }, onOpenAbout = { state.navigate(Screen.About) })
+            Screen.About -> AboutScreen(onBack = { state.back() })
+            is Screen.Share -> ShareScreen(screen.start, onClose = { state.back() })
+        }
+        state.addSheet?.let { sheet -> AddSheetOverlay(sheet, state, wide) }
+        Dialogs(state)
+    }
+}
+
+@Composable
+private fun MainArea(state: AppState, wide: Boolean, medium: Boolean) {
+    val detailsId = state.detailsId
+    when {
+        wide -> Row(Modifier.fillMaxSize()) {
+            MainScreen(state, wide = medium, modifier = Modifier.weight(1f))
+            if (detailsId != null) {
+                val shape = RoundedCornerShape(Radius.pane)
+                Box(
+                    Modifier
+                        .width(PANE_WIDTH)
+                        .fillMaxHeight()
+                        .padding(top = Spacing.md, end = Spacing.xl, bottom = Spacing.xl)
+                        .clip(shape)
+                        .border(1.dp, StorrentTheme.colors.border, shape),
+                ) {
+                    DetailsPane(detailsId, state, asScreen = false)
+                }
+            }
+        }
+        detailsId != null -> DetailsPane(detailsId, state, asScreen = true)
+        else -> MainScreen(state, wide = medium)
+    }
+}
+
+@Composable
+private fun AddSheetOverlay(sheet: AddSheetState, state: AppState, wide: Boolean) {
+    val visible = remember(sheet) { MutableTransitionState(false).apply { targetState = true } }
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(visibleState = visible, enter = fadeIn()) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.4f))
+                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) { state.closeAdd() },
+            )
+        }
+        AnimatedVisibility(
+            visibleState = visible,
+            enter = slideInVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            AddSheet(
+                sheet = sheet,
+                state = state,
+                wide = wide,
+                modifier = Modifier
+                    .widthIn(max = 640.dp)
+                    .padding(top = Spacing.xl),
+            )
+        }
+    }
+}
+
+@Composable
+private fun Dialogs(state: AppState) {
+    val engine = AppGraph.engine
+    val scope = rememberCoroutineScope()
+    val torrents by engine.torrents.collectAsState()
+
+    state.removeIds?.let { ids ->
+        val firstName = torrents.firstOrNull { it.id == ids.firstOrNull() }?.name.orEmpty()
+        RemoveDialog(
+            count = ids.size,
+            firstName = firstName,
+            onDismiss = { state.removeIds = null },
+            onConfirm = { deleteFiles ->
+                state.removeIds = null
+                scope.launch {
+                    engine.remove(ids, deleteFiles)
+                    state.toast.show(Format.removedToastTitle(ids.size), Format.removedToastText(deleteFiles))
+                    state.list.clearSelection()
+                    if (state.detailsId in ids) {
+                        state.closeDetails()
+                    }
+                }
+            },
+        )
+    }
+
+    state.trackersRequest?.let { request ->
+        AddTrackersDialog(
+            request = request,
+            onDismiss = { state.trackersRequest = null },
+            onConfirm = { urls, toAll ->
+                state.trackersRequest = null
+                engine.addTrackers(if (toAll) emptyList() else request.ids, urls)
+                state.toast.show(Format.trackersAddedToastTitle(urls.size), Format.trackersAddedToastText(toAll, request.torrentName))
+            },
+        )
+    }
+}
