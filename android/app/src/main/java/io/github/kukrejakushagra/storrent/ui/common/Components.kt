@@ -248,7 +248,7 @@ fun Badge(text: String, tone: ProgressTone, modifier: Modifier = Modifier) {
     val colors = StorrentTheme.colors
     val (fill, ink) = when (tone) {
         ProgressTone.Brand -> colors.brandSoft to colors.foreground
-        ProgressTone.Success -> colors.brandSoft to colors.success
+        ProgressTone.Success -> colors.secondary to colors.success
         ProgressTone.Warning -> colors.warningSoft to colors.warning
         ProgressTone.Danger -> colors.destructiveSoft to colors.destructiveText
         ProgressTone.Muted -> colors.secondary to colors.mutedForeground

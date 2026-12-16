@@ -41,6 +41,9 @@ import androidx.compose.ui.unit.sp
 import io.github.kukrejakushagra.storrent.R
 import io.github.kukrejakushagra.storrent.ThemeChoice
 
+/** The colour of the app icon, the same in every theme. */
+val LogoPurple = Color(0xff6d28d9)
+
 // The sTorrent look on Android. The colours are the desktop tokens (src/gui/minimal/minimaltheme.cpp,
 // prototype/BUILD_PROMPT.md section 6) so both apps look like one product.
 
@@ -70,18 +73,18 @@ data class StorrentColors(
 
 val LightColors = StorrentColors(
     background = Color(0xffffffff),
-    foreground = Color(0xff09090b),
-    primary = Color(0xff18181b),
-    primaryForeground = Color(0xfffafafa),
-    secondary = Color(0xfff4f4f5),
-    mutedForeground = Color(0xff62626a),
-    accent = Color(0xfff4f4f5),
-    border = Color(0xffe4e4e7),
-    ring = Color(0xff18181b),
-    brand = Color(0xff0b7a6f),
+    foreground = Color(0xff0c0a12),
+    primary = Color(0xff1a1625),
+    primaryForeground = Color(0xfffaf9fc),
+    secondary = Color(0xfff4f2f8),
+    mutedForeground = Color(0xff625d70),
+    accent = Color(0xfff4f2f8),
+    border = Color(0xffe6e3ee),
+    ring = Color(0xff6d28d9),
+    brand = Color(0xff6d28d9),
     brandForeground = Color(0xffffffff),
-    brandSoft = Color(0xffe2f9f5),
-    success = Color(0xff047756),
+    brandSoft = Color(0xfff1ebfd),
+    success = Color(0xff15803d),
     warning = Color(0xffaa5409),
     warningSoft = Color(0xfffef3dc),
     destructive = Color(0xffca2121),
@@ -92,19 +95,19 @@ val LightColors = StorrentColors(
 )
 
 val DarkColors = StorrentColors(
-    background = Color(0xff09090b),
-    foreground = Color(0xfffafafa),
-    primary = Color(0xfffafafa),
-    primaryForeground = Color(0xff18181b),
-    secondary = Color(0xff27272a),
-    mutedForeground = Color(0xffa1a1aa),
-    accent = Color(0xff27272a),
-    border = Color(0xff27272a),
-    ring = Color(0xffd4d4d8),
-    brand = Color(0xff2bd4bd),
-    brandForeground = Color(0xff0b1414),
-    brandSoft = Color(0xff12302e),
-    success = Color(0xff36d399),
+    background = Color(0xff0b0a10),
+    foreground = Color(0xfffaf9fc),
+    primary = Color(0xfffaf9fc),
+    primaryForeground = Color(0xff1a1625),
+    secondary = Color(0xff24212d),
+    mutedForeground = Color(0xffa7a2b4),
+    accent = Color(0xff24212d),
+    border = Color(0xff2a2734),
+    ring = Color(0xffb197fc),
+    brand = Color(0xffb197fc),
+    brandForeground = Color(0xff160d2b),
+    brandSoft = Color(0xff2a1f47),
+    success = Color(0xff4ade80),
     warning = Color(0xfff6ae31),
     warningSoft = Color(0xff342514),
     destructive = Color(0xffbb2b2b),
@@ -123,11 +126,11 @@ val SepiaColors = StorrentColors(
     mutedForeground = Color(0xff6b5840),
     accent = Color(0xffebdfc6),
     border = Color(0xffdccdb0),
-    ring = Color(0xff3d2e1f),
-    brand = Color(0xff0a6a60),
+    ring = Color(0xff5f2e91),
+    brand = Color(0xff5f2e91),
     brandForeground = Color(0xfffffaf0),
-    brandSoft = Color(0xffd6e8da),
-    success = Color(0xff0a6648),
+    brandSoft = Color(0xffe6dbe6),
+    success = Color(0xff2d6a3e),
     warning = Color(0xff8f4406),
     warningSoft = Color(0xfff6e0ae),
     destructive = Color(0xffb3261e),

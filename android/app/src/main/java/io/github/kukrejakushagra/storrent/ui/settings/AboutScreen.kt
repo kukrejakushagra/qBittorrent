@@ -50,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.BuildConfig
 import io.github.kukrejakushagra.storrent.R
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
+import io.github.kukrejakushagra.storrent.ui.theme.LogoPurple
 import io.github.kukrejakushagra.storrent.ui.theme.Radius
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
@@ -175,7 +175,7 @@ private fun AppMark() {
             .size(48.dp)
             .clip(CircleShape)
             // The icon keeps its own teal in every theme, like the launcher icon.
-            .background(Color(0xff0b7a6f)),
+            .background(LogoPurple),
         contentAlignment = Alignment.Center,
     ) {
         Image(painterResource(R.drawable.ic_launcher_foreground), contentDescription = null, modifier = Modifier.requiredSize(84.dp))

@@ -224,20 +224,55 @@ class MainScreenTest {
     }
 
     @Test
-    fun emptyListOffersAddAndShare() {
+    fun emptyListHasOneButtonThatOffersAddAndShare() {
         installFakes(torrents = emptyList())
         val platform = TestPlatform()
         val state = compose.showApp(platform = platform)
         compose.onNodeWithText("No torrents yet").assertExists()
-        compose.onNodeWithText("Share files").performClick()
+        // The top bar has no add or share button: the floating button is the only call to action.
+        compose.onNode(hasText("Add torrent") and hasClickAction()).assertDoesNotExist()
+        compose.onNodeWithText("Share files").assertDoesNotExist()
+        compose.onNode(hasTestTag("fab") and hasText("Add or share")).assertExists()
+
+        compose.onNode(hasTestTag("fab")).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Share a folder").performClick()
         compose.waitForIdle()
         assertEquals(listOf("pickShareFolder"), platform.calls)
-        // the second "Add torrent" is the one of the empty list
-        compose.onAllNodes(hasText("Add torrent") and hasClickAction())[1].performClick()
+        compose.onNodeWithText("Share a folder").assertDoesNotExist()
+
+        compose.onNode(hasTestTag("fab")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Share a file").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("pickShareFolder", "pickShareFile"), platform.calls)
+
+        compose.onNode(hasTestTag("fab")).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasTestTag("fab:add")).performClick()
         compose.waitForIdle()
         assertNotNull(state.addSheet)
+    }
+
+    @Test
+    fun floatingButtonIsSmallWithTorrentsAndHiddenWhileSelecting() {
+        installFakes()
+        compose.showApp()
+        compose.onNode(hasTestTag("fab")).assertExists()
+        compose.onNode(hasTestTag("fab") and hasText("Add or share")).assertDoesNotExist()
+
+        // A tap outside the actions closes them.
+        compose.onNode(hasTestTag("fab")).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasTestTag("fab:add")).assertExists()
+        compose.onNode(hasTestTag("fab:scrim")).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasTestTag("fab:add")).assertDoesNotExist()
+
+        card(DemoIds.bunny).performTouchInput { longClick() }
+        compose.waitForIdle()
+        compose.onNode(hasTestTag("selectionBar")).assertExists()
+        compose.onNode(hasTestTag("fab")).assertDoesNotExist()
     }
 
     @Test

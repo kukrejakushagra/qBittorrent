@@ -20,7 +20,7 @@ the decisions and their reasons are in `RESEARCH_FINDINGS.md`. The desktop speci
 | Background work | One foreground service of type `specialUse` (and `dataSync` on Android 13 and lower) |
 | Downloads | `Download/sTorrent` by default. Other folders and sharing without a copy need the optional "All files access" |
 | Distribution | APK from GitHub releases first. No Google Play work in this version |
-| Look | The desktop tokens, the Geist font and the four themes System, Light, Dark and Sepia |
+| Look | The desktop tokens (purple brand colour for downloading, green for seeding), the Geist font and the four themes System, Light, Dark and Sepia |
 | Reference | Flud for the flow (closed source: ideas only, nothing copied); LibreTorrent shows the engine use |
 
 ## 2. Architecture
@@ -41,9 +41,13 @@ the decisions and their reasons are in `RESEARCH_FINDINGS.md`. The desktop speci
 
 ### 3.1 Main screen
 
-- Top bar: "sTorrent", a "Share" button with the menu "Share a file" and "Share a folder", the brand pill
-  "Add torrent", and "More" with "Settings", "Pause all", "Resume all", "About sTorrent" and "Exit".
-  On narrow phones "Share" is an icon button.
+- Top bar: "sTorrent" and "More" with "Settings", "Pause all", "Resume all", "About sTorrent" and "Exit".
+  It has no add or share button.
+- A floating button in the bottom right corner (brand colour, "+") is the one place to add a torrent or
+  share files. A tap opens three actions above it: "Add torrent" (a large filled brand pill, nearest to
+  the button), "Share a file" and "Share a folder" (smaller outlined pills). The "+" turns into a close
+  icon; a tap outside or Back closes the actions. While the list is empty, the button shows the words
+  "Add or share". It is hidden while torrents are selected.
 - A search box "Search or paste a magnet link". Pasting a full magnet link opens the Add sheet with it.
   Search matches torrent names, then file names, with the note "File match: a.flac and 2 more".
 - Filter chips with counts: "All", "Downloading", "Seeding", "Paused", "Errors", the same rules as the desktop.
@@ -58,8 +62,9 @@ the decisions and their reasons are in `RESEARCH_FINDINGS.md`. The desktop speci
   reads "3 torrents selected" with "Pause", "Resume", "Remove" and a close button. Back clears the selection.
 - The torrent menu: "Pause" or "Resume", "Open folder", "Copy magnet link", "Send magnet link",
   "Share", "Copy name", "Add trackers", "Check files again", and "Remove" in the destructive colour.
-- Empty list: "No torrents yet" and "Paste a magnet link in the search box, open one from your browser,
-  or choose .torrent files." with the buttons "Add torrent" and "Share files".
+- Empty list: "No torrents yet" and "Tap the button 'Add or share' to add a torrent or share your own files.
+  You can also paste a magnet link in the search box, or open one from your browser." It has no buttons:
+  the floating button is the only call to action.
 - Nothing found: "Nothing matches" with the desktop text and "Clear search and filters".
 - On screens 840 dp wide or more, the details show on the right of the list (about 400 dp), as on the desktop.
 
@@ -106,7 +111,7 @@ The same dialogs, texts and toasts as desktop sections 7.10 and 7.11. "Also dele
 
 Desktop section 7.15, adapted:
 
-- Start points: "Share" in the top bar, "Share files" on the empty list, and "Share" in a torrent's menu (step 3).
+- Start points: "Share a file" and "Share a folder" under the floating button, and "Share" in a torrent's menu (step 3).
 - Android gives apps a picked item as a content address, not a path. Without "All files access", step 1 says
   "sTorrent copies this into its folder first, so other people can download it." and shows the size of the copy.
   With "All files access" the item is shared where it is.

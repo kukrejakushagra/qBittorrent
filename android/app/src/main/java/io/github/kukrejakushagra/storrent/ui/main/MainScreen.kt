@@ -87,7 +87,7 @@ import io.github.kukrejakushagra.storrent.util.SortOrder
 
 // The main screen (spec 3.1): the top bar, search, filter chips, speed and sort, the network banner and the list.
 
-/** `wide` is true at 600 dp and more: the top bar then shows "Share" with its word. */
+/** `wide` is true at 600 dp and more. Adding torrents and sharing files start from the floating button. */
 @Composable
 fun MainScreen(state: AppState, wide: Boolean, modifier: Modifier = Modifier) {
     val engine = AppGraph.engine
@@ -106,76 +106,79 @@ fun MainScreen(state: AppState, wide: Boolean, modifier: Modifier = Modifier) {
     }
     val chips = remember(torrents, list.filter) { Format.filterChips(torrents.map { it.state }, list.filter) }
 
-    Column(modifier.fillMaxSize()) {
-        if (list.isSelecting) {
-            SelectionBar(state, actions, wide)
-        } else {
-            TopBar(state, wide)
-        }
-        Column(Modifier.padding(horizontal = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            SearchBox(state)
-            when (totals.networkBlock) {
-                NetworkBlock.NotOnWifi -> Banner(
-                    title = "Paused: not on Wi-Fi",
-                    text = "Downloads continue when you connect to Wi-Fi.",
-                    tone = BannerTone.Warning,
-                ) {
-                    PillButton(
-                        "Use mobile data",
-                        onClick = { AppGraph.settings.update { it.copy(wifiOnly = false) } },
-                        style = PillStyle.Outline,
-                        small = true,
-                    )
-                }
-                NetworkBlock.Offline -> Banner(
-                    title = "No connection",
-                    text = "Downloads and uploads resume when you are back online.",
-                    tone = BannerTone.Info,
-                )
-                null -> Unit
+    Box(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            if (list.isSelecting) {
+                SelectionBar(state, actions, wide)
+            } else {
+                TopBar(state)
             }
-        }
-        if (torrents.isNotEmpty()) {
-            FilterChips(chips, onSelect = { list.filter = it.group })
-            SpeedAndSort(
-                speedLine = Format.speedLine(totals.downloadSpeed, totals.uploadSpeed, totals.networkBlock == NetworkBlock.Offline),
-                showSort = torrents.size >= 2,
-                list = list,
-            )
-        }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                torrents.isEmpty() -> NoTorrents(state)
-                rows.isEmpty() -> NothingMatches(onClear = { list.clearSearchAndFilter() })
-                else -> LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    state = list.scroll,
-                    contentPadding = PaddingValues(start = Spacing.xl, end = Spacing.xl, top = Spacing.xs, bottom = 88.dp),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-                ) {
-                    items(rows, key = { it.torrent.id }) { row ->
-                        val id = row.torrent.id
-                        TorrentCard(
-                            row = row,
-                            offline = offline,
-                            isOpen = wide && (state.detailsId == id),
-                            isSelecting = list.isSelecting,
-                            isSelected = id in list.selection,
-                            actions = actions,
-                            onClick = {
-                                if (list.isSelecting) list.toggleSelection(id) else state.toggleDetails(id)
-                            },
-                            onLongClick = { list.toggleSelection(id) },
+            Column(Modifier.padding(horizontal = Spacing.xl), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                SearchBox(state)
+                when (totals.networkBlock) {
+                    NetworkBlock.NotOnWifi -> Banner(
+                        title = "Paused: not on Wi-Fi",
+                        text = "Downloads continue when you connect to Wi-Fi.",
+                        tone = BannerTone.Warning,
+                    ) {
+                        PillButton(
+                            "Use mobile data",
+                            onClick = { AppGraph.settings.update { it.copy(wifiOnly = false) } },
+                            style = PillStyle.Outline,
+                            small = true,
                         )
+                    }
+                    NetworkBlock.Offline -> Banner(
+                        title = "No connection",
+                        text = "Downloads and uploads resume when you are back online.",
+                        tone = BannerTone.Info,
+                    )
+                    null -> Unit
+                }
+            }
+            if (torrents.isNotEmpty()) {
+                FilterChips(chips, onSelect = { list.filter = it.group })
+                SpeedAndSort(
+                    speedLine = Format.speedLine(totals.downloadSpeed, totals.uploadSpeed, totals.networkBlock == NetworkBlock.Offline),
+                    showSort = torrents.size >= 2,
+                    list = list,
+                )
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when {
+                    torrents.isEmpty() -> NoTorrents()
+                    rows.isEmpty() -> NothingMatches(onClear = { list.clearSearchAndFilter() })
+                    else -> LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        state = list.scroll,
+                        contentPadding = PaddingValues(start = Spacing.xl, end = Spacing.xl, top = Spacing.xs, bottom = 88.dp),
+                        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                    ) {
+                        items(rows, key = { it.torrent.id }) { row ->
+                            val id = row.torrent.id
+                            TorrentCard(
+                                row = row,
+                                offline = offline,
+                                isOpen = wide && (state.detailsId == id),
+                                isSelecting = list.isSelecting,
+                                isSelected = id in list.selection,
+                                actions = actions,
+                                onClick = {
+                                    if (list.isSelecting) list.toggleSelection(id) else state.toggleDetails(id)
+                                },
+                                onLongClick = { list.toggleSelection(id) },
+                            )
+                        }
                     }
                 }
             }
         }
+        AddShareButton(state, extended = torrents.isEmpty(), visible = !list.isSelecting)
     }
 }
 
 @Composable
-private fun TopBar(state: AppState, wide: Boolean) {
+private fun TopBar(state: AppState) {
     val engine = AppGraph.engine
     val platform = LocalPlatform.current
     var moreOpen by remember { mutableStateOf(false) }
@@ -193,8 +196,6 @@ private fun TopBar(state: AppState, wide: Boolean) {
             color = StorrentTheme.colors.foreground,
             modifier = Modifier.weight(1f).semantics { heading() },
         )
-        ShareButton(wide)
-        PillButton("Add torrent", onClick = { state.openAdd() }, style = PillStyle.Brand, icon = StorrentIcons.Add)
         Box {
             RoundIconButton(StorrentIcons.More, "More", onClick = { moreOpen = true })
             StorrentMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
@@ -226,35 +227,6 @@ private fun TopBar(state: AppState, wide: Boolean) {
                 })
             }
         }
-    }
-}
-
-/** "Share" with the menu "Share a file" and "Share a folder". On narrow phones it is an icon button. */
-@Composable
-private fun ShareButton(wide: Boolean) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        if (wide) {
-            PillButton("Share", onClick = { open = true }, style = PillStyle.Outline, icon = StorrentIcons.Upload)
-        } else {
-            RoundIconButton(StorrentIcons.Upload, "Share", onClick = { open = true })
-        }
-        ShareMenu(expanded = open, onDismiss = { open = false })
-    }
-}
-
-@Composable
-fun ShareMenu(expanded: Boolean, onDismiss: () -> Unit) {
-    val platform = LocalPlatform.current
-    StorrentMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        StorrentMenuItem("Share a file", {
-            onDismiss()
-            platform.pickShareItem(isFolder = false)
-        }, icon = StorrentIcons.File)
-        StorrentMenuItem("Share a folder", {
-            onDismiss()
-            platform.pickShareItem(isFolder = true)
-        }, icon = StorrentIcons.Folder)
     }
 }
 
@@ -430,20 +402,14 @@ private fun SortControls(list: MainListState) {
     }
 }
 
-/** The empty list: what to do first. */
+/** The empty list. It has no buttons: the floating "Add or share" button is the one thing to tap. */
 @Composable
-private fun NoTorrents(state: AppState) {
-    var shareOpen by remember { mutableStateOf(false) }
+private fun NoTorrents() {
     EmptyMessage(
         title = "No torrents yet",
-        text = "Paste a magnet link in the search box, open one from your browser, or choose .torrent files.",
-    ) {
-        PillButton("Add torrent", onClick = { state.openAdd() }, style = PillStyle.Brand, icon = StorrentIcons.Add)
-        Box {
-            PillButton("Share files", onClick = { shareOpen = true }, style = PillStyle.Outline, icon = StorrentIcons.Upload)
-            ShareMenu(expanded = shareOpen, onDismiss = { shareOpen = false })
-        }
-    }
+        text = "Tap \u201cAdd or share\u201d to add a torrent or share your own files. "
+            + "You can also paste a magnet link in the search box, or open one from your browser.",
+    )
 }
 
 @Composable
@@ -457,7 +423,7 @@ private fun NothingMatches(onClear: () -> Unit) {
 }
 
 @Composable
-private fun EmptyMessage(title: String, text: String, buttons: @Composable () -> Unit) {
+private fun EmptyMessage(title: String, text: String, buttons: (@Composable () -> Unit)? = null) {
     Column(
         Modifier
             .fillMaxSize()
@@ -475,12 +441,14 @@ private fun EmptyMessage(title: String, text: String, buttons: @Composable () ->
             )
             Spacer(Modifier.height(Spacing.sm))
             Text(text, style = StorrentTheme.type.body, color = StorrentTheme.colors.mutedForeground, textAlign = TextAlign.Center)
-            Spacer(Modifier.height(Spacing.xl))
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
-                verticalArrangement = Arrangement.spacedBy(Spacing.sm),
-            ) {
-                buttons()
+            if (buttons != null) {
+                Spacer(Modifier.height(Spacing.xl))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm, Alignment.CenterHorizontally),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+                ) {
+                    buttons()
+                }
             }
         }
         Spacer(Modifier.height(64.dp))

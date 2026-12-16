@@ -92,6 +92,13 @@ class PhoneScreenshotTest(private val theme: ThemeChoice) {
     }
 
     @Test
+    fun mainAddOrShareOpen() {
+        start()
+        compose.onNode(hasTestTag("fab")).performClick()
+        shot("main_fab_open")
+    }
+
+    @Test
     fun mainSelection() {
         start()
         compose.onNode(hasTestTag("torrent:${DemoIds.ubuntu}")).performTouchInput { longClick() }

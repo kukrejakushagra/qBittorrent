@@ -22,9 +22,8 @@ package io.github.kukrejakushagra.storrent.ui.add
 import android.app.Application
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -61,7 +60,9 @@ class AddSheetTest {
         val engine = installFakes()
         val platform = TestPlatform()
         val state = compose.showApp(platform = platform)
-        compose.onNode(hasText("Add torrent") and hasClickAction()).performClick()
+        compose.onNode(hasTestTag("fab")).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasTestTag("fab:add")).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Paste a magnet link or choose .torrent files.").assertExists()
         compose.onNodeWithText("Paste a link to start").assertIsNotEnabled()
