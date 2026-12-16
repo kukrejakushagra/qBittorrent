@@ -56,6 +56,9 @@ internal interface SystemAccess {
 
     fun hasAllFilesAccess(): Boolean
 
+    /** True when sharing this item needs a copy first: no All files access, or no real path for the item. */
+    fun needsCopyForSharing(uri: Uri, isFolder: Boolean): Boolean = !hasAllFilesAccess()
+
     /** The real path of a folder picked with the system folder picker, or null when sTorrent cannot use it. */
     fun pathOfPickedFolder(treeUri: Uri): File?
 
@@ -94,6 +97,8 @@ internal class AndroidSystemAccess(private val context: Context) : SystemAccess 
     }
 
     override fun hasAllFilesAccess(): Boolean = Storage.hasAllFilesAccess(context)
+
+    override fun needsCopyForSharing(uri: Uri, isFolder: Boolean): Boolean = Storage.needsCopyForSharing(context, uri, isFolder)
 
     override fun pathOfPickedFolder(treeUri: Uri): File? = Storage.pathOfPickedFolder(context, treeUri)
 

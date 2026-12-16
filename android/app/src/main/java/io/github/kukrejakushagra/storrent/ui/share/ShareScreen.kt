@@ -142,8 +142,11 @@ fun ShareScreen(start: ShareStart, onClose: () -> Unit) {
     var progress by remember(start) { mutableFloatStateOf(0f) }
     var trackers by rememberSaveable(start) { mutableStateOf("") }
     var job by remember(start) { mutableStateOf<Job?>(null) }
-    // Without "All files access" libtorrent cannot read the picked item where it is, so it is copied first.
-    val copies = remember { !system.hasAllFilesAccess() }
+    // Without "All files access", or without a real path, libtorrent cannot read the picked item where it is,
+    // so it is copied first.
+    val copies = remember(start) {
+        if (start is ShareStart.NewItem) system.needsCopyForSharing(start.uri, start.isFolder) else !system.hasAllFilesAccess()
+    }
     val freeBytes = remember {
         if (copies) system.freeSpace(system.downloadDir(AppGraph.settings.settings.value.downloadDir)) else -1L
     }
