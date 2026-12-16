@@ -29,12 +29,15 @@
 #include "toastwidget.h"
 
 #include <algorithm>
+#include <utility>
 
+#include <QAbstractButton>
 #include <QAccessible>
+#include <QBoxLayout>
+#include <QEnterEvent>
 #include <QEvent>
 #include <QPainter>
 #include <QTimer>
-#include <QVBoxLayout>
 
 #include "gui/minimal/minimaltheme.h"
 #include "themedlabel.h"
@@ -44,6 +47,61 @@ namespace
     const int BOTTOM_MARGIN = 24;
     const int SIDE_MARGIN = 16;
     const int DURATION = 2600;  // milliseconds
+    const int ACTION_DURATION = 6000;  // milliseconds; the user needs time to read and to reach the button
+
+    // The button of a toast: bold, underlined text in the colour of the toast text.
+    class ToastActionButton final : public QAbstractButton
+    {
+    public:
+        explicit ToastActionButton(QWidget *parent)
+            : QAbstractButton(parent)
+        {
+            setCursor(Qt::PointingHandCursor);
+            setFocusPolicy(Qt::NoFocus);
+        }
+
+        QSize sizeHint() const override
+        {
+            return {(MinimalTheme::textWidth(textFont(), text()) + 16), 28};
+        }
+
+    protected:
+        void paintEvent([[maybe_unused]] QPaintEvent *event) override
+        {
+            QPainter painter {this};
+            painter.setRenderHint(QPainter::Antialiasing);
+            if (isDown() || underMouse())
+            {
+                painter.setPen(Qt::NoPen);
+                painter.setBrush(MinimalTheme::color(MinimalTheme::Background, (isDown() ? 0.24 : 0.14)));
+                painter.drawRoundedRect(QRectF(rect()), 8, 8);
+            }
+            painter.setFont(textFont());
+            painter.setPen(MinimalTheme::color(MinimalTheme::Background));
+            painter.drawText(rect(), Qt::AlignCenter, text());
+        }
+
+        void enterEvent(QEnterEvent *event) override
+        {
+            QAbstractButton::enterEvent(event);
+            update();
+        }
+
+        void leaveEvent(QEvent *event) override
+        {
+            QAbstractButton::leaveEvent(event);
+            update();
+        }
+
+    private:
+        static QFont textFont()
+        {
+            QFont font = MinimalTheme::font(MinimalTheme::FontRole::Button);
+            font.setWeight(QFont::DemiBold);
+            font.setUnderline(true);
+            return font;
+        }
+    };
 }
 
 ToastWidget::ToastWidget(QWidget *parent)
@@ -55,16 +113,30 @@ ToastWidget::ToastWidget(QWidget *parent)
     Q_ASSERT(parent);
 
     m_text->setColorToken(MinimalTheme::Background, 0.75);
+    m_actionButton = new ToastActionButton(this);
+    m_actionButton->hide();
 
-    auto *layout = new QVBoxLayout(this);
+    auto *textLayout = new QVBoxLayout;
+    textLayout->setContentsMargins(0, 0, 0, 0);
+    textLayout->setSpacing(2);
+    textLayout->addWidget(m_title);
+    textLayout->addWidget(m_text);
+
+    auto *layout = new QHBoxLayout(this);
     layout->setContentsMargins(18, 12, 18, 12);
-    layout->setSpacing(2);
-    layout->addWidget(m_title);
-    layout->addWidget(m_text);
+    layout->setSpacing(16);
+    layout->addLayout(textLayout, 1);
+    layout->addWidget(m_actionButton, 0, Qt::AlignVCenter);
 
     m_timer->setSingleShot(true);
-    m_timer->setInterval(DURATION);
     connect(m_timer, &QTimer::timeout, this, &QWidget::hide);
+    connect(m_actionButton, &QAbstractButton::clicked, this, [this]
+    {
+        const std::function<void ()> action = std::exchange(m_action, {});
+        hide();
+        if (action)
+            action();
+    });
 
     setAttribute(Qt::WA_TransparentForMouseEvents);
     parent->installEventFilter(this);
@@ -74,15 +146,32 @@ ToastWidget::ToastWidget(QWidget *parent)
 
 void ToastWidget::showMessage(const QString &title, const QString &text)
 {
+    present(title, text, {}, {});
+}
+
+void ToastWidget::showMessage(const QString &title, const QString &actionText, const std::function<void ()> &action)
+{
+    present(title, {}, actionText, action);
+}
+
+void ToastWidget::present(const QString &title, const QString &text, const QString &actionText, const std::function<void ()> &action)
+{
+    const bool hasAction = !actionText.isEmpty() && action;
     m_title->setText(title);
     m_text->setText(text);
     m_text->setVisible(!text.isEmpty());
+    m_action = hasAction ? action : std::function<void ()>();
+    m_actionButton->setText(actionText);
+    m_actionButton->setAccessibleName(actionText);
+    m_actionButton->setVisible(hasAction);
+    // Only a toast with a button takes clicks; the others let them through to what is below.
+    setAttribute(Qt::WA_TransparentForMouseEvents, !hasAction);
     setAccessibleName(text.isEmpty() ? title : (title + u". " + text));
 
     reposition();
-    show();
+    QWidget::show();
     raise();
-    m_timer->start();
+    m_timer->start(hasAction ? ACTION_DURATION : DURATION);
 
     QAccessibleEvent event {this, QAccessible::Alert};
     QAccessible::updateAccessibility(&event);

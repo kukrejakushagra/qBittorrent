@@ -54,6 +54,7 @@ namespace MinimalUtils
     SimpleState simpleState(BitTorrent::TorrentState state);
 
     // Reads everything a row needs from the torrent. The torrent must not be null.
+    // When no file is wanted and data is missing, the state is Downloading, not Seeding (see stateWithNothingWanted()).
     TorrentSummary summarize(const BitTorrent::Torrent *torrent);
 
     // File names (last part of each path) in the torrent's file order. Empty while the file list is unknown.

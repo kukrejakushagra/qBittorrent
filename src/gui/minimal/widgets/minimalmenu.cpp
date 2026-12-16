@@ -28,6 +28,7 @@
 
 #include "minimalmenu.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <QActionGroup>
@@ -89,6 +90,52 @@ void MinimalMenu::addLabel(const QString &text)
 
     auto *action = new QWidgetAction(this);
     action->setDefaultWidget(label);
+    action->setEnabled(false);
+    addAction(action);
+}
+
+void MinimalMenu::addHeader(const QString &text, const bool richText)
+{
+    const int maxTextWidth = 290;
+    const QMargins margins {ICON_LEFT, 6, TEXT_RIGHT, 6};
+
+    auto *label = new ThemedLabel({}, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, this);
+    label->setContentsMargins(margins);
+    label->setWordWrap(true);
+    if (richText)
+    {
+        label->setTextFormat(Qt::RichText);
+        // the name in <b> keeps the normal text colour
+        QString html = text;
+        html.replace(u"<b>"_s, u"<b style=\"color:%1\">"_s.arg(MinimalTheme::color(MinimalTheme::Foreground).name()));
+        label->setText(html);
+    }
+    else
+    {
+        // A long path has no spaces. A zero-width space after each separator lets the line break there.
+        QString breakable;
+        breakable.reserve(text.size() + 16);
+        for (const QChar c : text)
+        {
+            breakable.append(c);
+            if ((c == u'/') || (c == u'\\'))
+                breakable.append(QChar(0x200B));
+        }
+        label->setText(breakable);
+    }
+
+    const int textWidth = std::min(MinimalTheme::textWidth(label->font(), label->text()), maxTextWidth);
+    const int width = textWidth + margins.left() + margins.right();
+    label->setFixedWidth(width);
+    label->setFixedHeight(label->heightForWidth(width));
+    addWidget(label);
+}
+
+void MinimalMenu::addWidget(QWidget *widget)
+{
+    widget->setParent(this);
+    auto *action = new QWidgetAction(this);
+    action->setDefaultWidget(widget);
     action->setEnabled(false);
     addAction(action);
 }

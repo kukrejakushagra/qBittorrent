@@ -95,6 +95,15 @@ MinimalUtils::TorrentSummary MinimalUtils::summarize(const BitTorrent::Torrent *
     summary.peers = torrent->leechsCount();
     summary.totalPeers = torrent->totalLeechersCount();
     summary.isFinished = torrent->isFinished();
+    // With every file unticked the engine counts nothing as wanted. The progress then tells how much of
+    // the whole torrent is there.
+    if ((summary.wantedSize <= 0) && (summary.totalSize > 0) && torrent->hasMetadata() && (torrent->piecesCount() > 0))
+    {
+        summary.progress = static_cast<qreal>(torrent->piecesHave()) / torrent->piecesCount();
+        // The engine says "seeding" here even when data is missing.
+        const bool hasAllData = (torrent->piecesHave() >= torrent->piecesCount());
+        summary.state = stateWithNothingWanted(summary.state, true, hasAllData);
+    }
 
     if (engineState == BitTorrent::TorrentState::MissingFiles)
     {

@@ -255,6 +255,31 @@ namespace
         }
     };
 
+    // A box with a thin border around a short text, e.g. "No files are selected, so nothing downloads."
+    class NoticeBox final : public QWidget
+    {
+    public:
+        NoticeBox(DetailsWrapLabel *label, QWidget *parent)
+            : QWidget(parent)
+        {
+            label->setParent(this);
+            auto *layout = new QVBoxLayout(this);
+            layout->setContentsMargins(12, 8, 12, 8);
+            layout->addWidget(label);
+            MinimalTheme::follow(this);
+        }
+
+    protected:
+        void paintEvent([[maybe_unused]] QPaintEvent *event) override
+        {
+            QPainter painter {this};
+            painter.setRenderHint(QPainter::Antialiasing);
+            painter.setPen(QPen(MinimalTheme::color(MinimalTheme::Border), 1));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 12, 12);
+        }
+    };
+
     QLayout *inset(QWidget *widget)
     {
         auto *layout = new QHBoxLayout;
@@ -634,11 +659,35 @@ QWidget *DetailsPane::createFilesPage()
 {
     auto *page = new QWidget(this);
 
-    m_filesHint = createNoteLabel(page);
-    m_filesHint->setText(tr("Untick a file to skip it. Pick a file for its folder and priority."));
+    // "13 files in 5 folders · all selected, 1.2 GB" with "Restore my 12" and "Select none" on the right
+    m_filesHeader = new QWidget(page);
+    m_filesCountLabel = createNoteLabel(m_filesHeader);
+    m_filesCountLabel->setTabularFigures(true);
+    m_restoreButton = new PillButton({}, PillButton::Variant::Text, m_filesHeader);
+    m_restoreButton->setSize(PillButton::Size::Small);
+    m_restoreButton->hide();
+    m_selectAllButton = new PillButton(tr("Select all"), PillButton::Variant::Text, m_filesHeader);
+    m_selectAllButton->setSize(PillButton::Size::Small);
+    auto *headerLayout = new QHBoxLayout(m_filesHeader);
+    headerLayout->setContentsMargins(0, 0, 0, 0);
+    headerLayout->setSpacing(2);
+    headerLayout->addWidget(m_filesCountLabel, 1, Qt::AlignVCenter);
+    headerLayout->addWidget(m_restoreButton, 0, Qt::AlignVCenter);
+    headerLayout->addWidget(m_selectAllButton, 0, Qt::AlignVCenter);
+
+    m_noSelectionText = new DetailsWrapLabel(MinimalTheme::FontRole::Small, MinimalTheme::Foreground);
+    m_noSelectionNotice = new NoticeBox(m_noSelectionText, page);
+    m_noSelectionNotice->hide();
 
     m_fileList = new DetailsFileList(m_speedHistory, page);
     connect(m_fileList, &DetailsFileList::toastRequested, this, &DetailsPane::toastRequested);
+    connect(m_fileList, &DetailsFileList::undoToastRequested, this, &DetailsPane::undoToastRequested);
+    connect(m_fileList, &DetailsFileList::selectionChanged, this, &DetailsPane::refreshFilesHeader);
+    connect(m_selectAllButton, &QAbstractButton::clicked, m_fileList, &DetailsFileList::selectAllOrNone);
+    connect(m_restoreButton, &QAbstractButton::clicked, m_fileList, &DetailsFileList::restoreSelection);
+
+    // how the list works, under it
+    m_filesHint = createNoteLabel(page);
 
     m_noFilesLabel = createNoteLabel(page);
     m_noFilesLabel->setText(tr("The file list shows when sTorrent has the torrent details. This needs at least one peer."));
@@ -647,9 +696,11 @@ QWidget *DetailsPane::createFilesPage()
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(8);
-    layout->addLayout(inset(m_filesHint));
+    layout->addLayout(inset(m_filesHeader));
+    layout->addLayout(inset(m_noSelectionNotice));
     layout->addLayout(inset(m_noFilesLabel));
     layout->addWidget(m_fileList, 1);
+    layout->addLayout(inset(m_filesHint));
     layout->addStretch(0);
     return page;
 }
@@ -902,6 +953,40 @@ void DetailsPane::refreshFiles()
     m_noFilesLabel->setVisible(!hasFiles);
     if (hasFiles)
         m_fileList->refresh();
+    refreshFilesHeader();
+}
+
+void DetailsPane::refreshFilesHeader()
+{
+    const bool hasFiles = m_torrent && m_torrent->hasMetadata() && (m_fileList->fileCount() > 0);
+    const int fileCount = m_fileList->fileCount();
+    const int tickedCount = m_fileList->tickedCount();
+    const int restoreCount = m_fileList->restorableCount();
+
+    m_filesHeader->setVisible(hasFiles);
+    m_noSelectionNotice->setVisible(hasFiles && (tickedCount == 0));
+    if (!hasFiles)
+        return;
+
+    m_filesCountLabel->setText(MinimalUtils::filesHeaderText(fileCount, m_fileList->folderCount(), tickedCount, m_fileList->tickedSize()));
+    const QString selectText = MinimalUtils::selectAllText(fileCount, tickedCount);
+    if (m_selectAllButton->text() != selectText)
+    {
+        m_selectAllButton->setText(selectText);
+        m_selectAllButton->updateGeometry();
+    }
+    // The focus stays in the header when the button it is on goes away.
+    if ((restoreCount <= 0) && m_restoreButton->hasFocus())
+        m_selectAllButton->setFocus(Qt::OtherFocusReason);
+    m_restoreButton->setVisible(restoreCount > 0);
+    if (restoreCount > 0)
+    {
+        m_restoreButton->setText(MinimalUtils::restoreButtonText(restoreCount));
+        m_restoreButton->setToolTip(MinimalUtils::restoreButtonToolTip(restoreCount));
+        m_restoreButton->updateGeometry();
+    }
+    m_noSelectionText->setText(MinimalUtils::noFilesSelectedNotice(restoreCount));
+    m_filesHint->setText(MinimalUtils::filesHelpText(m_fileList->folderCount() > 0));
 }
 
 void DetailsPane::refreshTrackers()

@@ -28,6 +28,7 @@
 
 #pragma once
 
+#include <functional>
 #include <utility>
 
 #include <QDateTime>
@@ -96,6 +97,8 @@ signals:
     void addTrackersRequested(BitTorrent::Torrent *torrent, bool toAllTorrents);
     // The pane did something worth a toast, e.g. "Folder opened, file selected".
     void toastRequested(const QString &title, const QString &text);
+    // A toast with an "Undo" button, e.g. after "Select none" in the Files tab.
+    void undoToastRequested(const QString &title, const std::function<void ()> &undo);
     // The user picked another tab. The window can remember it.
     void currentTabChanged(DetailsPane::Tab tab);
 
@@ -114,6 +117,7 @@ private:
     void refreshHeader(const MinimalUtils::TorrentSummary &summary);
     void refreshOverview(const MinimalUtils::TorrentSummary &summary);
     void refreshFiles();
+    void refreshFilesHeader();
     void refreshTrackers();
     void fetchPeers();
     void showPeers(const QList<BitTorrent::PeerInfo> &peers);
@@ -150,6 +154,12 @@ private:
     DetailsWrapLabel *m_noChartLabel = nullptr;
 
     // Files
+    QWidget *m_filesHeader = nullptr;
+    DetailsWrapLabel *m_filesCountLabel = nullptr;
+    PillButton *m_restoreButton = nullptr;
+    PillButton *m_selectAllButton = nullptr;
+    QWidget *m_noSelectionNotice = nullptr;
+    DetailsWrapLabel *m_noSelectionText = nullptr;
     DetailsWrapLabel *m_filesHint = nullptr;
     DetailsFileList *m_fileList = nullptr;
     DetailsWrapLabel *m_noFilesLabel = nullptr;

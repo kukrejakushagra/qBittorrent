@@ -57,10 +57,13 @@ namespace
     {
         using BitTorrent::DownloadPriority;
         return {
-            {u"ubuntu-24.04.3-desktop-amd64.iso"_s, 5'800'000'000, 0.28, DownloadPriority::Normal, wave(1'900'000, 0.4)},
-            {u"docs\\A very long file name that needs two lines to show all of it (final version).pdf"_s, 60'000'000, 1, DownloadPriority::High, QList<qint64>(60, 0)},
-            {u"SHA256SUMS"_s, 10'240, 0, DownloadPriority::Ignored, QList<qint64>(60, 0)},
-            {u"extras\\wallpapers.zip"_s, 734'003'200, 0.64, DownloadPriority::Maximum, wave(640'000, 1.7)}
+            {u"Week 01 - Welcome/Lecture 01.mp4"_s, 432'013'312, 1, DownloadPriority::High, QList<qint64>(60, 0)},
+            {u"Week 01 - Welcome/Slides 01.pdf"_s, 3'145'728, 1, DownloadPriority::High, QList<qint64>(60, 0)},
+            {u"Week 02 - Variables/Exercises/exercise-1.py"_s, 2'048, 0, DownloadPriority::Normal, QList<qint64>(60, 0)},
+            {u"Week 02 - Variables/Exercises/exercise-2.py"_s, 3'072, 0, DownloadPriority::Ignored, QList<qint64>(60, 0)},
+            {u"Week 02 - Variables/Lecture 02 with a very long name that needs two lines to show all of it.mp4"_s, 417'333'248, 0.37, DownloadPriority::Maximum, wave(1'900'000, 0.4)},
+            {u"Week 02 - Variables/Slides 02.pdf"_s, 2'097'152, 0.64, DownloadPriority::Normal, wave(640'000, 1.7)},
+            {u"README.txt"_s, 10'240, 0, DownloadPriority::Ignored, QList<qint64>(60, 0)}
         };
     }
 
@@ -88,12 +91,19 @@ namespace
         idle->setValues(QList<qint64>(60, 0));
         layout->addWidget(Gallery::row({busy, idle}, page));
 
-        layout->addWidget(Gallery::heading(u"DetailsFileList: first row open"_s, page));
+        layout->addWidget(Gallery::heading(u"DetailsFileList: folders, \"Exercises\" open"_s, page));
         auto *files = new DetailsFileList(nullptr, page);
         files->setSampleFiles(sampleFiles(), true);
-        files->setExpandedRow(0);
-        files->setFixedHeight(360);
+        files->setFolderOpen(u"Week 02 - Variables/Exercises"_s, true);
+        files->setFixedHeight(560);
         layout->addWidget(files);
+
+        layout->addWidget(Gallery::heading(u"DetailsFileList: pick mode (add dialog)"_s, page));
+        auto *pick = new DetailsFileList(nullptr, page);
+        pick->setPickFiles({u"Disc 1/01 Intro.flac"_s, u"Disc 1/02 Theme.flac"_s, u"Disc 2/01 Outro.flac"_s, u"cover.jpg"_s}
+                , {31'457'280, 41'943'040, 28'311'552, 524'288});
+        pick->setFixedHeight(300);
+        layout->addWidget(pick);
 
         layout->addWidget(Gallery::heading(u"DetailsRowList: peers"_s, page));
         auto *peers = new DetailsRowList(page);

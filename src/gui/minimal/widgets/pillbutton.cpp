@@ -141,6 +141,11 @@ void PillButton::paintEvent([[maybe_unused]] QPaintEvent *event)
         foreground = MinimalTheme::color(MinimalTheme::BrandForeground);
         filled = true;
         break;
+    case Variant::Text:
+        foreground = MinimalTheme::color(MinimalTheme::Brand);
+        if (pressed || hovered)
+            background = pressed ? MinimalTheme::mix(MinimalTheme::BrandSoft, MinimalTheme::Foreground, 0.06) : MinimalTheme::color(MinimalTheme::BrandSoft);
+        break;
     case Variant::Outline:
     case Variant::Ghost:
         foreground = MinimalTheme::color(m_danger ? MinimalTheme::DestructiveText : MinimalTheme::Foreground);
@@ -229,6 +234,9 @@ int PillButton::controlHeight() const
 
 int PillButton::horizontalPadding() const
 {
+    if (m_variant == Variant::Text)
+        return 8;
+
     switch (m_size)
     {
     case Size::Small:

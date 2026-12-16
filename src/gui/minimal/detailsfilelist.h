@@ -28,13 +28,18 @@
 
 #pragma once
 
+#include <functional>
+
 #include <QtTypes>
 #include <QHash>
 #include <QList>
 #include <QListView>
+#include <QPointer>
 #include <QStringList>
 
 #include "base/bittorrent/downloadpriority.h"
+#include "base/bittorrent/infohash.h"
+#include "minimalutils.h"
 #include "widgets/thinprogressbar.h"
 
 namespace BitTorrent
@@ -44,14 +49,17 @@ namespace BitTorrent
 
 class DetailsFileDelegate;
 class DetailsFileModel;
-class DetailsFilePanel;
+class Sparkline;
 class SpeedHistory;
 
-// The list of the Files tab. One row per file: a checkbox (ticked means download), a small picture of the kind
-// of file, the name, a line such as "1.1 GB · 28% · 1.9 MB/s", a thin bar while the file is partly there,
-// and a "More" button that shows while the row is hovered or has the keyboard focus (a right click opens
-// the same menu). A click on a row opens it in place and shows the speed of the last minute, the full path,
-// the priority and the buttons "Open folder" and "Open file".
+// The list of the Files tab, as a tree of folders. A folder row has a checkbox (ticked, unticked or mixed),
+// a folder picture, the name, a line such as "2 files · 415 MB · Done", a thin bar while it is partly there,
+// and a chevron; a click opens or closes it in place. A file row has a checkbox, a small picture of the kind
+// of file, the name, a line such as "1.1 GB · 28% · 1.9 MB/s" and a thin bar while the file is partly there.
+// A "High", "First" or "Mixed" badge comes before the line when the priority is not Normal.
+// A click on a file, the "More" button (shown while the row is hovered or has the keyboard focus) and a right
+// click open a menu with the priority and more. A torrent without folders shows a plain list of its files.
+// In the pick mode (the add dialog) the list has only the checkboxes: no menus, no badges, no progress.
 // Rows are painted by a delegate, so a torrent with thousands of files costs no more than a small one.
 class DetailsFileList final : public QListView
 {
@@ -62,7 +70,7 @@ public:
     // What the list shows when it has no torrent. The gallery uses it.
     struct SampleFile
     {
-        QString name;
+        QString name;  // the path inside the torrent, with "/"
         qint64 size = 0;
         qreal progress = 0;
         BitTorrent::DownloadPriority priority = BitTorrent::DownloadPriority::Normal;
@@ -78,12 +86,26 @@ public:
     void reloadFiles();
     // Reads progress, priorities and speeds again. Call it once per second while the list is visible.
     void refresh();
-    int fileCount() const;
 
     void setSampleFiles(const QList<SampleFile> &files, bool showSpeed);
-    // Opens the given row in place; -1 closes the open row.
-    void setExpandedRow(int row);
-    int expandedRow() const;
+    // The pick mode, for a torrent that is not added yet: checkboxes only. Every file starts ticked.
+    void setPickFiles(const QStringList &paths, const QList<qint64> &sizes);
+    // The ticks, one per file.
+    QList<bool> wantedFiles() const;
+
+    int fileCount() const;
+    int folderCount() const;
+    int tickedCount() const;
+    qint64 tickedSize() const;
+    // How many files "Restore my N" brings back; 0 hides the button.
+    int restorableCount() const;
+
+    // "Select all" or "Select none", as the header of the list says.
+    void selectAllOrNone();
+    // "Restore my N": the user's own pick from before "Select all" comes back.
+    void restoreSelection();
+    // Opens or closes a folder, by its path inside the torrent ("Week 02/Exercises").
+    void setFolderOpen(const QString &path, bool open);
 
     // The list asks for this height at most. It scrolls when its rows need more. The default is 356.
     void setPreferredMaximumHeight(int height);
@@ -93,11 +115,15 @@ public:
 
 signals:
     void toastRequested(const QString &title, const QString &text);
+    // A toast with an "Undo" button. `undo` puts the ticks back; it is safe to call after the list changed.
+    void undoToastRequested(const QString &title, const std::function<void ()> &undo);
+    // The ticks changed, or the list shows other files. The header above the list needs an update.
+    void selectionChanged();
+    // The rows need more or less room, e.g. a folder was opened.
+    void contentHeightChanged();
 
 protected:
     void updateGeometries() override;
-    void scrollContentsBy(int dx, int dy) override;
-    void resizeEvent(QResizeEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
@@ -110,41 +136,95 @@ protected:
 
 private:
     friend class DetailsFileDelegate;
+    friend class DetailsFileModel;
 
+    // The parts of one row, in viewport coordinates.
+    struct RowParts
+    {
+        QRectF head;  // the row without the gap under it, from its indent to the right end
+        QRectF box;
+        QRectF tile;
+        QRectF name;
+        QRectF note;
+        QRectF badge;  // empty when there is no badge
+        QRectF bar;  // empty when there is no bar
+        QRectF more;  // empty in the pick mode
+        QRectF chevron;  // empty for a file
+    };
+
+    // What the list keeps for each torrent while the app runs.
+    struct Memory
+    {
+        QHash<QString, bool> openState;  // folders the user opened or closed, by path
+        QList<bool> savedPick;  // the user's own pick before "Select all"
+        QHash<int, BitTorrent::DownloadPriority> priorityBeforeSkip;  // by file index
+    };
+
+    bool isPickMode() const;
+    bool isRowValid(int row) const;
+    MinimalUtils::FileTreeRow treeRow(int row) const;
     int rowWidth() const;
-    int nameWidth() const;
+    int nameWidth(int row) const;
     int nameLines(int row) const;
     bool hasBar(int row) const;
     int headHeight(int row) const;
-    QRect moreRect(const QRect &headRect) const;
-    bool isOnMore(int row, const QPoint &pos) const;
-    int panelHeight() const;
     int rowHeight(int row) const;
-    bool isSkipped(int row) const;
-    bool isComplete(int row) const;
-    QString fullPath(int row) const;
-    QList<qint64> history(int row) const;
+    RowParts rowParts(int row) const;
+    RowParts rowParts(int row, const QRect &rowRect) const;
+    // The row under `pos` when `pos` is on its head; -1 otherwise.
+    int headRowAt(const QPoint &pos) const;
+    bool isOnBox(int row, const QPoint &pos) const;
+    bool isOnMore(int row, const QPoint &pos) const;
+    bool isFolderOpen(int folder) const;
+    MinimalUtils::FolderSummary folderSummary(int folder) const;
+    MinimalUtils::PriorityBadge rowBadge(int row) const;
+    QString rowName(int row) const;
+    QString rowNote(int row, bool *isDone) const;
+    bool isSkipped(int file) const;
+    bool isComplete(int file) const;
+    QString filePath(int file) const;
+    QString folderPath(int folder) const;
+    QList<qint64> history(int file) const;
+    Memory &memory();
+    const Memory &memory() const;
 
-    void toggleSkipped(int row);
-    void setPriority(int row, BitTorrent::DownloadPriority priority);
-    void openFolder(int row);
-    void openFile(int row);
+    void rebuildRows();
+    void updateSummaries();
+    // Writes new priorities for all files, to the torrent or to the sample.
+    void applyPriorities(const QList<BitTorrent::DownloadPriority> &priorities);
+    // The priorities with the given ticks; a file that is ticked again gets back the priority it had.
+    QList<BitTorrent::DownloadPriority> withTicks(const QList<int> &files, bool ticked);
+    void setWanted(const QList<bool> &wanted);
+    void applyUndo(const BitTorrent::TorrentID &torrentId, const QList<bool> &wanted);
+    void requestUndoToast(const QString &title, const QList<bool> &before);
+
+    void toggleRow(int row);
+    void toggleFolderOpen(int folder);
+    void setFilePriority(int file, BitTorrent::DownloadPriority priority);
+    void setFolderPriority(int folder, BitTorrent::DownloadPriority priority);
+    void openFolderOf(int file);
+    void showFolder(int folder);
+    void openFile(int file);
+    void activateRow(int row, const QPoint &globalPos);
     // With alignEnd the menu ends at globalPos instead of starting there.
     void showMenu(int row, const QPoint &globalPos, bool alignEnd = false);
+    void showFileMenu(int file, const QPoint &globalPos, bool alignEnd);
+    void showFolderMenu(int folder, const QPoint &globalPos, bool alignEnd);
+    void updateMenuGraph();
     void relayout();
-    void placePanel();
-    void updatePanel();
     void setHoveredRow(int row);
 
     SpeedHistory *m_speedHistory = nullptr;
     BitTorrent::Torrent *m_torrent = nullptr;
     DetailsFileModel *m_model = nullptr;
-    DetailsFilePanel *m_panel = nullptr;
-    QHash<int, BitTorrent::DownloadPriority> m_priorityBeforeSkip;
-    int m_expandedRow = -1;
+    QHash<BitTorrent::TorrentID, Memory> m_memories;
+    Memory m_sampleMemory;
+    QPointer<Sparkline> m_menuGraph;
+    int m_menuGraphFile = -1;
     int m_hoveredRow = -1;
     int m_pressedRow = -1;
     bool m_moreHovered = false;
+    bool m_pickMode = false;
     ProgressTone m_barTone = ProgressTone::Brand;
     int m_contentHeight = 0;
     int m_preferredMaximumHeight = 356;

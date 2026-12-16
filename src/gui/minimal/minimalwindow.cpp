@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <functional>
 
 #include <QActionGroup>
 #include <QApplication>
@@ -1090,6 +1091,10 @@ void MinimalWindow::connectHelpers()
         addTrackers((torrent ? QList<BitTorrent::Torrent *> {torrent} : QList<BitTorrent::Torrent *> {}), toAllTorrents);
     });
     connect(m_details, &DetailsPane::toastRequested, this, &MinimalWindow::showToast);
+    connect(m_details, &DetailsPane::undoToastRequested, this, [this](const QString &title, const std::function<void ()> &undo)
+    {
+        m_toast->showMessage(title, tr("Undo"), undo);
+    });
 
     // tray and mini view
     connect(m_tray, &MinimalTray::openRequested, this, &MinimalWindow::activate);

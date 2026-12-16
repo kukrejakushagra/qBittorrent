@@ -34,14 +34,11 @@
 #include <QCoreApplication>
 #include <QFileDialog>
 #include <QHBoxLayout>
-#include <QKeyEvent>
 #include <QLineEdit>
-#include <QListWidget>
 #include <QPainter>
 #include <QScreen>
 #include <QSignalBlocker>
 #include <QStyle>
-#include <QStyledItemDelegate>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -50,6 +47,7 @@
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/torrentinfo.h"
 #include "base/global.h"
+#include "gui/minimal/detailsfilelist.h"
 #include "gui/minimal/minimaltheme.h"
 #include "gui/minimal/minimalutils.h"
 #include "gui/minimal/torrentadder.h"
@@ -59,15 +57,8 @@
 
 namespace
 {
-    // The size of a file in bytes, stored with each row of the file list.
-    const int SIZE_ROLE = Qt::UserRole;
-
-    // Row of the file list: a check box, the file name and its size below the name.
-    const int FILE_ROW_HEIGHT = 46;
-    const int FILE_ROW_CONTENT_HEIGHT = 36;
-    const int CHECK_BOX_SIZE = 16;
-    const int CHECK_BOX_GAP = 10;
-    const int MAX_VISIBLE_FILE_ROWS = 5;
+    // The file list shows this many rows before it scrolls.
+    const int FILE_LIST_MAX_HEIGHT = 5 * 54;
 
     // A long path has no spaces. This lets a label break it after each folder name.
     QString breakable(const QString &path)
@@ -82,75 +73,6 @@ namespace
         }
         return result;
     }
-
-    class FileRowDelegate final : public QStyledItemDelegate
-    {
-    public:
-        using QStyledItemDelegate::QStyledItemDelegate;
-
-        QSize sizeHint([[maybe_unused]] const QStyleOptionViewItem &option, [[maybe_unused]] const QModelIndex &index) const override
-        {
-            return {100, FILE_ROW_HEIGHT};
-        }
-
-        void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override
-        {
-            painter->save();
-            painter->setRenderHint(QPainter::Antialiasing);
-
-            const QRect content {(option.rect.left() + 2), (option.rect.top() + ((FILE_ROW_HEIGHT - FILE_ROW_CONTENT_HEIGHT) / 2))
-                , (option.rect.width() - 4), FILE_ROW_CONTENT_HEIGHT};
-
-            // The check box is drawn by the style, so it looks like every other check box.
-            QStyleOptionViewItem boxOption = option;
-            boxOption.rect = QRect(content.left(), (content.top() + 2), CHECK_BOX_SIZE, CHECK_BOX_SIZE);
-            boxOption.state &= ~(QStyle::State_On | QStyle::State_Off | QStyle::State_HasFocus | QStyle::State_Selected);
-            boxOption.state |= (index.data(Qt::CheckStateRole).toInt() == Qt::Checked) ? QStyle::State_On : QStyle::State_Off;
-            const QWidget *widget = option.widget;
-            QStyle *style = widget ? widget->style() : nullptr;
-            if (style)
-                style->drawPrimitive(QStyle::PE_IndicatorItemViewItemCheck, &boxOption, painter, widget);
-
-            const int textLeft = content.left() + CHECK_BOX_SIZE + CHECK_BOX_GAP;
-            const int textWidth = content.right() - textLeft - 4;
-
-            const QFont nameFont = MinimalTheme::font(MinimalTheme::FontRole::BodyMedium);
-            painter->setFont(nameFont);
-            painter->setPen(MinimalTheme::color(MinimalTheme::Foreground));
-            painter->drawText(QRect(textLeft, content.top(), textWidth, 20), (Qt::AlignLeft | Qt::AlignVCenter)
-                    , QFontMetrics(nameFont).elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideMiddle, textWidth));
-
-            painter->setFont(MinimalTheme::font(MinimalTheme::FontRole::Small, true));
-            painter->setPen(MinimalTheme::color(MinimalTheme::MutedForeground));
-            painter->drawText(QRect(textLeft, (content.top() + 20), textWidth, 16), (Qt::AlignLeft | Qt::AlignVCenter)
-                    , MinimalUtils::formatSize(index.data(SIZE_ROLE).toLongLong()));
-
-            if (option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange))
-                MinimalTheme::paintFocusRing(painter, QRectF(option.rect).adjusted(0, 2, 0, -2), 10);
-
-            painter->restore();
-        }
-
-        bool editorEvent(QEvent *event, QAbstractItemModel *model, [[maybe_unused]] const QStyleOptionViewItem &option
-                , const QModelIndex &index) override
-        {
-            // A click anywhere on the row, or the space bar, ticks or clears the box.
-            bool toggle = false;
-            if (event->type() == QEvent::MouseButtonRelease)
-                toggle = (static_cast<QMouseEvent *>(event)->button() == Qt::LeftButton);
-            else if (event->type() == QEvent::KeyPress)
-                toggle = (static_cast<QKeyEvent *>(event)->key() == Qt::Key_Space);
-            else if (event->type() == QEvent::MouseButtonDblClick)
-                return true;
-
-            if (!toggle)
-                return false;
-
-            const bool checked = (index.data(Qt::CheckStateRole).toInt() == Qt::Checked);
-            model->setData(index, (checked ? Qt::Unchecked : Qt::Checked), Qt::CheckStateRole);
-            return true;
-        }
-    };
 
     // A thin line between two parts of the dialog.
     class Separator final : public QWidget
@@ -184,7 +106,7 @@ MinimalAddTorrentDialog::MinimalAddTorrentDialog(const Path &defaultSavePath, QW
     , m_details {new QWidget(this)}
     , m_savePathLabel {new ThemedLabel({}, MinimalTheme::FontRole::Mono, MinimalTheme::Foreground, this)}
     , m_filesHeading {new ThemedLabel(tr("Files in this torrent").toUpper(), MinimalTheme::FontRole::SmallMedium, MinimalTheme::MutedForeground, this)}
-    , m_fileList {new QListWidget(this)}
+    , m_fileList {new DetailsFileList(nullptr, this)}
     , m_waiting {new QWidget(this)}
     , m_noteLabel {new ThemedLabel({}, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, this)}
 {
@@ -250,15 +172,9 @@ MinimalAddTorrentDialog::MinimalAddTorrentDialog(const Path &defaultSavePath, QW
     headingFont.setLetterSpacing(QFont::AbsoluteSpacing, 0.3);
     m_filesHeading->setFont(headingFont);
 
-    m_fileList->setItemDelegate(new FileRowDelegate(m_fileList));
-    m_fileList->setFrameShape(QFrame::NoFrame);
-    m_fileList->setSelectionMode(QAbstractItemView::NoSelection);
-    m_fileList->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_fileList->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-    m_fileList->setUniformItemSizes(true);
+    // The same folders as in the Files tab, with checkboxes only: whole folders can be skipped before adding.
     m_fileList->setAccessibleName(tr("Files in this torrent"));
-    m_fileList->viewport()->setAutoFillBackground(false);
-    MinimalTheme::follow(m_fileList->viewport());
+    m_fileList->setPreferredMaximumHeight(FILE_LIST_MAX_HEIGHT);
 
     auto *waitingLabel = new ThemedLabel(tr("Getting the file list"), MinimalTheme::FontRole::Body, MinimalTheme::Foreground, m_waiting);
     auto *waitingBar = new ThinProgressBar(m_waiting);
@@ -289,7 +205,8 @@ MinimalAddTorrentDialog::MinimalAddTorrentDialog(const Path &defaultSavePath, QW
     connect(m_magnetEdit, &QLineEdit::textChanged, this, &MinimalAddTorrentDialog::handleMagnetTextChanged);
     connect(m_chooseButton, &QAbstractButton::clicked, this, &MinimalAddTorrentDialog::chooseFiles);
     connect(changeButton, &QAbstractButton::clicked, this, &MinimalAddTorrentDialog::chooseSavePath);
-    connect(m_fileList, &QListWidget::itemChanged, this, &MinimalAddTorrentDialog::updateState);
+    connect(m_fileList, &DetailsFileList::selectionChanged, this, &MinimalAddTorrentDialog::updateState);
+    connect(m_fileList, &DetailsFileList::contentHeightChanged, this, &MinimalAddTorrentDialog::scheduleFit);
     if (const BitTorrent::Session *session = BitTorrent::Session::instance())
         connect(session, &BitTorrent::Session::metadataDownloaded, this, &MinimalAddTorrentDialog::handleMetadataDownloaded);
 
@@ -339,16 +256,13 @@ void MinimalAddTorrentDialog::accept()
     if (hasFileList)
     {
         bytes = selectedBytes();
-        const int count = m_fileList->count();
+        const QList<bool> wantedFiles = m_fileList->wantedFiles();
         // The priorities are sent only when a file is skipped. Without them the engine downloads everything.
-        if (selectedFileCount() < count)
+        if (selectedFileCount() < wantedFiles.size())
         {
-            params.filePriorities.reserve(count);
-            for (int i = 0; i < count; ++i)
-            {
-                const bool wanted = (m_fileList->item(i)->checkState() == Qt::Checked);
+            params.filePriorities.reserve(wantedFiles.size());
+            for (const bool wanted : wantedFiles)
                 params.filePriorities.append(wanted ? BitTorrent::DownloadPriority::Normal : BitTorrent::DownloadPriority::Ignored);
-            }
         }
     }
 
@@ -453,7 +367,7 @@ void MinimalAddTorrentDialog::setDescriptor(const BitTorrent::TorrentDescriptor 
     cancelMetadataDownload();
     m_descriptor = descriptor;
     m_alreadyInList = false;
-    m_fileList->clear();
+    m_fileList->setPickFiles({}, {});
 
     BitTorrent::Session *session = BitTorrent::Session::instance();
     if (session && session->findTorrent(descriptor.infoHash()))
@@ -478,7 +392,7 @@ void MinimalAddTorrentDialog::clearSource()
     cancelMetadataDownload();
     m_descriptor.reset();
     m_alreadyInList = false;
-    m_fileList->clear();
+    m_fileList->setPickFiles({}, {});
 }
 
 void MinimalAddTorrentDialog::handleMetadataDownloaded(const BitTorrent::TorrentInfo &info)
@@ -523,20 +437,20 @@ void MinimalAddTorrentDialog::showFiles()
 {
     const BitTorrent::TorrentInfo &info = *m_descriptor->info();
 
-    // A torrent with several files keeps them in one folder. The folder name is the same on every line, so it is left out.
+    // A torrent with several files keeps them in one folder. The list does not show that folder.
     PathList paths = info.filePaths();
     Path::stripRootFolder(paths);
 
-    const QSignalBlocker blocker {m_fileList};
-    m_fileList->clear();
+    QStringList names;
+    QList<qint64> sizes;
+    names.reserve(paths.size());
+    sizes.reserve(paths.size());
     for (int i = 0; i < info.filesCount(); ++i)
     {
-        auto *item = new QListWidgetItem(paths.at(i).toString(), m_fileList);
-        item->setFlags(Qt::ItemIsEnabled | Qt::ItemIsUserCheckable);
-        item->setCheckState(Qt::Checked);
-        item->setData(SIZE_ROLE, info.fileSize(i));
+        names.append(paths.at(i).data());
+        sizes.append(info.fileSize(i));
     }
-    m_fileList->setFixedHeight(std::min(static_cast<int>(m_fileList->count()), MAX_VISIBLE_FILE_ROWS) * FILE_ROW_HEIGHT);
+    m_fileList->setPickFiles(names, sizes);
 }
 
 void MinimalAddTorrentDialog::updateState()
@@ -637,23 +551,10 @@ void MinimalAddTorrentDialog::updateIcons()
 
 int MinimalAddTorrentDialog::selectedFileCount() const
 {
-    int count = 0;
-    for (int i = 0; i < m_fileList->count(); ++i)
-    {
-        if (m_fileList->item(i)->checkState() == Qt::Checked)
-            ++count;
-    }
-    return count;
+    return m_fileList->tickedCount();
 }
 
 qint64 MinimalAddTorrentDialog::selectedBytes() const
 {
-    qint64 bytes = 0;
-    for (int i = 0; i < m_fileList->count(); ++i)
-    {
-        const QListWidgetItem *item = m_fileList->item(i);
-        if (item->checkState() == Qt::Checked)
-            bytes += item->data(SIZE_ROLE).toLongLong();
-    }
-    return bytes;
+    return m_fileList->tickedSize();
 }

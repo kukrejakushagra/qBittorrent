@@ -45,7 +45,8 @@ public:
         Outline,
         Ghost,
         Destructive,
-        Brand
+        Brand,
+        Text  // brand-coloured text without a border, for small actions next to a line of text
     };
 
     enum class Size

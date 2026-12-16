@@ -530,6 +530,279 @@ private slots:
         QCOMPARE(resumeManyText(3), u"Resume 3 torrents"_s);
         QCOMPARE(removeManyText(3), u"Remove 3 torrents"_s);
     }
+
+    void testCompareNames() const
+    {
+        QVERIFY(compareNames(u"Week 2"_s, u"Week 10"_s) < 0);
+        QVERIFY(compareNames(u"Week 10"_s, u"Week 2"_s) > 0);
+        QVERIFY(compareNames(u"week 02"_s, u"Week 2"_s) != 0);
+        QVERIFY(compareNames(u"apple"_s, u"Banana"_s) < 0);
+        QVERIFY(compareNames(u"file-9.bin"_s, u"file-10.bin"_s) < 0);
+        QVERIFY(compareNames(u"a"_s, u"ab"_s) < 0);
+        QCOMPARE(compareNames(u"same"_s, u"same"_s), 0);
+    }
+
+    void testBuildFileTree() const
+    {
+        const QStringList paths
+        {
+            u"Week 10/Notes.txt"_s,
+            u"Week 2/Exercises/exercise-2.py"_s,
+            u"README.md"_s,
+            u"Week 2/Lecture 02.mp4"_s,
+            u"Week 2/Exercises/exercise-1.py"_s,
+            u"Week 2/Exercises/Deep/x.bin"_s,
+            u"About.txt"_s
+        };
+        const FileTree tree = buildFileTree(paths);
+
+        QCOMPARE(tree.folderCount(), 4);
+        QVERIFY(tree.hasFolders());
+        QCOMPARE(tree.fileNames.at(1), u"exercise-2.py"_s);
+        QCOMPARE(tree.folders.at(0).fileCount, 7);
+
+        // the root: folders sorted by name ("Week 2" before "Week 10"), then the files sorted by name
+        const FileTree::Folder &root = tree.folders.at(0);
+        QCOMPARE(root.folders.size(), 2);
+        QCOMPARE(tree.folders.at(root.folders.at(0)).name, u"Week 2"_s);
+        QCOMPARE(tree.folders.at(root.folders.at(1)).name, u"Week 10"_s);
+        QCOMPARE(root.files, (QList<int> {6, 2}));
+
+        const int week2 = tree.folderByPath(u"Week 2"_s);
+        const int exercises = tree.folderByPath(u"Week 2/Exercises"_s);
+        const int deep = tree.folderByPath(u"Week 2/Exercises/Deep"_s);
+        QVERIFY(week2 > 0);
+        QVERIFY(exercises > 0);
+        QCOMPARE(tree.folderByPath(u"nothing"_s), -1);
+        QCOMPARE(tree.folders.at(week2).depth, 0);
+        QCOMPARE(tree.folders.at(exercises).depth, 1);
+        QCOMPARE(tree.folders.at(deep).depth, 2);
+        QCOMPARE(tree.folders.at(deep).parent, exercises);
+        QCOMPARE(tree.folders.at(exercises).name, u"Exercises"_s);
+        QCOMPARE(tree.folders.at(week2).fileCount, 4);
+        QCOMPARE(tree.folders.at(exercises).fileCount, 3);
+        QCOMPARE(tree.folders.at(exercises).files, (QList<int> {4, 1}));
+        QCOMPARE(tree.fileFolder.at(5), deep);
+        // in the order of the tree: sub-folders first
+        QCOMPARE(tree.filesIn(week2), (QList<int> {5, 4, 1, 3}));
+        QCOMPARE(tree.filesIn(0).size(), 7);
+        QVERIFY(tree.filesIn(99).isEmpty());
+
+        // a torrent without folders
+        const FileTree flat = buildFileTree({u"b.iso"_s, u"a.txt"_s});
+        QVERIFY(!flat.hasFolders());
+        QCOMPARE(flat.folderCount(), 0);
+        QCOMPARE(treeRows(flat, {}), (QList<FileTreeRow> {{false, 1, 0}, {false, 0, 0}}));
+    }
+
+    void testTreeRows() const
+    {
+        const FileTree tree = buildFileTree({u"A/a1.txt"_s, u"A/Sub/s1.txt"_s, u"B/b1.txt"_s, u"top.txt"_s});
+        const int a = tree.folderByPath(u"A"_s);
+        const int sub = tree.folderByPath(u"A/Sub"_s);
+        const int b = tree.folderByPath(u"B"_s);
+
+        // top-level folders start open, deeper ones closed
+        QVERIFY(startsOpen(tree, a));
+        QVERIFY(!startsOpen(tree, sub));
+        QVERIFY(!startsOpen(tree, 0));
+        QCOMPARE(treeRows(tree, {}), (QList<FileTreeRow> {
+            {true, a, 0}, {true, sub, 1}, {false, 0, 1},
+            {true, b, 0}, {false, 2, 1},
+            {false, 3, 0}}));
+
+        // what the user opened and closed wins
+        const QHash<QString, bool> state {{u"A"_s, false}, {u"A/Sub"_s, true}};
+        QCOMPARE(treeRows(tree, state), (QList<FileTreeRow> {
+            {true, a, 0},
+            {true, b, 0}, {false, 2, 1},
+            {false, 3, 0}}));
+        const QHash<QString, bool> subOpen {{u"A/Sub"_s, true}};
+        QCOMPARE(treeRows(tree, subOpen).at(2), (FileTreeRow {false, 1, 2}));
+
+        // a big top-level folder starts closed
+        QStringList many;
+        for (int i = 0; i < 21; ++i)
+            many.append(u"Big/f%1.bin"_s.arg(i));
+        const FileTree bigTree = buildFileTree(many);
+        QVERIFY(!startsOpen(bigTree, 1));
+        QCOMPARE(treeRows(bigTree, {}).size(), 1);
+    }
+
+    void testTickState() const
+    {
+        using P = FilePriority;
+        const QList<P> priorities {P::Normal, P::Skipped, P::High, P::Skipped};
+        QCOMPARE(tickState({0, 2}, priorities), TickState::On);
+        QCOMPARE(tickState({1, 3}, priorities), TickState::Off);
+        QCOMPARE(tickState({0, 1}, priorities), TickState::Mixed);
+        QCOMPARE(tickState({}, priorities), TickState::Off);
+    }
+
+    void testCommonPriority() const
+    {
+        using P = FilePriority;
+        const QList<P> priorities {P::High, P::High, P::Skipped, P::First, P::Normal};
+        QCOMPARE(commonPriority({0, 1}, priorities), PriorityBadge::High);
+        // skipped files do not count
+        QCOMPARE(commonPriority({0, 1, 2}, priorities), PriorityBadge::High);
+        QCOMPARE(commonPriority({3}, priorities), PriorityBadge::First);
+        QCOMPARE(commonPriority({4}, priorities), PriorityBadge::None);
+        QCOMPARE(commonPriority({2}, priorities), PriorityBadge::None);
+        QCOMPARE(commonPriority({0, 3}, priorities), PriorityBadge::Mixed);
+        QCOMPARE(commonPriority({0, 4}, priorities), PriorityBadge::Mixed);
+
+        QCOMPARE(priorityBadgeText(PriorityBadge::High), u"High"_s);
+        QCOMPARE(priorityBadgeText(PriorityBadge::First), u"First"_s);
+        QCOMPARE(priorityBadgeText(PriorityBadge::Mixed), u"Mixed"_s);
+        QVERIFY(priorityBadgeText(PriorityBadge::None).isEmpty());
+        QCOMPARE(priorityBadgeToolTip(PriorityBadge::High), u"High priority"_s);
+        QCOMPARE(priorityBadgeToolTip(PriorityBadge::First), u"Downloads before the other files"_s);
+        QCOMPARE(priorityBadgeToolTip(PriorityBadge::Mixed), u"Files in this folder have different priorities"_s);
+
+        QCOMPARE(priorityMenuText(P::Normal), u"Normal priority"_s);
+        QCOMPARE(priorityMenuText(P::High), u"High priority"_s);
+        QCOMPARE(priorityMenuText(P::First), u"Download first"_s);
+        QCOMPARE(folderPriorityToastTitle(P::High, 5), u"High priority for 5 files"_s);
+        QCOMPARE(folderPriorityToastTitle(P::First, 5), u"Download first for 5 files"_s);
+        QCOMPARE(folderPriorityToastTitle(P::Normal, 1), u"Normal priority for 1 file"_s);
+
+        QCOMPARE(folderPriorityNote(5, 5), u"Priority for all 5 files in it"_s);
+        QCOMPARE(folderPriorityNote(1, 1), u"Priority for the file in it"_s);
+        QCOMPARE(folderPriorityNote(3, 5), u"Priority for the 3 selected files in it"_s);
+        QCOMPARE(folderPriorityNote(0, 5), u"Select files in this folder to set a priority"_s);
+    }
+
+    void testFolderSummary() const
+    {
+        using P = FilePriority;
+        const QList<qint64> sizes {100 * MB, 300 * MB, 15 * MB, 0};
+        const QList<P> priorities {P::Normal, P::High, P::Skipped, P::Normal};
+
+        // half of the ticked bytes are there
+        const FolderSummary partly = summarizeFolder({0, 1, 2}, sizes, priorities, {1, (1.0 / 3), 0.2});
+        QCOMPARE(partly.fileCount, 3);
+        QCOMPARE(partly.tickedCount, 2);
+        QCOMPARE(partly.size, (415 * MB));
+        QCOMPARE(partly.tickedSize, (400 * MB));
+        QCOMPARE(partly.tick, TickState::Mixed);
+        QVERIFY(!partly.isDone);
+        QVERIFY(qAbs(partly.progress - 0.5) < 0.001);
+        QCOMPARE(folderLine(partly), u"3 files · 415 MB"_s);
+        QCOMPARE(folderStatus(partly), u"50%"_s);
+
+        const FolderSummary done = summarizeFolder({0, 2}, sizes, priorities, {1, 0, 0.2});
+        QVERIFY(done.isDone);
+        QCOMPARE(done.progress, 1.0);
+        QCOMPARE(folderStatus(done), u"Done"_s);
+
+        // almost complete is not done
+        const FolderSummary almost = summarizeFolder({0}, sizes, priorities, {0.9999});
+        QVERIFY(!almost.isDone);
+        QCOMPARE(folderStatus(almost), u"99%"_s);
+
+        const FolderSummary skipped = summarizeFolder({2}, sizes, priorities, {1, 1, 1});
+        QCOMPARE(skipped.tick, TickState::Off);
+        QCOMPARE(folderStatus(skipped), u"Skipped"_s);
+        QCOMPARE(folderLine(skipped), u"1 file · 15 MB"_s);
+
+        // a file of size 0 does not make a folder look unfinished
+        const FolderSummary empty = summarizeFolder({3}, sizes, priorities, {0, 0, 0, 1});
+        QVERIFY(empty.isDone);
+
+        // no progress yet: a torrent that is not added
+        const FolderSummary picked = summarizeFolder({0, 1}, sizes, priorities, {});
+        QCOMPARE(picked.tick, TickState::On);
+        QVERIFY(!picked.isDone);
+        QCOMPARE(picked.progress, 0.0);
+    }
+
+    void testFilesHeader() const
+    {
+        QCOMPARE(filesHeaderText(13, 5, 13, static_cast<qint64>(1.2 * GB)), u"13 files in 5 folders · all selected, 1.2 GB"_s);
+        QCOMPARE(filesHeaderText(13, 5, 8, (640 * MB)), u"13 files in 5 folders · 8 selected, 640 MB"_s);
+        QCOMPARE(filesHeaderText(13, 5, 0, 0), u"13 files in 5 folders · none selected"_s);
+        QCOMPARE(filesHeaderText(3, 0, 3, (2 * MB)), u"3 files · all selected, 2 MB"_s);
+        QCOMPARE(filesHeaderText(1, 1, 1, (2 * MB)), u"1 file in 1 folder · all selected, 2 MB"_s);
+        QCOMPARE(selectAllText(13, 13), u"Select none"_s);
+        QCOMPARE(selectAllText(13, 12), u"Select all"_s);
+        QCOMPARE(selectAllText(13, 0), u"Select all"_s);
+
+        QCOMPARE(filesHelpText(true), u"Click a folder to show or hide what is in it. Untick a file or a folder to skip it."
+            " Click a file, ⋯ or right-click for priority and more."_s);
+        QCOMPARE(filesHelpText(false), u"Untick a file or a folder to skip it. Click a file, ⋯ or right-click for priority and more."_s);
+    }
+
+    void testSavedSelection() const
+    {
+        const QList<bool> all {true, true, true};
+        const QList<bool> some {true, false, true};
+        const QList<bool> none {false, false, false};
+
+        // Select none: nothing to keep, but Undo
+        const SelectAllResult fromAll = selectAllOrNone(all);
+        QCOMPARE(fromAll.wanted, none);
+        QVERIFY(!fromAll.rememberBefore);
+        QCOMPARE(fromAll.toast, u"No files selected. Nothing downloads now."_s);
+
+        // Select all from the user's own pick: the pick is kept
+        const SelectAllResult fromSome = selectAllOrNone(some);
+        QCOMPARE(fromSome.wanted, all);
+        QVERIFY(fromSome.rememberBefore);
+        QCOMPARE(fromSome.toast, u"All 3 files selected."_s);
+
+        // Select all from nothing: no toast
+        const SelectAllResult fromNone = selectAllOrNone(none);
+        QCOMPARE(fromNone.wanted, all);
+        QVERIFY(!fromNone.rememberBefore);
+        QVERIFY(fromNone.toast.isEmpty());
+
+        QVERIFY(selectAllOrNone({}).wanted.isEmpty());
+
+        // "Restore my N" shows while the ticks differ from the kept pick
+        QCOMPARE(restorableCount(some, all), 2);
+        QCOMPARE(restorableCount(some, none), 2);
+        QCOMPARE(restorableCount(some, some), 0);
+        QCOMPARE(restorableCount({}, all), 0);
+        QCOMPARE(restorableCount({true, false}, all), 0);
+
+        QCOMPARE(restoreButtonText(12), u"Restore my 12"_s);
+        QCOMPARE(restoreButtonToolTip(12), u"Go back to the 12 files you picked before"_s);
+        QCOMPARE(restoredToastTitle(12), u"Your 12 picked files are back."_s);
+        QCOMPARE(noFilesSelectedNotice(0), u"No files are selected, so nothing downloads. The torrent is not paused."_s);
+        QCOMPARE(noFilesSelectedNotice(12), u"No files are selected, so nothing downloads. The torrent is not paused."
+            " Click “Restore my 12” to get your last picks back."_s);
+    }
+
+    void testNothingSelectedStatusLine() const
+    {
+        TorrentSummary summary = makeSummary(SimpleState::Downloading, 0.46, 0);
+        summary.totalSize = static_cast<qint64>(1.2 * GB);
+        QCOMPARE(statusLine(summary), u"46% of 1.2 GB · no files selected, nothing to download"_s);
+        summary.state = SimpleState::Seeding;
+        QCOMPARE(statusLine(summary), u"46% of 1.2 GB · no files selected, nothing to download"_s);
+        summary.state = SimpleState::Paused;
+        summary.isFinished = true;
+        QCOMPARE(statusLine(summary), u"Paused at 46% of 1.2 GB"_s);
+    }
+
+    void testStateWithNothingWanted() const
+    {
+        // No file wanted and data missing: the engine says seeding, the interface shows Downloading.
+        QCOMPARE(stateWithNothingWanted(SimpleState::Seeding, true, false), SimpleState::Downloading);
+        QCOMPARE(filterGroup(stateWithNothingWanted(SimpleState::Seeding, true, false)), FilterGroup::Downloading);
+        // All data is there: really seeding.
+        QCOMPARE(stateWithNothingWanted(SimpleState::Seeding, true, true), SimpleState::Seeding);
+        // Some files are wanted: the engine state stays.
+        QCOMPARE(stateWithNothingWanted(SimpleState::Seeding, false, false), SimpleState::Seeding);
+        // Other states do not change.
+        for (const SimpleState state : {SimpleState::Downloading, SimpleState::Paused, SimpleState::Stalled
+                , SimpleState::Error, SimpleState::Checking, SimpleState::FetchingMetadata, SimpleState::Queued})
+        {
+            QCOMPARE(stateWithNothingWanted(state, true, false), state);
+            QCOMPARE(stateWithNothingWanted(state, true, true), state);
+        }
+    }
 };
 
 QTEST_APPLESS_MAIN(TestMinimalUtils)

@@ -31,6 +31,7 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <optional>
 
 #include <QCoreApplication>
 #include <QRegularExpression>
@@ -168,6 +169,16 @@ QString MinimalUtils::statusLine(const TorrentSummary &summary, const bool offli
     {
         return tr("Waiting for a connection · %1 of %2").arg(percent, size);
     }
+
+    // Every file is unticked: the torrent runs, but has nothing to download.
+    const bool nothingSelected = (summary.wantedSize <= 0) && (summary.totalSize > 0);
+    if (nothingSelected && isRunning(summary.state) && (summary.state != SimpleState::Checking)
+            && (summary.state != SimpleState::FetchingMetadata))
+    {
+        return tr("%1 of %2 · no files selected, nothing to download").arg(percent, formatSize(summary.totalSize));
+    }
+    if (nothingSelected && (summary.state == SimpleState::Paused))
+        return tr("Paused at %1 of %2").arg(percent, formatSize(summary.totalSize));
 
     switch (summary.state)
     {
@@ -308,6 +319,435 @@ MinimalUtils::FileKind MinimalUtils::fileKind(const QString &fileName)
     if (isOneOf({u"zip", u"7z", u"rar", u"iso", u"tar", u"gz", u"xz", u"bz2", u"zst", u"img"}))
         return FileKind::Archive;
     return FileKind::Other;
+}
+
+int MinimalUtils::compareNames(const QString &left, const QString &right)
+{
+    qsizetype i = 0;
+    qsizetype j = 0;
+    while ((i < left.size()) && (j < right.size()))
+    {
+        const QChar a = left.at(i);
+        const QChar b = right.at(j);
+        if (a.isDigit() && b.isDigit())
+        {
+            // compare the numbers: skip leading zeros, then the longer number is the larger one
+            qsizetype startA = i;
+            qsizetype startB = j;
+            while ((startA < left.size()) && (left.at(startA) == u'0'))
+                ++startA;
+            while ((startB < right.size()) && (right.at(startB) == u'0'))
+                ++startB;
+            qsizetype endA = startA;
+            qsizetype endB = startB;
+            while ((endA < left.size()) && left.at(endA).isDigit())
+                ++endA;
+            while ((endB < right.size()) && right.at(endB).isDigit())
+                ++endB;
+            if ((endA - startA) != (endB - startB))
+                return ((endA - startA) < (endB - startB)) ? -1 : 1;
+            const int digits = QStringView(left).sliced(startA, (endA - startA)).compare(QStringView(right).sliced(startB, (endB - startB)));
+            if (digits != 0)
+                return (digits < 0) ? -1 : 1;
+            i = endA;
+            j = endB;
+            continue;
+        }
+
+        const QChar lowerA = a.toCaseFolded();
+        const QChar lowerB = b.toCaseFolded();
+        if (lowerA != lowerB)
+            return (lowerA < lowerB) ? -1 : 1;
+        ++i;
+        ++j;
+    }
+    if ((i < left.size()) || (j < right.size()))
+        return (i < left.size()) ? 1 : -1;
+    // the same for people; keep a stable order all the same
+    return threeWay(left, right);
+}
+
+int MinimalUtils::FileTree::folderCount() const
+{
+    return std::max(0, static_cast<int>(folders.size()) - 1);
+}
+
+bool MinimalUtils::FileTree::hasFolders() const
+{
+    return folders.size() > 1;
+}
+
+QList<int> MinimalUtils::FileTree::filesIn(const int folder) const
+{
+    if ((folder < 0) || (folder >= folders.size()))
+        return {};
+
+    QList<int> result;
+    result.reserve(folders.at(folder).fileCount);
+    // depth first, in the order of the tree
+    const auto collect = [this, &result](const auto &self, const int index) -> void
+    {
+        const Folder &node = folders.at(index);
+        for (const int child : node.folders)
+            self(self, child);
+        result.append(node.files);
+    };
+    collect(collect, folder);
+    return result;
+}
+
+int MinimalUtils::FileTree::folderByPath(const QString &path) const
+{
+    for (int i = 0; i < folders.size(); ++i)
+    {
+        if (folders.at(i).path == path)
+            return i;
+    }
+    return -1;
+}
+
+MinimalUtils::FileTree MinimalUtils::buildFileTree(const QStringList &paths)
+{
+    FileTree tree;
+    tree.folders.append(FileTree::Folder {});
+    tree.fileNames.reserve(paths.size());
+    tree.fileFolder.reserve(paths.size());
+
+    // folder path -> folder index, so that a big torrent is built in one pass
+    QHash<QString, int> byPath;
+    for (int fileIndex = 0; fileIndex < paths.size(); ++fileIndex)
+    {
+        const QStringList parts = paths.at(fileIndex).split(u'/', Qt::SkipEmptyParts);
+        int folder = 0;
+        QString folderPath;
+        for (qsizetype k = 0; k < (parts.size() - 1); ++k)
+        {
+            folderPath = folderPath.isEmpty() ? parts.at(k) : (folderPath + u'/' + parts.at(k));
+            int child = byPath.value(folderPath, -1);
+            if (child < 0)
+            {
+                child = static_cast<int>(tree.folders.size());
+                FileTree::Folder node;
+                node.name = parts.at(k);
+                node.path = folderPath;
+                node.parent = folder;
+                node.depth = static_cast<int>(k);
+                tree.folders.append(node);
+                tree.folders[folder].folders.append(child);
+                byPath.insert(folderPath, child);
+            }
+            folder = child;
+        }
+        tree.fileNames.append(parts.isEmpty() ? paths.at(fileIndex) : parts.constLast());
+        tree.fileFolder.append(folder);
+        tree.folders[folder].files.append(fileIndex);
+        for (int up = folder; up >= 0; up = tree.folders.at(up).parent)
+            ++tree.folders[up].fileCount;
+    }
+
+    for (FileTree::Folder &node : tree.folders)
+    {
+        std::ranges::stable_sort(node.folders, [&tree](const int left, const int right)
+        {
+            return compareNames(tree.folders.at(left).name, tree.folders.at(right).name) < 0;
+        });
+        std::ranges::stable_sort(node.files, [&tree](const int left, const int right)
+        {
+            return compareNames(tree.fileNames.at(left), tree.fileNames.at(right)) < 0;
+        });
+    }
+    return tree;
+}
+
+bool MinimalUtils::startsOpen(const FileTree &tree, const int folder)
+{
+    if ((folder <= 0) || (folder >= tree.folders.size()))
+        return false;
+
+    const FileTree::Folder &node = tree.folders.at(folder);
+    return (node.depth == 0) && (node.fileCount <= 20);
+}
+
+QList<MinimalUtils::FileTreeRow> MinimalUtils::treeRows(const FileTree &tree, const QHash<QString, bool> &openState)
+{
+    QList<FileTreeRow> rows;
+    if (tree.folders.isEmpty())
+        return rows;
+
+    const auto add = [&tree, &openState, &rows](const auto &self, const int folder, const int depth) -> void
+    {
+        const FileTree::Folder &node = tree.folders.at(folder);
+        for (const int child : node.folders)
+        {
+            rows.append({true, child, depth});
+            const FileTree::Folder &childNode = tree.folders.at(child);
+            if (openState.value(childNode.path, startsOpen(tree, child)))
+                self(self, child, (depth + 1));
+        }
+        for (const int file : node.files)
+            rows.append({false, file, depth});
+    };
+    add(add, 0, 0);
+    return rows;
+}
+
+MinimalUtils::TickState MinimalUtils::tickState(const QList<int> &files, const QList<FilePriority> &priorities)
+{
+    int ticked = 0;
+    for (const int file : files)
+    {
+        if (priorities.value(file, FilePriority::Normal) != FilePriority::Skipped)
+            ++ticked;
+    }
+    if (ticked == 0)
+        return TickState::Off;
+    return (ticked == files.size()) ? TickState::On : TickState::Mixed;
+}
+
+MinimalUtils::PriorityBadge MinimalUtils::commonPriority(const QList<int> &files, const QList<FilePriority> &priorities)
+{
+    std::optional<FilePriority> common;
+    for (const int file : files)
+    {
+        const FilePriority priority = priorities.value(file, FilePriority::Normal);
+        if (priority == FilePriority::Skipped)
+            continue;
+        if (!common)
+            common = priority;
+        else if (*common != priority)
+            return PriorityBadge::Mixed;
+    }
+
+    switch (common.value_or(FilePriority::Normal))
+    {
+    case FilePriority::High:
+        return PriorityBadge::High;
+    case FilePriority::First:
+        return PriorityBadge::First;
+    case FilePriority::Skipped:
+    case FilePriority::Normal:
+        break;
+    }
+    return PriorityBadge::None;
+}
+
+QString MinimalUtils::priorityBadgeText(const PriorityBadge badge)
+{
+    switch (badge)
+    {
+    case PriorityBadge::High:
+        return tr("High");
+    case PriorityBadge::First:
+        return tr("First");
+    case PriorityBadge::Mixed:
+        return tr("Mixed");
+    case PriorityBadge::None:
+        break;
+    }
+    return {};
+}
+
+QString MinimalUtils::priorityBadgeToolTip(const PriorityBadge badge)
+{
+    switch (badge)
+    {
+    case PriorityBadge::High:
+        return tr("High priority");
+    case PriorityBadge::First:
+        return tr("Downloads before the other files");
+    case PriorityBadge::Mixed:
+        return tr("Files in this folder have different priorities");
+    case PriorityBadge::None:
+        break;
+    }
+    return {};
+}
+
+QString MinimalUtils::priorityMenuText(const FilePriority priority)
+{
+    switch (priority)
+    {
+    case FilePriority::High:
+        return tr("High priority");
+    case FilePriority::First:
+        return tr("Download first");
+    case FilePriority::Skipped:
+    case FilePriority::Normal:
+        break;
+    }
+    return tr("Normal priority");
+}
+
+QString MinimalUtils::folderPriorityToastTitle(const FilePriority priority, const int fileCount)
+{
+    const QString files = fileCountText(fileCount);
+    switch (priority)
+    {
+    case FilePriority::High:
+        return tr("High priority for %1").arg(files);
+    case FilePriority::First:
+        return tr("Download first for %1").arg(files);
+    case FilePriority::Skipped:
+    case FilePriority::Normal:
+        break;
+    }
+    return tr("Normal priority for %1").arg(files);
+}
+
+QString MinimalUtils::folderPriorityNote(const int tickedCount, const int fileCount)
+{
+    if (tickedCount <= 0)
+        return tr("Select files in this folder to set a priority");
+    if (tickedCount < fileCount)
+    {
+        if (tickedCount == 1)
+            return tr("Priority for the 1 selected file in it");
+        return tr("Priority for the %1 selected files in it").arg(tickedCount);
+    }
+    if (tickedCount == 1)
+        return tr("Priority for the file in it");
+    return tr("Priority for all %1 files in it").arg(tickedCount);
+}
+
+QString MinimalUtils::fileCountText(const int count)
+{
+    return (count == 1) ? tr("1 file") : tr("%1 files").arg(count);
+}
+
+MinimalUtils::FolderSummary MinimalUtils::summarizeFolder(const QList<int> &files, const QList<qint64> &sizes
+        , const QList<FilePriority> &priorities, const QList<qreal> &progress)
+{
+    FolderSummary summary;
+    summary.fileCount = static_cast<int>(files.size());
+    qreal doneBytes = 0;
+    bool allDone = true;
+    for (const int file : files)
+    {
+        const qint64 size = std::max<qint64>(0, sizes.value(file));
+        summary.size += size;
+        if (priorities.value(file, FilePriority::Normal) == FilePriority::Skipped)
+            continue;
+
+        ++summary.tickedCount;
+        summary.tickedSize += size;
+        const qreal fileProgress = std::clamp<qreal>(progress.value(file), 0, 1);
+        doneBytes += fileProgress * size;
+        if (fileProgress < 1)
+            allDone = false;
+    }
+
+    if (summary.tickedCount == 0)
+        summary.tick = TickState::Off;
+    else
+        summary.tick = (summary.tickedCount == summary.fileCount) ? TickState::On : TickState::Mixed;
+
+    if (!progress.isEmpty() && (summary.tickedCount > 0))
+    {
+        summary.isDone = allDone;
+        summary.progress = allDone ? 1 : ((summary.tickedSize > 0) ? std::min<qreal>((doneBytes / summary.tickedSize), 0.999) : 0);
+    }
+    return summary;
+}
+
+QString MinimalUtils::folderLine(const FolderSummary &summary)
+{
+    return fileCountText(summary.fileCount) + SEPARATOR + formatSize(summary.size);
+}
+
+QString MinimalUtils::folderStatus(const FolderSummary &summary)
+{
+    if (summary.tickedCount == 0)
+        return tr("Skipped");
+    if (summary.isDone)
+        return tr("Done");
+    return formatPercent(summary.progress);
+}
+
+QString MinimalUtils::filesHeaderText(const int fileCount, const int folderCount, const int tickedCount, const qint64 tickedSize)
+{
+    QString files = fileCountText(fileCount);
+    if (folderCount == 1)
+        files = tr("%1 in 1 folder").arg(files);
+    else if (folderCount > 1)
+        files = tr("%1 in %2 folders").arg(files).arg(folderCount);
+
+    QString selected;
+    if (tickedCount <= 0)
+        selected = tr("none selected");
+    else if (tickedCount >= fileCount)
+        selected = tr("all selected, %1").arg(formatSize(tickedSize));
+    else
+        selected = tr("%1 selected, %2").arg(tickedCount).arg(formatSize(tickedSize));
+    return files + SEPARATOR + selected;
+}
+
+QString MinimalUtils::selectAllText(const int fileCount, const int tickedCount)
+{
+    return ((fileCount > 0) && (tickedCount >= fileCount)) ? tr("Select none") : tr("Select all");
+}
+
+MinimalUtils::SelectAllResult MinimalUtils::selectAllOrNone(const QList<bool> &wanted)
+{
+    const qsizetype ticked = std::ranges::count(wanted, true);
+    const bool all = !wanted.isEmpty() && (ticked == wanted.size());
+
+    SelectAllResult result;
+    result.wanted = QList<bool>(wanted.size(), !all);
+    result.rememberBefore = (ticked > 0) && !all;
+    if (all)
+        result.toast = tr("No files selected. Nothing downloads now.");
+    else if (ticked > 0)
+        result.toast = tr("All %1 files selected.").arg(wanted.size());
+    return result;
+}
+
+int MinimalUtils::restorableCount(const QList<bool> &saved, const QList<bool> &wanted)
+{
+    if ((saved.size() != wanted.size()) || (saved == wanted))
+        return 0;
+    return static_cast<int>(std::ranges::count(saved, true));
+}
+
+QString MinimalUtils::restoreButtonText(const int count)
+{
+    return tr("Restore my %1").arg(count);
+}
+
+QString MinimalUtils::restoreButtonToolTip(const int count)
+{
+    if (count == 1)
+        return tr("Go back to the file you picked before");
+    return tr("Go back to the %1 files you picked before").arg(count);
+}
+
+QString MinimalUtils::restoredToastTitle(const int count)
+{
+    if (count == 1)
+        return tr("Your picked file is back.");
+    return tr("Your %1 picked files are back.").arg(count);
+}
+
+QString MinimalUtils::noFilesSelectedNotice(const int restoreCount)
+{
+    const QString notice = tr("No files are selected, so nothing downloads. The torrent is not paused.");
+    if (restoreCount <= 0)
+        return notice;
+    return notice + u' ' + tr("Click “%1” to get your last picks back.").arg(restoreButtonText(restoreCount));
+}
+
+QString MinimalUtils::filesHelpText(const bool hasFolders)
+{
+    const QString rest = tr("Untick a file or a folder to skip it. Click a file, ⋯ or right-click for priority and more.");
+    if (!hasFolders)
+        return rest;
+    return tr("Click a folder to show or hide what is in it.") + u' ' + rest;
+}
+
+MinimalUtils::SimpleState MinimalUtils::stateWithNothingWanted(const SimpleState state, const bool nothingWanted, const bool hasAllData)
+{
+    if ((state == SimpleState::Seeding) && nothingWanted && !hasAllData)
+        return SimpleState::Downloading;
+    return state;
 }
 
 MinimalUtils::FilterGroup MinimalUtils::filterGroup(const SimpleState state)

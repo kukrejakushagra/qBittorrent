@@ -40,13 +40,13 @@
 
 class QAction;
 class QLineEdit;
-class QListWidget;
 
 namespace BitTorrent
 {
     class TorrentInfo;
 }
 
+class DetailsFileList;
 class PillButton;
 class ThemedLabel;
 
@@ -117,7 +117,7 @@ private:
     QWidget *m_saveRow = nullptr;
     ThemedLabel *m_savePathLabel = nullptr;
     ThemedLabel *m_filesHeading = nullptr;
-    QListWidget *m_fileList = nullptr;
+    DetailsFileList *m_fileList = nullptr;
     QWidget *m_waiting = nullptr;
     ThemedLabel *m_noteLabel = nullptr;
 };

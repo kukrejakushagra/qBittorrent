@@ -30,6 +30,7 @@
 
 #include <QtTypes>
 #include <QDateTime>
+#include <QHash>
 #include <QList>
 #include <QString>
 #include <QStringList>
@@ -126,6 +127,7 @@ namespace MinimalUtils
     // --- One torrent ----------------------------------------------------------------------
 
     // The second line of a row, e.g. "64% of 5.8 GB · ↓3.2 MB/s · 16 min left".
+    // A running torrent whose files are all unticked: "46% of 1.2 GB · no files selected, nothing to download".
     QString statusLine(const TorrentSummary &summary, bool offline = false);
     // The badge word: "Downloading", "Seeding", "Paused", "Stalled", "Error", "Checking", "Getting details", "Queued".
     QString stateWord(SimpleState state);
@@ -136,6 +138,9 @@ namespace MinimalUtils
     bool isRunning(SimpleState state);
     // True while asking the trackers for peers makes sense: downloading, seeding or stalled.
     bool canAskForPeers(SimpleState state);
+    // With every file unticked the engine says "seeding", even when data is still missing. Such a torrent is shown
+    // as Downloading. A torrent that has all its data (all pieces) stays Seeding. Other states do not change.
+    SimpleState stateWithNothingWanted(SimpleState state, bool nothingWanted, bool hasAllData);
     // "1.2 GB of 1.2 GB selected"
     QString selectedSizeText(qint64 wantedSize, qint64 totalSize);
     // The line under a file name: "1.1 GB · 28% · 1.9 MB/s", "57 MB · Done", "10 KB · Skipped".
@@ -154,6 +159,153 @@ namespace MinimalUtils
         Archive
     };
     FileKind fileKind(const QString &fileName);
+
+    // --- Files and folders of one torrent ---------------------------------------------------
+
+    // Compares two names the way people sort them: case does not matter and numbers count as numbers,
+    // so "Week 2" comes before "Week 10". Negative, zero or positive, like strcmp.
+    int compareNames(const QString &left, const QString &right);
+
+    // The folders of a torrent, built from the paths of its files ("Week 02/Exercises/exercise-1.py").
+    // The paths are split on "/". Strip the folder that all files share before (Path::stripRootFolder):
+    // the tree does not show it. Folder 0 is that root; it is not shown as a row.
+    struct FileTree
+    {
+        struct Folder
+        {
+            QString name;  // empty for the root
+            QString path;  // "Week 02/Exercises"; empty for the root
+            int parent = -1;
+            int depth = -1;  // -1 for the root, 0 for the folders right under it
+            QList<int> folders;  // sorted by name
+            QList<int> files;  // indexes of the files right in this folder, sorted by name
+            int fileCount = 0;  // all files inside, also those in sub-folders
+        };
+
+        QList<Folder> folders;  // never empty: folders[0] is the root
+        QStringList fileNames;  // the last part of each path
+        QList<int> fileFolder;  // the folder of each file
+
+        int folderCount() const;  // without the root
+        bool hasFolders() const;
+        // Every file inside the folder, also in sub-folders, in the order of the tree.
+        QList<int> filesIn(int folder) const;
+        // -1 when there is no such folder.
+        int folderByPath(const QString &path) const;
+    };
+
+    FileTree buildFileTree(const QStringList &paths);
+
+    // One line of the tree view: a folder or a file.
+    struct FileTreeRow
+    {
+        bool isFolder = false;
+        int index = 0;  // folder index or file index
+        int depth = 0;  // 0 for the top level
+
+        friend bool operator==(const FileTreeRow &, const FileTreeRow &) = default;
+    };
+
+    // A folder that the user did not open or close yet: the top-level folders with up to 20 files start open,
+    // the others start closed.
+    bool startsOpen(const FileTree &tree, int folder);
+    // The lines to show: folders first, then files, each sorted by name; the content of an open folder follows it.
+    // `openState` holds the folders that the user opened (true) or closed (false), by path.
+    QList<FileTreeRow> treeRows(const FileTree &tree, const QHash<QString, bool> &openState);
+
+    // What the user chose for a file. The engine knows more priorities; they show as Normal.
+    enum class FilePriority
+    {
+        Skipped,
+        Normal,
+        High,
+        First  // the highest priority: downloads before the other files
+    };
+
+    // The checkbox of a folder.
+    enum class TickState
+    {
+        Off,  // no file inside is ticked
+        On,  // every file inside is ticked
+        Mixed  // some files are ticked
+    };
+
+    TickState tickState(const QList<int> &files, const QList<FilePriority> &priorities);
+
+    // The priority badge of a file or a folder.
+    enum class PriorityBadge
+    {
+        None,  // Normal, or nothing is ticked
+        High,
+        First,
+        Mixed  // the ticked files have different priorities
+    };
+
+    // The priority that all ticked files of `files` share. None when it is Normal or when nothing is ticked.
+    PriorityBadge commonPriority(const QList<int> &files, const QList<FilePriority> &priorities);
+    // "High", "First", "Mixed"; empty for None.
+    QString priorityBadgeText(PriorityBadge badge);
+    // "High priority", "Downloads before the other files", "Files in this folder have different priorities"
+    QString priorityBadgeToolTip(PriorityBadge badge);
+    // The menu items: "Normal priority", "High priority", "Download first"
+    QString priorityMenuText(FilePriority priority);
+    // After a priority was chosen for a folder: "High priority for 5 files", "Download first for 5 files", ...
+    QString folderPriorityToastTitle(FilePriority priority, int fileCount);
+    // The muted line above the priorities in the menu of a folder: "Priority for all 5 files in it",
+    // "Priority for the file in it", "Priority for the 3 selected files in it",
+    // "Select files in this folder to set a priority".
+    QString folderPriorityNote(int tickedCount, int fileCount);
+    // "1 file", "5 files"
+    QString fileCountText(int count);
+
+    // How far a folder is.
+    struct FolderSummary
+    {
+        int fileCount = 0;
+        int tickedCount = 0;
+        qint64 size = 0;  // bytes of all files inside
+        qint64 tickedSize = 0;  // bytes of the ticked files
+        qreal progress = 0;  // 0..1, of the ticked bytes
+        bool isDone = false;  // something is ticked and every ticked file is complete
+        TickState tick = TickState::Off;
+    };
+
+    // `progress` may be empty (a torrent that is not added yet); then the folder has no progress.
+    FolderSummary summarizeFolder(const QList<int> &files, const QList<qint64> &sizes
+            , const QList<FilePriority> &priorities, const QList<qreal> &progress);
+    // The start of the line under a folder name: "2 files · 415 MB"
+    QString folderLine(const FolderSummary &summary);
+    // The state at the end of the line: "Done" (painted with a check), "Skipped", or the percent, e.g. "33%".
+    QString folderStatus(const FolderSummary &summary);
+
+    // The line above the list: "13 files in 5 folders · all selected, 1.2 GB", "13 files · 8 selected, 640 MB",
+    // "13 files in 5 folders · none selected".
+    QString filesHeaderText(int fileCount, int folderCount, int tickedCount, qint64 tickedSize);
+    // "Select none" when every file is ticked, otherwise "Select all".
+    QString selectAllText(int fileCount, int tickedCount);
+
+    // What "Select all" or "Select none" does with the ticks.
+    struct SelectAllResult
+    {
+        QList<bool> wanted;  // the new ticks
+        bool rememberBefore = false;  // the ticks before were the user's own pick of some files: keep them
+        QString toast;  // the message with Undo; empty for none
+    };
+
+    // Every file ticked: all are unticked. Otherwise all are ticked.
+    SelectAllResult selectAllOrNone(const QList<bool> &wanted);
+    // The number of files that "Restore my N" brings back: the ticked files of `saved`. 0 when there is
+    // nothing to restore (no saved pick, it does not fit the torrent, or it is what is ticked now).
+    int restorableCount(const QList<bool> &saved, const QList<bool> &wanted);
+    // "Restore my 12", and its tool tip "Go back to the 12 files you picked before"
+    QString restoreButtonText(int count);
+    QString restoreButtonToolTip(int count);
+    // "Your 12 picked files are back."
+    QString restoredToastTitle(int count);
+    // The box above the list when no file is ticked. With restoreCount > 0 it says how to get the pick back.
+    QString noFilesSelectedNotice(int restoreCount);
+    // The help under the list of the Files tab; it tells about folders only when there are some.
+    QString filesHelpText(bool hasFolders);
 
     // --- Filter chips ---------------------------------------------------------------------
 

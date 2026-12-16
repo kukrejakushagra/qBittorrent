@@ -55,6 +55,11 @@ public:
     QAction *addDestructiveItem(const QString &text, MinimalTheme::Icon icon = MinimalTheme::Icon::None);
     // A muted heading above a group of items.
     void addLabel(const QString &text);
+    // A muted text at the top of the menu, for example the full path of a file. It wraps at about 290 px;
+    // a path breaks after each folder. With richText, <b> shows a name in the normal text colour.
+    void addHeader(const QString &text, bool richText = false);
+    // Any widget as a line of the menu, for example a small graph. The menu owns it.
+    void addWidget(QWidget *widget);
     // A heading and one item per (value, text) pair, of which exactly one is checked.
     // Connect to QActionGroup::triggered and read QAction::data() to get the value.
     QActionGroup *addRadioGroup(const QString &label, const QList<std::pair<QVariant, QString>> &options, const QVariant &current);
