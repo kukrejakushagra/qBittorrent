@@ -312,8 +312,9 @@ private fun FilterChips(chips: List<FilterChip>, onSelect: (FilterChip) -> Unit)
 @Composable
 private fun FilterChipButton(chip: FilterChip, onClick: () -> Unit) {
     val colors = StorrentTheme.colors
-    val fill = if (chip.selected) colors.primary else colors.background
-    val ink = if (chip.selected) colors.primaryForeground else colors.foreground
+    // The selected filter is blue, like the selected filter on the desktop.
+    val fill = if (chip.selected) colors.brand else colors.background
+    val ink = if (chip.selected) colors.brandForeground else colors.foreground
     Surface(
         onClick = onClick,
         shape = CircleShape,

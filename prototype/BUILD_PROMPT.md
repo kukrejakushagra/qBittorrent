@@ -45,7 +45,7 @@ Do not ask about these again.
 | Name | sTorrent. Lower-case s, upper-case T. |
 | Toolkit | Qt Widgets, C++, the same stack as qBittorrent. No QML, no web view, no Electron. |
 | Engine | Reuse `BitTorrent::Session` and the rest of `src/base` unchanged where possible. |
-| Look | Kushagra Design System 2: neutral surfaces with a slight violet tint, a purple accent, pill-shaped controls, Geist font. Solid surfaces only. Qt cannot draw the glass effect, so do not imitate it. |
+| Look | Kushagra Design System 2: zinc neutral surfaces ("Graphite"), a blue accent, pill-shaped controls, Geist font. Solid surfaces only. Qt cannot draw the glass effect, so do not imitate it. |
 | Theme | System (follows the Windows light or dark setting), Light, Dark or Sepia. Chosen in Settings; System is the default. |
 | Features kept | Add, pause, resume, remove, choose files, search, filter, sort, details, trackers, a mini view, a few settings. |
 | Features removed from view | RSS, search plugins, categories, tags, speed limits, scheduler, Web UI settings, the log view, the statistics dialog, the advanced options. |
@@ -126,22 +126,22 @@ Per-file speed does not exist in libtorrent. Compute it in `SpeedHistory`: on ea
 
 ## 6. Visual design
 
-Build one palette and one style sheet in `MinimalTheme`. Use these values. The neutrals come from `kds-tokens.css` with a slight violet tint; the accent is purple, because the owner did not want a green look. Every text pair has a contrast of 5 to 1 or better.
+Build one palette and one style sheet in `MinimalTheme`. Use these values. The theme is "Graphite + blue": zinc neutrals with black or white primary buttons, and one blue for downloads and selection. Sepia keeps its warm paper neutrals. Every text pair has a contrast of 5 to 1 or better.
 
 | Token | Light | Dark | Sepia | Used for |
 | --- | --- | --- | --- | --- |
-| `background` | `#ffffff` | `#0b0a10` | `#f5ecd9` | Window and pane background |
-| `foreground` | `#0c0a12` | `#faf9fc` | `#33261a` | Main text, icon-only buttons, menu icons |
-| `primary` | `#1a1625` | `#faf9fc` | `#3d2e1f` | Primary button fill, ticked checkbox |
-| `primary-foreground` | `#faf9fc` | `#1a1625` | `#fbf4e4` | Text on a primary button |
-| `secondary` | `#f4f2f8` | `#24212d` | `#ebdfc6` | Selection bar, unselected tab strip, progress track |
-| `muted-foreground` | `#625d70` | `#a7a2b4` | `#6b5840` | Status lines, labels, hints |
-| `accent` | `#f4f2f8` | `#24212d` | `#ebdfc6` | Hover, and the selected row |
-| `border` | `#e6e3ee` | `#2a2734` | `#dccdb0` | Lines and outlines |
-| `ring` | `#6d28d9` | `#b197fc` | `#5f2e91` | Keyboard focus ring, 2 px, 2 px offset |
-| `brand` | `#6d28d9` | `#b197fc` | `#5f2e91` | Download progress, chart line, file-match note, the "+" button |
-| `brand-foreground` | `#ffffff` | `#160d2b` | `#fffaf0` | Text and icons on a brand fill |
-| `brand-soft` | `#f1ebfd` | `#2a1f47` | `#e6dbe6` | Magnet strip, soft badge background, drop overlay |
+| `background` | `#ffffff` | `#09090b` | `#f5ecd9` | Window and pane background |
+| `foreground` | `#09090b` | `#fafafa` | `#33261a` | Main text, icon-only buttons, menu icons |
+| `primary` | `#18181b` | `#fafafa` | `#33261a` | Primary button fill, ticked checkbox |
+| `primary-foreground` | `#fafafa` | `#18181b` | `#fbf4e4` | Text on a primary button |
+| `secondary` | `#f4f4f5` | `#222226` | `#ebdfc6` | Selection bar, unselected tab strip, progress track |
+| `muted-foreground` | `#63636b` | `#a1a1aa` | `#6b5840` | Status lines, labels, hints |
+| `accent` | `#f4f4f5` | `#222226` | `#ebdfc6` | Hover, and the selected row |
+| `border` | `#e4e4e7` | `#2a2a2e` | `#dccdb0` | Lines and outlines |
+| `ring` | `#0369a1` | `#38bdf8` | `#1d6688` | Keyboard focus ring, 2 px, 2 px offset |
+| `brand` | `#0369a1` | `#38bdf8` | `#1d6688` | The blue: download progress (a light-to-deep gradient, flat in sepia), chart line, file-match note, the selected filter, links, the flat "+" button |
+| `brand-foreground` | `#ffffff` | `#04131d` | `#ffffff` | Text and icons on a brand fill |
+| `brand-soft` | `#e0f2fe` | `#0b2a3c` | `#d9e4df` | Magnet strip, soft badge background, drop overlay |
 | `success` | `#15803d` | `#4ade80` | `#2d6a3e` | Seeding progress and the "Seeding" badge (green, so seeding never looks like downloading) |
 | `warning` | `#aa5409` | `#f6ae31` | `#8f4406` | Stalled progress, warning text |
 | `warning-soft` | `#fef3dc` | `#342514` | `#f6e0ae` | Warning banner background |

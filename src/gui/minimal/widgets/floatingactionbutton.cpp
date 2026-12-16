@@ -45,35 +45,11 @@ namespace
     const int EXTENDED_RIGHT = 24;
 }
 
-// Paints the shadow of the button. It is a sibling under the button, so the shadow can reach out
-// of the button, and it lets clicks through to the widgets under it.
-class FloatingActionButton::Shadow final : public QWidget
-{
-public:
-    explicit Shadow(QWidget *parent)
-        : QWidget(parent)
-    {
-        setAttribute(Qt::WA_TransparentForMouseEvents);
-        setFocusPolicy(Qt::NoFocus);
-        MinimalTheme::follow(this);
-    }
-
-protected:
-    void paintEvent([[maybe_unused]] QPaintEvent *event) override
-    {
-        QPainter painter {this};
-        const QRectF button = QRectF(rect()).adjusted(MinimalTheme::SHADOW_SPREAD, MinimalTheme::SHADOW_SPREAD
-                , -MinimalTheme::SHADOW_SPREAD, -(MinimalTheme::SHADOW_SPREAD + MinimalTheme::SHADOW_OFFSET));
-        MinimalTheme::paintShadow(&painter, button, (button.height() / 2));
-    }
-};
-
 FloatingActionButton::FloatingActionButton(const QString &text, QWidget *parent)
     : QAbstractButton(parent)
 {
     Q_ASSERT(parent);
 
-    m_shadow = new Shadow(parent);
     setText(text);
     setAccessibleName(text);
     setToolTip(text);
@@ -221,29 +197,10 @@ void FloatingActionButton::keyPressEvent(QKeyEvent *event)
     QAbstractButton::keyPressEvent(event);
 }
 
-void FloatingActionButton::moveEvent(QMoveEvent *event)
-{
-    QAbstractButton::moveEvent(event);
-    syncShadow();
-}
-
-void FloatingActionButton::resizeEvent(QResizeEvent *event)
-{
-    QAbstractButton::resizeEvent(event);
-    syncShadow();
-}
-
 void FloatingActionButton::showEvent(QShowEvent *event)
 {
     QAbstractButton::showEvent(event);
     reposition();
-    syncShadow();
-}
-
-void FloatingActionButton::hideEvent(QHideEvent *event)
-{
-    QAbstractButton::hideEvent(event);
-    m_shadow->hide();
 }
 
 void FloatingActionButton::reposition()
@@ -253,12 +210,4 @@ void FloatingActionButton::reposition()
 
     const QPoint bottomRight = m_anchor->mapTo(parentWidget(), QPoint(m_anchor->width(), m_anchor->height()));
     move((bottomRight.x() - m_margin - width()), (bottomRight.y() - m_margin - height()));
-}
-
-void FloatingActionButton::syncShadow()
-{
-    m_shadow->setGeometry(geometry().adjusted(-MinimalTheme::SHADOW_SPREAD, -MinimalTheme::SHADOW_SPREAD
-            , MinimalTheme::SHADOW_SPREAD, (MinimalTheme::SHADOW_SPREAD + MinimalTheme::SHADOW_OFFSET)));
-    m_shadow->setVisible(isVisible());
-    m_shadow->stackUnder(this);
 }

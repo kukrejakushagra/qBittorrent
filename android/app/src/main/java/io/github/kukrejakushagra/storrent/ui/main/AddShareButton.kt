@@ -135,7 +135,8 @@ private fun MainFab(extended: Boolean, isOpen: Boolean, onClick: () -> Unit) {
         shape = CircleShape,
         color = colors.brand,
         contentColor = colors.brandForeground,
-        shadowElevation = 6.dp,
+        // Flat, without a shadow, as in the prototype.
+        shadowElevation = 0.dp,
         modifier = Modifier
             .heightIn(min = 56.dp)
             .semantics { contentDescription = if (isOpen) "Close" else "Add or share" }

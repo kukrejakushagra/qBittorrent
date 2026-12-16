@@ -42,7 +42,8 @@ import io.github.kukrejakushagra.storrent.R
 import io.github.kukrejakushagra.storrent.ThemeChoice
 
 // The sTorrent look on Android. The colours are the desktop tokens (src/gui/minimal/minimaltheme.cpp,
-// prototype/BUILD_PROMPT.md section 6) so both apps look like one product.
+// prototype/BUILD_PROMPT.md section 6) so both apps look like one product: "Graphite + blue", zinc neutrals
+// with black or white primary buttons, and `brand` is the blue for downloads, selection and the "+" button.
 
 @Immutable
 data class StorrentColors(
@@ -66,21 +67,23 @@ data class StorrentColors(
     val destructiveText: Color,
     val destructiveSoft: Color,
     val isDark: Boolean,
+    /** Downloading progress runs from the first to the last colour. Empty draws `brand` flat (sepia). */
+    val downloadGradient: List<Color> = emptyList(),
 )
 
 val LightColors = StorrentColors(
     background = Color(0xffffffff),
-    foreground = Color(0xff0c0a12),
-    primary = Color(0xff1a1625),
-    primaryForeground = Color(0xfffaf9fc),
-    secondary = Color(0xfff4f2f8),
-    mutedForeground = Color(0xff625d70),
-    accent = Color(0xfff4f2f8),
-    border = Color(0xffe6e3ee),
-    ring = Color(0xff6d28d9),
-    brand = Color(0xff6d28d9),
+    foreground = Color(0xff09090b),
+    primary = Color(0xff18181b),
+    primaryForeground = Color(0xfffafafa),
+    secondary = Color(0xfff4f4f5),
+    mutedForeground = Color(0xff63636b),
+    accent = Color(0xfff4f4f5),
+    border = Color(0xffe4e4e7),
+    ring = Color(0xff0369a1),
+    brand = Color(0xff0369a1),
     brandForeground = Color(0xffffffff),
-    brandSoft = Color(0xfff1ebfd),
+    brandSoft = Color(0xffe0f2fe),
     success = Color(0xff15803d),
     warning = Color(0xffaa5409),
     warningSoft = Color(0xfffef3dc),
@@ -89,21 +92,22 @@ val LightColors = StorrentColors(
     destructiveText = Color(0xffca2121),
     destructiveSoft = Color(0xfffee1e1),
     isDark = false,
+    downloadGradient = listOf(Color(0xff0b8bd0), Color(0xff035a8a)),
 )
 
 val DarkColors = StorrentColors(
-    background = Color(0xff0b0a10),
-    foreground = Color(0xfffaf9fc),
-    primary = Color(0xfffaf9fc),
-    primaryForeground = Color(0xff1a1625),
-    secondary = Color(0xff24212d),
-    mutedForeground = Color(0xffa7a2b4),
-    accent = Color(0xff24212d),
-    border = Color(0xff2a2734),
-    ring = Color(0xffb197fc),
-    brand = Color(0xffb197fc),
-    brandForeground = Color(0xff160d2b),
-    brandSoft = Color(0xff2a1f47),
+    background = Color(0xff09090b),
+    foreground = Color(0xfffafafa),
+    primary = Color(0xfffafafa),
+    primaryForeground = Color(0xff18181b),
+    secondary = Color(0xff222226),
+    mutedForeground = Color(0xffa1a1aa),
+    accent = Color(0xff222226),
+    border = Color(0xff2a2a2e),
+    ring = Color(0xff38bdf8),
+    brand = Color(0xff38bdf8),
+    brandForeground = Color(0xff04131d),
+    brandSoft = Color(0xff0b2a3c),
     success = Color(0xff4ade80),
     warning = Color(0xfff6ae31),
     warningSoft = Color(0xff342514),
@@ -112,21 +116,22 @@ val DarkColors = StorrentColors(
     destructiveText = Color(0xfff87272),
     destructiveSoft = Color(0xff391818),
     isDark = true,
+    downloadGradient = listOf(Color(0xff38bdf8), Color(0xff7dd3fc)),
 )
 
 val SepiaColors = StorrentColors(
     background = Color(0xfff5ecd9),
     foreground = Color(0xff33261a),
-    primary = Color(0xff3d2e1f),
+    primary = Color(0xff33261a),
     primaryForeground = Color(0xfffbf4e4),
     secondary = Color(0xffebdfc6),
     mutedForeground = Color(0xff6b5840),
     accent = Color(0xffebdfc6),
     border = Color(0xffdccdb0),
-    ring = Color(0xff5f2e91),
-    brand = Color(0xff5f2e91),
-    brandForeground = Color(0xfffffaf0),
-    brandSoft = Color(0xffe6dbe6),
+    ring = Color(0xff1d6688),
+    brand = Color(0xff1d6688),
+    brandForeground = Color(0xffffffff),
+    brandSoft = Color(0xffd9e4df),
     success = Color(0xff2d6a3e),
     warning = Color(0xff8f4406),
     warningSoft = Color(0xfff6e0ae),

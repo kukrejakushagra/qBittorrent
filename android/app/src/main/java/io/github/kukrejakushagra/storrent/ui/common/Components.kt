@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -49,6 +50,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -188,8 +190,23 @@ fun ProgressBar(progress: Float?, tone: ProgressTone, modifier: Modifier = Modif
         .fillMaxWidth()
         .height(height)
         .clip(CircleShape)
+    val gradient = StorrentTheme.colors.downloadGradient
     if (progress == null) {
         LinearProgressIndicator(modifier = barModifier, color = color, trackColor = track, strokeCap = StrokeCap.Round, gapSize = 0.dp)
+    } else if ((tone == ProgressTone.Brand) && (gradient.size >= 2)) {
+        // Downloading: a light-to-deep blue gradient over the filled part, as in the prototype.
+        val fraction = progress.coerceIn(0f, 1f)
+        Box(barModifier.background(track)) {
+            if (fraction > 0f) {
+                Box(
+                    Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(fraction)
+                        .clip(CircleShape)
+                        .background(Brush.horizontalGradient(gradient)),
+                )
+            }
+        }
     } else {
         LinearProgressIndicator(
             progress = { progress.coerceIn(0f, 1f) },

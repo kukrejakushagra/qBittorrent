@@ -181,9 +181,7 @@ void SpeedDial::paintEvent([[maybe_unused]] QPaintEvent *event)
     QPainter painter {this};
     painter.fillRect(rect(), MinimalTheme::color(MinimalTheme::Background, VEIL_OPACITY));
 
-    // The shadow of the button lies under the veil; paint it again above it.
-    const QRectF button {m_button->geometry()};
-    MinimalTheme::paintShadow(&painter, button, (button.height() / 2));
+    // The shadows of the action pills lie above the veil. The floating button is flat.
     for (const PillButton *action : asConst(m_actions))
     {
         const QRectF area {action->geometry()};

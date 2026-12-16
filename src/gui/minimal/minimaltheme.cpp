@@ -62,18 +62,20 @@ namespace
     // Keep the order of MinimalTheme::Token.
     constexpr TokenValue TOKEN_VALUES[MinimalTheme::TokenCount] =
     {
-        {0xffffffff, 0xff0b0a10, 0xfff5ecd9},  // Background
-        {0xff0c0a12, 0xfffaf9fc, 0xff33261a},  // Foreground
-        {0xff1a1625, 0xfffaf9fc, 0xff3d2e1f},  // Primary
-        {0xfffaf9fc, 0xff1a1625, 0xfffbf4e4},  // PrimaryForeground
-        {0xfff4f2f8, 0xff24212d, 0xffebdfc6},  // Secondary
-        {0xff625d70, 0xffa7a2b4, 0xff6b5840},  // MutedForeground
-        {0xfff4f2f8, 0xff24212d, 0xffebdfc6},  // Accent
-        {0xffe6e3ee, 0xff2a2734, 0xffdccdb0},  // Border
-        {0xff6d28d9, 0xffb197fc, 0xff5f2e91},  // Ring
-        {0xff6d28d9, 0xffb197fc, 0xff5f2e91},  // Brand
-        {0xffffffff, 0xff160d2b, 0xfffffaf0},  // BrandForeground
-        {0xfff1ebfd, 0xff2a1f47, 0xffe6dbe6},  // BrandSoft
+        // "Graphite + blue": zinc neutrals with black or white primary buttons, and blue for downloads,
+        // selected filters, links and focus. Sepia keeps its warm paper neutrals.
+        {0xffffffff, 0xff09090b, 0xfff5ecd9},  // Background
+        {0xff09090b, 0xfffafafa, 0xff33261a},  // Foreground
+        {0xff18181b, 0xfffafafa, 0xff33261a},  // Primary
+        {0xfffafafa, 0xff18181b, 0xfffbf4e4},  // PrimaryForeground
+        {0xfff4f4f5, 0xff222226, 0xffebdfc6},  // Secondary
+        {0xff63636b, 0xffa1a1aa, 0xff6b5840},  // MutedForeground
+        {0xfff4f4f5, 0xff222226, 0xffebdfc6},  // Accent
+        {0xffe4e4e7, 0xff2a2a2e, 0xffdccdb0},  // Border
+        {0xff0369a1, 0xff38bdf8, 0xff1d6688},  // Ring
+        {0xff0369a1, 0xff38bdf8, 0xff1d6688},  // Brand: the blue
+        {0xffffffff, 0xff04131d, 0xffffffff},  // BrandForeground
+        {0xffe0f2fe, 0xff0b2a3c, 0xffd9e4df},  // BrandSoft
         {0xff15803d, 0xff4ade80, 0xff2d6a3e},  // Success
         {0xffaa5409, 0xfff6ae31, 0xff8f4406},  // Warning
         {0xfffef3dc, 0xff342514, 0xfff6e0ae},  // WarningSoft

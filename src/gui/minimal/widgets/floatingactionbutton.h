@@ -36,7 +36,7 @@
 // A round button in the brand colour that floats over the page. It shows "+", or "×" while
 // the actions it opens are shown. Extended, it is a pill with the "+" and its text.
 // Its bottom right corner keeps a fixed distance from the bottom right corner of an anchor
-// widget, and a soft shadow lies under it. Create it as a child of the window.
+// widget. It is flat, without a shadow. Create it as a child of the window.
 class FloatingActionButton final : public QAbstractButton
 {
     Q_OBJECT
@@ -66,18 +66,11 @@ protected:
     void paintEvent(QPaintEvent *event) override;
     void focusInEvent(QFocusEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
-    void moveEvent(QMoveEvent *event) override;
-    void resizeEvent(QResizeEvent *event) override;
     void showEvent(QShowEvent *event) override;
-    void hideEvent(QHideEvent *event) override;
 
 private:
-    class Shadow;
-
     void reposition();
-    void syncShadow();
 
-    Shadow *m_shadow = nullptr;
     QPointer<QWidget> m_anchor;
     int m_margin = 0;
     bool m_extended = false;

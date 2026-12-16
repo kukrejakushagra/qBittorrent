@@ -30,6 +30,7 @@
 
 #include <algorithm>
 
+#include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
 #include <QTimer>
@@ -56,6 +57,26 @@ namespace
         return {};
     }
 
+    // Downloading bars run from a light to a deep blue, like the prototype. Sepia keeps flat colours.
+    QBrush toneBrush(const ProgressTone tone, const QRectF &filled)
+    {
+        if ((tone != ProgressTone::Brand) || (MinimalTheme::scheme() == MinimalTheme::Scheme::Sepia))
+            return toneColor(tone);
+
+        QLinearGradient gradient {filled.topLeft(), filled.topRight()};
+        if (MinimalTheme::isDark())
+        {
+            gradient.setColorAt(0, QColor(0x38, 0xbd, 0xf8));
+            gradient.setColorAt(1, QColor(0x7d, 0xd3, 0xfc));
+        }
+        else
+        {
+            gradient.setColorAt(0, QColor(0x0b, 0x8b, 0xd0));
+            gradient.setColorAt(1, QColor(0x03, 0x5a, 0x8a));
+        }
+        return gradient;
+    }
+
     void paintBar(QPainter *painter, const QRectF &rect, const qreal from, const qreal to, const ProgressTone tone)
     {
         painter->save();
@@ -73,9 +94,10 @@ namespace
             // The filled part is never shorter than its height, so that its ends stay round.
             const qreal width = std::max(((to - from) * rect.width()), rect.height());
             const qreal left = std::min((rect.left() + (from * rect.width())), (rect.right() - width));
+            const QRectF filled {left, rect.top(), width, rect.height()};
             painter->setClipPath(track);
-            painter->setBrush(toneColor(tone));
-            painter->drawRoundedRect(QRectF(left, rect.top(), width, rect.height()), radius, radius);
+            painter->setBrush(toneBrush(tone, filled));
+            painter->drawRoundedRect(filled, radius, radius);
         }
         painter->restore();
     }

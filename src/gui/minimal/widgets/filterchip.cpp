@@ -108,7 +108,7 @@ void FilterChip::paintEvent([[maybe_unused]] QPaintEvent *event)
     if (selected)
     {
         painter.setPen(Qt::NoPen);
-        painter.setBrush(MinimalTheme::mix(MinimalTheme::Primary, MinimalTheme::Background, (hovered ? 0.1 : 0)));
+        painter.setBrush(MinimalTheme::mix(MinimalTheme::Brand, MinimalTheme::Background, (hovered ? 0.1 : 0)));
         painter.drawRoundedRect(area, radius, radius);
     }
     else
@@ -118,7 +118,7 @@ void FilterChip::paintEvent([[maybe_unused]] QPaintEvent *event)
         painter.drawRoundedRect(area.adjusted(0.5, 0.5, -0.5, -0.5), (radius - 0.5), (radius - 0.5));
     }
 
-    const QColor foreground = MinimalTheme::color(selected ? MinimalTheme::PrimaryForeground : MinimalTheme::Foreground);
+    const QColor foreground = MinimalTheme::color(selected ? MinimalTheme::BrandForeground : MinimalTheme::Foreground);
     painter.setFont(labelFont());
     painter.setPen(foreground);
     const int labelWidth = MinimalTheme::textWidth(labelFont(), text());
@@ -127,7 +127,7 @@ void FilterChip::paintEvent([[maybe_unused]] QPaintEvent *event)
     if (m_count >= 0)
     {
         painter.setFont(countFont());
-        painter.setPen(selected ? MinimalTheme::color(MinimalTheme::PrimaryForeground, 0.7)
+        painter.setPen(selected ? MinimalTheme::color(MinimalTheme::BrandForeground, 0.85)
                 : MinimalTheme::color(MinimalTheme::MutedForeground));
         const qreal x = PADDING + labelWidth + COUNT_GAP;
         painter.drawText(QRectF(x, 0, (width() - x), height()), (Qt::AlignLeft | Qt::AlignVCenter), countText());
