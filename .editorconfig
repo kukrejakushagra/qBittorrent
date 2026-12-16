@@ -16,6 +16,9 @@ indent_size = 4
 [**.css]
 indent_size = 4
 
+[android/**.{kt,kts,xml,pro}]
+indent_size = 4
+
 [**.json]
 indent_size = 2
 
@@ -30,6 +33,9 @@ indent_size = 4
 
 [**.{yaml,yml}]
 indent_size = 2
+
+[android/gradlew.bat]
+end_of_line = crlf
 
 [dist/windows/license.txt]
 end_of_line = crlf

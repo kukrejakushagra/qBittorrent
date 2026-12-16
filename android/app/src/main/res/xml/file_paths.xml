@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Files that sTorrent may hand to other apps: downloads (to open them) and made .torrent files (to share them). -->
+<paths>
+    <external-path name="storage" path="." />
+    <external-files-path name="app_files" path="." />
+    <cache-path name="cache" path="." />
+    <files-path name="files" path="." />
+</paths>

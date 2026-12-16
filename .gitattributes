@@ -1,11 +1,17 @@
 core.eol=lf
 * text eol=lf
 *.icns binary
+*.jar binary
+*.jks binary
+*.keystore binary
 *.ico binary
 *.png binary
 *.qm binary
+*.ttf binary
+*.webp binary
 *.zip binary
 
+android/gradlew.bat text eol=crlf
 dist/windows/license.txt text eol=crlf
 test/testdata/crlf.txt text eol=crlf
 
