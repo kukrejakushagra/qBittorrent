@@ -413,7 +413,7 @@ jobs:
     if: github.ref_type == 'tag'
     permissions:
       contents: read
-    uses: $/.github/workflows/storrent_android.yaml   # the "self-repository" syntax for this repository
+    uses: ./.github/workflows/storrent_android.yaml
     secrets:
       STORRENT_ANDROID_KEYSTORE_BASE64: ${{ secrets.STORRENT_ANDROID_KEYSTORE_BASE64 }}
       STORRENT_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.STORRENT_ANDROID_KEYSTORE_PASSWORD }}
