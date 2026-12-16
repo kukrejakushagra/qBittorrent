@@ -21,10 +21,15 @@ package io.github.kukrejakushagra.storrent
 
 import android.app.Application
 import io.github.kukrejakushagra.storrent.engine.EngineFactory
+import io.github.kukrejakushagra.storrent.service.AppVisibility
+import io.github.kukrejakushagra.storrent.service.Notifications
 
 class StorrentApp : Application() {
     override fun onCreate() {
         super.onCreate()
         AppGraph.installDefaults(this, EngineFactory::create)
+        Notifications.createChannels(this)
+        // Starts the engine when the first activity opens, and saves when the app goes to the background.
+        registerActivityLifecycleCallbacks(AppVisibility)
     }
 }

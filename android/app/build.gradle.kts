@@ -96,6 +96,8 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.androidx.test.junit)
     testImplementation(libs.robolectric)
+    // The desktop build of the engine, so engine tests run on the JVM (Linux x86_64).
+    testImplementation(libs.libtorrent4j.linux)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
     testImplementation(libs.roborazzi)

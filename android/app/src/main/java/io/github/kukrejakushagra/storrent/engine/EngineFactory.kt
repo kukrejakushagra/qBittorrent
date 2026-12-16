@@ -20,8 +20,11 @@
 package io.github.kukrejakushagra.storrent.engine
 
 import android.content.Context
+import io.github.kukrejakushagra.storrent.BuildConfig
+import java.io.File
 
-// OWNER: engine agent. Replace the body with the libtorrent4j engine.
+/** Makes the real engine. Its saved torrents live in filesDir/engine. */
 object EngineFactory {
-    fun create(context: Context): Engine = FakeEngine(initial = emptyList())
+    fun create(context: Context): Engine =
+        LibtorrentEngine(ResumeStore(File(context.filesDir, "engine")), BuildConfig.VERSION_NAME)
 }

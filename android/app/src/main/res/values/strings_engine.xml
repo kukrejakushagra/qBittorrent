@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts of the notifications and of the background service. -->
+<resources>
+    <string name="channel_progress_name">Progress</string>
+    <string name="channel_progress_description">Shows the progress while sTorrent downloads or shares files.</string>
+    <string name="channel_finished_name">Finished downloads</string>
+    <string name="channel_finished_description">Tells you when a download is complete.</string>
+    <string name="channel_problems_name">Problems</string>
+    <string name="channel_problems_description">Tells you when sTorrent needs your help, for example when the phone is full.</string>
+    <string name="notification_pause_all">Pause all</string>
+    <string name="notification_resume_all">Resume all</string>
+    <string name="notification_exit">Exit</string>
+    <string name="notification_download_finished">Download finished</string>
+    <string name="notification_starting">Starting</string>
+    <string name="notification_not_on_wifi">Paused: not on Wi-Fi</string>
+</resources>
