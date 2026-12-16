@@ -36,6 +36,7 @@
 #include <QDir>
 #include <QFontMetricsF>
 #include <QFontDatabase>
+#include <QFontInfo>
 #include <QIconEngine>
 #include <QPainter>
 #include <QPainterPath>
@@ -49,6 +50,7 @@
 
 #include "base/global.h"
 #include "base/settingvalue.h"
+#include "minimalutils.h"
 
 namespace
 {
@@ -256,11 +258,11 @@ namespace
             break;
         case Icon::ArrowUp:
             line(12, 19, 12, 5);
-            poly({{6, 11}, {12, 5}, {18, 11}});
+            poly({{5, 12}, {12, 5}, {19, 12}});
             break;
         case Icon::ArrowDown:
             line(12, 5, 12, 19);
-            poly({{6, 13}, {12, 19}, {18, 13}});
+            poly({{5, 12}, {12, 19}, {19, 12}});
             break;
         case Icon::Help:
             circle(12, 12, 9);
@@ -304,6 +306,115 @@ namespace
         case Icon::MiniView:
             s.addRoundedRect(QRectF(3, 4.5, 18, 15), 2, 2);
             s.addRoundedRect(QRectF(12, 12, 6, 4.5), 1, 1);
+            break;
+        case Icon::List:
+            line(8, 6, 21, 6);
+            line(8, 12, 21, 12);
+            line(8, 18, 21, 18);
+            dot(3.5, 6, 1.2);
+            dot(3.5, 12, 1.2);
+            dot(3.5, 18, 1.2);
+            break;
+        case Icon::Calendar:
+            s.addRoundedRect(QRectF(3, 4, 18, 18), 2, 2);
+            line(16, 2, 16, 6);
+            line(8, 2, 8, 6);
+            line(3, 10, 21, 10);
+            break;
+        case Icon::Text:
+            poly({{4, 7}, {4, 4}, {20, 4}, {20, 7}});
+            line(9, 20, 15, 20);
+            line(12, 4, 12, 20);
+            break;
+        case Icon::HardDrive:
+            line(22, 12, 2, 12);
+            s.moveTo(5.45, 5.11);
+            s.lineTo(2, 12);
+            s.lineTo(2, 18);
+            s.quadTo(2, 20, 4, 20);
+            s.lineTo(20, 20);
+            s.quadTo(22, 20, 22, 18);
+            s.lineTo(22, 12);
+            s.lineTo(18.55, 5.11);
+            s.quadTo(18, 4, 16.76, 4);
+            s.lineTo(7.24, 4);
+            s.quadTo(6, 4, 5.45, 5.11);
+            s.closeSubpath();
+            dot(6, 16);
+            dot(10, 16);
+            break;
+        case Icon::PieChart:
+            // a circle with the top right quarter cut out and drawn apart
+            arc(12, 12, 10, -22.9, -223.5);
+            s.moveTo(22, 12);
+            s.arcTo(QRectF(2, 2, 20, 20), 0, 90);
+            s.lineTo(12, 12);
+            s.closeSubpath();
+            break;
+        case Icon::Gauge:
+            line(12, 14, 16, 10);
+            arc(12, 14, 10, 210, -240);
+            break;
+        case Icon::AlertCircle:
+            circle(12, 12, 9);
+            line(12, 8, 12, 12);
+            dot(12, 16);
+            break;
+        case Icon::ArrowUpToLine:
+            line(12, 20, 12, 9);
+            poly({{7, 14}, {12, 9}, {17, 14}});
+            line(5, 4, 19, 4);
+            break;
+        case Icon::Wifi:
+            arc(12, 19.98, 15, 131.8, -83.6);
+            arc(12, 19.74, 10, 134.4, -88.8);
+            arc(12, 19.97, 5, 134.4, -88.8);
+            dot(12, 20, 1.2);
+            break;
+        case Icon::ArrowsUpDown:
+            poly({{21, 16}, {17, 20}, {13, 16}});
+            line(17, 20, 17, 4);
+            poly({{3, 8}, {7, 4}, {11, 8}});
+            line(7, 4, 7, 20);
+            break;
+        case Icon::Percent:
+            line(19, 5, 5, 19);
+            circle(6.5, 6.5, 2.5);
+            circle(17.5, 17.5, 2.5);
+            break;
+        case Icon::Video:
+            s.addRoundedRect(QRectF(2, 5, 14, 14), 2, 2);
+            poly({{16, 10}, {22, 6.5}, {22, 17.5}, {16, 14}});
+            break;
+        case Icon::Image:
+            s.addRoundedRect(QRectF(3, 3, 18, 18), 2, 2);
+            circle(9, 9, 2);
+            poly({{21, 15}, {16, 10}, {5, 21}});
+            break;
+        case Icon::Audio:
+            poly({{9, 18}, {9, 5}, {21, 3}, {21, 16}});
+            circle(6, 18, 3);
+            circle(18, 16, 3);
+            break;
+        case Icon::Document:
+            poly({{5.5, 3}, {14, 3}, {19, 8}, {19, 21}, {5.5, 21}}, true);
+            poly({{14, 3}, {14, 8}, {19, 8}});
+            line(8.5, 13, 15.5, 13);
+            line(8.5, 17, 13, 17);
+            break;
+        case Icon::Code:
+            poly({{16, 18}, {22, 12}, {16, 6}});
+            poly({{8, 6}, {2, 12}, {8, 18}});
+            break;
+        case Icon::Archive:
+            s.addRoundedRect(QRectF(3, 3, 18, 5), 1, 1);
+            s.moveTo(5, 8);
+            s.lineTo(5, 19);
+            s.quadTo(5, 21, 7, 21);
+            s.lineTo(17, 21);
+            s.quadTo(19, 21, 19, 19);
+            s.lineTo(19, 8);
+            line(10, 12, 14, 12);
             break;
         }
     }
@@ -675,6 +786,69 @@ QPixmap MinimalTheme::pixmap(const Icon icon, const QColor &color, const int siz
     painter.end();
     result.setDevicePixelRatio(devicePixelRatio);
     return result;
+}
+
+void MinimalTheme::paintSpeedArrow(QPainter *painter, const bool upload, const QRectF &rect)
+{
+    const qreal side = std::min(rect.width(), rect.height());
+    // the stroke of the design: 2.6 units of the 24 unit grid
+    paintIcon(painter, (upload ? Icon::ArrowUp : Icon::ArrowDown), rect, color(upload ? Warning : Brand), (side * 2.6 / 24));
+}
+
+void MinimalTheme::paintSpeedText(QPainter *painter, const QRectF &rect, const Qt::Alignment alignment, const QString &text)
+{
+    const Qt::Alignment vertical = (alignment & Qt::AlignVertical_Mask) ? (alignment & Qt::AlignVertical_Mask) : Qt::AlignVCenter;
+    const int flags = static_cast<int>(Qt::AlignLeft | vertical | Qt::TextSingleLine);
+    const bool hasArrow = text.contains(MinimalUtils::DOWN_ARROW) || text.contains(MinimalUtils::UP_ARROW);
+    if (!hasArrow)
+    {
+        painter->drawText(rect, static_cast<int>((alignment & Qt::AlignHorizontal_Mask) | vertical | Qt::TextSingleLine), text);
+        return;
+    }
+
+    const QFontMetricsF metrics {painter->font()};
+    const qreal textWidth = metrics.horizontalAdvance(text);
+    qreal x = rect.left();
+    if (alignment.testFlag(Qt::AlignRight))
+        x = rect.right() - textWidth;
+    else if (alignment.testFlag(Qt::AlignHCenter))
+        x = rect.center().x() - (textWidth / 2);
+
+    // The icon stands where the arrow character would be, centred on the height of the digits.
+    qreal baseline = rect.top() + ((rect.height() - metrics.height()) / 2) + metrics.ascent();
+    if (vertical.testFlag(Qt::AlignTop))
+        baseline = rect.top() + metrics.ascent();
+    else if (vertical.testFlag(Qt::AlignBottom))
+        baseline = rect.bottom() - metrics.descent();
+    const qreal iconMiddle = baseline - (metrics.capHeight() / 2);
+    const int pixelSize = QFontInfo(painter->font()).pixelSize();
+    const qreal iconSize = std::max(pixelSize, 10);
+
+    qsizetype start = 0;
+    const auto paintPart = [&](const qsizetype end)
+    {
+        if (end <= start)
+            return;
+        const QString part = text.mid(start, (end - start));
+        const qreal partWidth = metrics.horizontalAdvance(part);
+        painter->drawText(QRectF(x, rect.top(), (partWidth + 1), rect.height()), flags, part);
+        x += partWidth;
+    };
+    for (qsizetype i = 0; i < text.size(); ++i)
+    {
+        const QChar c = text.at(i);
+        if ((c != MinimalUtils::DOWN_ARROW) && (c != MinimalUtils::UP_ARROW))
+            continue;
+
+        paintPart(i);
+        const qreal slot = metrics.horizontalAdvance(c);
+        // The icon moves a little to the left in the room of the character, which leaves a small gap before the number.
+        paintSpeedArrow(painter, (c == MinimalUtils::UP_ARROW)
+                , QRectF((x + ((slot - iconSize) / 2) - 1), (iconMiddle - (iconSize / 2)), iconSize, iconSize));
+        x += slot;
+        start = i + 1;
+    }
+    paintPart(text.size());
 }
 
 void MinimalTheme::paintFocusRing(QPainter *painter, const QRectF &rect, const qreal radius, const bool filled)

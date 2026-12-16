@@ -82,6 +82,15 @@ void IconButton::setLabel(const QString &label)
     setToolTip(label);
 }
 
+void IconButton::setDotVisible(const bool visible)
+{
+    if (m_dotVisible == visible)
+        return;
+
+    m_dotVisible = visible;
+    update();
+}
+
 QSize IconButton::sizeHint() const
 {
     return {m_diameter, m_diameter};
@@ -115,6 +124,16 @@ void IconButton::paintEvent([[maybe_unused]] QPaintEvent *event)
     const qreal iconSize = (side >= 40) ? 18 : 16;
     const QRectF iconRect {((width() - iconSize) / 2.0), ((height() - iconSize) / 2.0), iconSize, iconSize};
     MinimalTheme::paintIcon(&painter, m_icon, iconRect, MinimalTheme::color(m_danger ? MinimalTheme::DestructiveText : m_token));
+
+    if (m_dotVisible)
+    {
+        // a ring in the background colour keeps the dot apart from the icon
+        const qreal dotSize = 7;
+        const QPointF centre {(circle.left() + (side * 0.78)), (circle.top() + (side * 0.22))};
+        painter.setPen(QPen(MinimalTheme::color(MinimalTheme::Background), 2));
+        painter.setBrush(MinimalTheme::color(MinimalTheme::Brand));
+        painter.drawEllipse(centre, ((dotSize / 2) + 1), ((dotSize / 2) + 1));
+    }
 
     if (hasFocus() && m_focusVisible)
     {

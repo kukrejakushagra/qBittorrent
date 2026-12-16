@@ -179,7 +179,7 @@ QVariant MinimalFilterModel::data(const QModelIndex &index, const int role) cons
 
     case Qt::AccessibleTextRole:
         if (index.column() == NameColumn)
-            return u"%1, %2"_s.arg(summary.name, MinimalUtils::statusLine(summary, m_offline));
+            return u"%1, %2"_s.arg(summary.name, MinimalUtils::spokenText(MinimalUtils::statusLine(summary, m_offline)));
         return {};
 
     case Qt::CheckStateRole:

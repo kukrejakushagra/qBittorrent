@@ -31,10 +31,12 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QHelpEvent>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPolygonF>
+#include <QToolTip>
 
 #include "base/global.h"
 #include "minimaltheme.h"
@@ -43,6 +45,7 @@
 namespace
 {
     const int LEGEND_HEIGHT = 16;
+    const int LEGEND_ICON_SIZE = 14;
     const int LEGEND_GAP = 8;
     const int AXIS_HEIGHT = 16;
     const int AXIS_GAP = 2;
@@ -123,37 +126,34 @@ void SpeedChart::paintEvent([[maybe_unused]] QPaintEvent *event)
     const QColor mutedColor = MinimalTheme::color(MinimalTheme::MutedForeground);
     const QColor textColor = MinimalTheme::color(MinimalTheme::Foreground);
     const QFont smallFont = MinimalTheme::font(MinimalTheme::FontRole::Small, true);
-    const QFont valueFont = MinimalTheme::font(MinimalTheme::FontRole::SmallMedium, true);
 
     const bool hasHover = (m_hovered >= 0) && (m_hovered < m_download.size());
     const qsizetype shown = hasHover ? m_hovered : (m_download.size() - 1);
     const qint64 downloadValue = m_download.value(shown);
     const qint64 uploadValue = m_upload.value(shown);
 
-    // legend: a dot, the name and the value of each line
+    // legend: the arrow of each direction and its value. The colours of the arrows are those of the lines.
+    QFont valueFont = MinimalTheme::font(MinimalTheme::FontRole::SmallMedium, true);
+    valueFont.setWeight(QFont::DemiBold);
     qreal x = 0;
-    const auto paintLegendItem = [&](const QColor &color, const QString &name, const qint64 value)
+    const auto paintLegendItem = [&](const bool upload, const qint64 value) -> QRectF
     {
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(color);
-        painter.drawEllipse(QRectF(x, ((LEGEND_HEIGHT - 8) / 2.0), 8, 8));
-        x += 8 + 6;
-
-        painter.setFont(smallFont);
-        painter.setPen(mutedColor);
-        const int nameWidth = MinimalTheme::textWidth(smallFont, name);
-        painter.drawText(QRectF(x, 0, nameWidth, LEGEND_HEIGHT), (Qt::AlignLeft | Qt::AlignVCenter), name);
-        x += nameWidth + 6;
+        const qreal start = x;
+        MinimalTheme::paintSpeedArrow(&painter, upload, QRectF(x, ((LEGEND_HEIGHT - LEGEND_ICON_SIZE) / 2.0), LEGEND_ICON_SIZE, LEGEND_ICON_SIZE));
+        x += LEGEND_ICON_SIZE + 3;
 
         const QString valueText = MinimalUtils::formatSpeed(value);
         painter.setFont(valueFont);
         painter.setPen(textColor);
         const int valueWidth = MinimalTheme::textWidth(valueFont, valueText);
         painter.drawText(QRectF(x, 0, valueWidth, LEGEND_HEIGHT), (Qt::AlignLeft | Qt::AlignVCenter), valueText);
-        x += valueWidth + 14;
+        x += valueWidth;
+        const QRectF item {start, 0, (x - start), static_cast<qreal>(LEGEND_HEIGHT)};
+        x += 16;
+        return item;
     };
-    paintLegendItem(downloadColor, tr("Download"), downloadValue);
-    paintLegendItem(uploadColor, tr("Upload"), uploadValue);
+    m_downloadLegend = paintLegendItem(false, downloadValue);
+    m_uploadLegend = paintLegendItem(true, uploadValue);
 
     if (hasHover)
     {
@@ -248,6 +248,26 @@ void SpeedChart::mouseMoveEvent(QMouseEvent *event)
     }
 }
 
+bool SpeedChart::event(QEvent *event)
+{
+    if (event->type() == QEvent::ToolTip)
+    {
+        // The legend has icons instead of words, so it names them when the mouse pointer rests on it.
+        const auto *helpEvent = static_cast<QHelpEvent *>(event);
+        QString text;
+        if (m_downloadLegend.contains(helpEvent->pos()))
+            text = tr("Download speed");
+        else if (m_uploadLegend.contains(helpEvent->pos()))
+            text = tr("Upload speed");
+        if (text.isEmpty())
+            QToolTip::hideText();
+        else
+            QToolTip::showText(helpEvent->globalPos(), text, this);
+        return true;
+    }
+    return QWidget::event(event);
+}
+
 void SpeedChart::leaveEvent([[maybe_unused]] QEvent *event)
 {
     if (m_hovered >= 0)
@@ -283,7 +303,7 @@ int SpeedChart::sampleAt(const qreal x) const
 
 void SpeedChart::updateDescription()
 {
-    setAccessibleDescription(tr("Download %1, upload %2")
+    setAccessibleDescription(tr("Download speed %1, upload speed %2")
             .arg(MinimalUtils::formatSpeed(m_download.isEmpty() ? 0 : m_download.constLast())
                 , MinimalUtils::formatSpeed(m_upload.isEmpty() ? 0 : m_upload.constLast())));
 }

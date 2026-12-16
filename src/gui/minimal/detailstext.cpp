@@ -37,6 +37,7 @@
 #include <QTextOption>
 
 #include "base/global.h"
+#include "minimalutils.h"
 
 int DetailsText::lineHeight(const QFont &font)
 {
@@ -126,7 +127,7 @@ void DetailsText::paintWrapped(QPainter *painter, const QRectF &rect, const QStr
     qreal y = rect.top();
     for (const QString &line : lines)
     {
-        painter->drawText(QRectF(rect.left(), y, rect.width(), height), (Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine), line);
+        MinimalTheme::paintSpeedText(painter, QRectF(rect.left(), y, rect.width(), height), (Qt::AlignLeft | Qt::AlignVCenter), line);
         y += height;
     }
     painter->restore();
@@ -197,7 +198,7 @@ void DetailsWrapLabel::setText(const QString &text)
         return;
 
     m_text = text;
-    setAccessibleName(text);
+    setAccessibleName(MinimalUtils::spokenText(text));
     updateToolTip();
     updateGeometry();
     update();

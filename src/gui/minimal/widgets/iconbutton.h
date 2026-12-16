@@ -57,6 +57,8 @@ public:
     void setDanger(bool danger);
     // Sets the accessible name and the tool tip.
     void setLabel(const QString &label);
+    // A small Brand dot at the top right corner, for example when a setting is not the default.
+    void setDotVisible(bool visible);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -71,5 +73,6 @@ private:
     MinimalTheme::Token m_token = MinimalTheme::Foreground;
     int m_diameter = 40;
     bool m_danger = false;
+    bool m_dotVisible = false;
     bool m_focusVisible = false;
 };

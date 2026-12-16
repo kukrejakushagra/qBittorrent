@@ -30,6 +30,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 
 #include <QCoreApplication>
 #include <QRegularExpression>
@@ -84,6 +85,17 @@ namespace
             return 1;
         return 0;
     }
+}
+
+QString MinimalUtils::spokenText(const QString &text)
+{
+    if (!text.contains(DOWN_ARROW) && !text.contains(UP_ARROW))
+        return text;
+
+    QString result = text;
+    result.replace(DOWN_ARROW, (tr("download speed") + u' '));
+    result.replace(UP_ARROW, (tr("upload speed") + u' '));
+    return result;
 }
 
 QString MinimalUtils::formatSize(const qint64 bytes)
@@ -162,13 +174,13 @@ QString MinimalUtils::statusLine(const TorrentSummary &summary, const bool offli
     case SimpleState::Downloading:
         {
             const QString timeLeft = formatTimeLeft(summary.etaSeconds);
-            QString line = tr("%1 of %2 · %3").arg(percent, size, formatSpeed(summary.downloadSpeed));
+            QString line = tr("%1 of %2 · %3").arg(percent, size, (DOWN_ARROW + formatSpeed(summary.downloadSpeed)));
             if (!timeLeft.isEmpty())
                 line += SEPARATOR + timeLeft;
             return line;
         }
     case SimpleState::Seeding:
-        return tr("Seeding, %1 · ratio %2 · %3 up").arg(size, formatRatio(summary.ratio), formatSpeed(summary.uploadSpeed));
+        return tr("Seeding, %1 · ratio %2 · %3").arg(size, formatRatio(summary.ratio), (UP_ARROW + formatSpeed(summary.uploadSpeed)));
     case SimpleState::Stalled:
         return tr("Stalled at %1 of %2 · no seeds right now").arg(percent, size);
     case SimpleState::Error:
@@ -248,6 +260,11 @@ bool MinimalUtils::isRunning(const SimpleState state)
     return (state != SimpleState::Paused) && (state != SimpleState::Error);
 }
 
+bool MinimalUtils::canAskForPeers(const SimpleState state)
+{
+    return (state == SimpleState::Downloading) || (state == SimpleState::Seeding) || (state == SimpleState::Stalled);
+}
+
 QString MinimalUtils::selectedSizeText(const qint64 wantedSize, const qint64 totalSize)
 {
     return tr("%1 of %2 selected").arg(formatSize(wantedSize), formatSize(totalSize));
@@ -265,6 +282,32 @@ QString MinimalUtils::fileLine(const qint64 size, const qreal progress, const bo
     if (showSpeed)
         line += SEPARATOR + formatSpeed(speed);
     return line;
+}
+
+MinimalUtils::FileKind MinimalUtils::fileKind(const QString &fileName)
+{
+    const qsizetype dot = fileName.lastIndexOf(u'.');
+    if ((dot < 0) || (dot == (fileName.size() - 1)))
+        return FileKind::Other;
+
+    const QString extension = fileName.mid(dot + 1).toLower();
+    const auto isOneOf = [&extension](const std::initializer_list<QStringView> extensions)
+    {
+        return std::ranges::any_of(extensions, [&extension](const QStringView item) { return extension == item; });
+    };
+    if (isOneOf({u"mp4", u"mkv", u"avi", u"mov", u"webm", u"m4v", u"wmv", u"mpg", u"mpeg", u"ts"}))
+        return FileKind::Video;
+    if (isOneOf({u"jpg", u"jpeg", u"png", u"gif", u"webp", u"heic", u"bmp", u"tif", u"tiff", u"svg"}))
+        return FileKind::Image;
+    if (isOneOf({u"flac", u"mp3", u"wav", u"ogg", u"m4a", u"opus", u"aac", u"wma"}))
+        return FileKind::Audio;
+    if (isOneOf({u"pdf", u"doc", u"docx", u"txt", u"md", u"srt", u"epub", u"nfo", u"odt", u"rtf"}))
+        return FileKind::Document;
+    if (isOneOf({u"py", u"js", u"c", u"cpp", u"h", u"json", u"sh", u"html", u"css", u"xml"}))
+        return FileKind::Code;
+    if (isOneOf({u"zip", u"7z", u"rar", u"iso", u"tar", u"gz", u"xz", u"bz2", u"zst", u"img"}))
+        return FileKind::Archive;
+    return FileKind::Other;
 }
 
 MinimalUtils::FilterGroup MinimalUtils::filterGroup(const SimpleState state)
@@ -331,7 +374,7 @@ QString MinimalUtils::speedLine(const qint64 totalDownloadSpeed, const qint64 to
 {
     if (offline)
         return tr("Offline");
-    return tr("%1 down · %2 up").arg(formatSpeed(totalDownloadSpeed), formatSpeed(totalUploadSpeed));
+    return (DOWN_ARROW + formatSpeed(totalDownloadSpeed)) + SEPARATOR + (UP_ARROW + formatSpeed(totalUploadSpeed));
 }
 
 QString MinimalUtils::selectionLabel(const int count)
@@ -643,6 +686,15 @@ QString MinimalUtils::removedToastTitle(const int count)
 QString MinimalUtils::removedToastText(const bool filesDeleted)
 {
     return filesDeleted ? tr("Files deleted") : tr("Files kept on disk");
+}
+
+QString MinimalUtils::askedForPeersToastTitle(const int trackerCount)
+{
+    if (trackerCount <= 0)
+        return tr("Asked the network for more peers");
+    if (trackerCount == 1)
+        return tr("Asked 1 tracker for more peers");
+    return tr("Asked %1 trackers for more peers").arg(trackerCount);
 }
 
 QString MinimalUtils::pausedToastTitle(const int count)

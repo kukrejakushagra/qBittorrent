@@ -43,6 +43,7 @@ namespace
 {
     const char PROPERTY_ICON[] = "minimalIcon";
     const char PROPERTY_DESTRUCTIVE[] = "minimalDestructive";
+    const char PROPERTY_TRAILING_CHECK[] = "minimalTrailingCheck";
 
     const int PANEL_RADIUS = 12;
     const int ITEM_RADIUS = 8;
@@ -50,6 +51,8 @@ namespace
     const int ICON_LEFT = 12;
     const int TEXT_LEFT = 38;  // the same value as in the style sheet of the theme
     const int TEXT_RIGHT = 14;
+    // room for the check at the right end of a choice
+    const int CHECK_ROOM = 30;
 }
 
 MinimalMenu::MinimalMenu(QWidget *parent)
@@ -103,6 +106,30 @@ QActionGroup *MinimalMenu::addRadioGroup(const QString &label, const QList<std::
         action->setCheckable(true);
         action->setData(value);
         action->setChecked(value == current);
+        group->addAction(action);
+    }
+    return group;
+}
+
+QActionGroup *MinimalMenu::addChoiceGroup(const QList<Choice> &choices, const QVariant &current)
+{
+    // Wider items leave room for the check and for the semibold text.
+    if (!property(PROPERTY_TRAILING_CHECK).toBool())
+    {
+        setProperty(PROPERTY_TRAILING_CHECK, true);
+        setStyleSheet(u"QMenu::item { padding: 8px %1px 8px %2px; }"_s.arg((TEXT_RIGHT + CHECK_ROOM)).arg(TEXT_LEFT));
+    }
+
+    auto *group = new QActionGroup(this);
+    group->setExclusive(true);
+    for (const Choice &choice : choices)
+    {
+        QAction *action = addAction(choice.text);
+        action->setCheckable(true);
+        action->setData(choice.value);
+        action->setChecked(choice.value == current);
+        action->setProperty(PROPERTY_TRAILING_CHECK, true);
+        setItemIcon(action, choice.icon);
         group->addAction(action);
     }
     return group;
@@ -168,7 +195,17 @@ void MinimalMenu::paintEvent([[maybe_unused]] QPaintEvent *event)
         const QColor foreground = MinimalTheme::color(destructive ? MinimalTheme::DestructiveText : MinimalTheme::Foreground);
         const QRectF iconRect {(item.left() + ICON_LEFT), (item.center().y() - (ICON_SIZE / 2.0) + 0.5), qreal(ICON_SIZE), qreal(ICON_SIZE)};
         const auto icon = static_cast<MinimalTheme::Icon>(action->property(PROPERTY_ICON).toInt());
-        if (action->isCheckable())
+        const bool trailingCheck = action->property(PROPERTY_TRAILING_CHECK).toBool();
+        if (trailingCheck)
+        {
+            MinimalTheme::paintIcon(&painter, icon, iconRect, foreground);
+            if (action->isChecked())
+            {
+                const QRectF checkRect {(item.right() - TEXT_RIGHT - ICON_SIZE), iconRect.top(), qreal(ICON_SIZE), qreal(ICON_SIZE)};
+                MinimalTheme::paintIcon(&painter, MinimalTheme::Icon::Check, checkRect, MinimalTheme::color(MinimalTheme::Brand), 2);
+            }
+        }
+        else if (action->isCheckable())
         {
             if (action->isChecked())
                 MinimalTheme::paintIcon(&painter, MinimalTheme::Icon::Check, iconRect, foreground);
@@ -184,7 +221,10 @@ void MinimalMenu::paintEvent([[maybe_unused]] QPaintEvent *event)
             hint = action->shortcut().toString(QKeySequence::NativeText);
 
         const QRectF textRect = item.adjusted(TEXT_LEFT, 0, -TEXT_RIGHT, 0);
-        painter.setFont(textFont);
+        QFont labelFont = textFont;
+        if (trailingCheck && action->isChecked())
+            labelFont.setWeight(QFont::DemiBold);
+        painter.setFont(labelFont);
         painter.setPen(foreground);
         painter.drawText(textRect, (Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine), label);
 

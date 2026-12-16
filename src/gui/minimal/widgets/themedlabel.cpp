@@ -28,7 +28,10 @@
 
 #include "themedlabel.h"
 
+#include <QPainter>
 #include <QPalette>
+
+#include "gui/minimal/minimalutils.h"
 
 ThemedLabel::ThemedLabel(QWidget *parent)
     : ThemedLabel({}, MinimalTheme::FontRole::Body, MinimalTheme::Foreground, parent)
@@ -66,4 +69,21 @@ void ThemedLabel::applyTheme()
     QPalette newPalette = palette();
     newPalette.setColor(QPalette::WindowText, MinimalTheme::color(m_token, m_alpha));
     setPalette(newPalette);
+}
+
+void ThemedLabel::paintEvent(QPaintEvent *event)
+{
+    const QString content = text();
+    const bool hasArrow = content.contains(MinimalUtils::DOWN_ARROW) || content.contains(MinimalUtils::UP_ARROW);
+    if (!hasArrow || wordWrap() || content.contains(u'\n'))
+    {
+        QLabel::paintEvent(event);
+        return;
+    }
+
+    QPainter painter {this};
+    painter.setFont(font());
+    painter.setPen(palette().color(QPalette::WindowText));
+    const QRect area = contentsRect().marginsRemoved(QMargins(margin(), margin(), margin(), margin()));
+    MinimalTheme::paintSpeedText(&painter, QRectF(area), alignment(), content);
 }

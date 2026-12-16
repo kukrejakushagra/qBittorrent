@@ -113,9 +113,10 @@ namespace
         return container;
     }
 
-    FilterChip *chip(const QString &label, const int count, const bool selected = false)
+    FilterChip *chip(const QString &label, const int count, const bool selected = false, const Icon icon = Icon::None)
     {
         auto *result = new FilterChip(label);
+        result->setIconType(icon);
         result->setCount(count);
         result->setChecked(selected);
         return result;
@@ -186,12 +187,17 @@ namespace
         }, page));
 
         layout->addWidget(Gallery::heading(u"FilterChip"_s, page));
-        auto *hoveredChip = chip(u"Paused"_s, 2);
+        auto *hoveredChip = chip(u"Paused"_s, 2, false, Icon::Pause);
         Gallery::hover(hoveredChip);
         layout->addWidget(Gallery::row(
         {
-            chip(u"All"_s, 12, true), chip(u"Downloading"_s, 3), chip(u"Seeding"_s, 6), hoveredChip, chip(u"Errors"_s, 1)
-            , Gallery::focusSnapshot(chip(u"Seeding"_s, 6), page), Gallery::focusSnapshot(chip(u"All"_s, 1204, true), page)
+            chip(u"All"_s, 12, true, Icon::List), chip(u"Downloading"_s, 3, false, Icon::Download)
+            , chip(u"Seeding"_s, 6, false, Icon::ArrowUpToLine), hoveredChip, chip(u"Errors"_s, 1, false, Icon::AlertCircle)
+        }, page));
+        layout->addWidget(Gallery::row(
+        {
+            Gallery::focusSnapshot(chip(u"Seeding"_s, 6, false, Icon::ArrowUpToLine), page)
+            , Gallery::focusSnapshot(chip(u"All"_s, 1204, true, Icon::List), page), chip(u"No icon"_s, 4)
         }, page));
 
         layout->addWidget(Gallery::heading(u"SegmentedControl: segments, small, focus, tabs"_s, page));
@@ -477,7 +483,7 @@ namespace
         layout->addWidget(Gallery::row({Gallery::snapshot(removeDialog, page), Gallery::snapshot(addDialog, page)}, page));
         layout->addWidget(Gallery::row({Gallery::focusSnapshot(focusedDialog, page, focusedDialog->cancelButton())}, page));
 
-        layout->addWidget(Gallery::heading(u"MinimalMenu: icons, hint, hovered item, radio group, disabled item, destructive item (also hovered)"_s, page));
+        layout->addWidget(Gallery::heading(u"MinimalMenu: icons, hint, hovered item, radio group, disabled item, choice group, destructive item (also hovered)"_s, page));
         const auto buildMenu = [](const bool hoverDestructive) -> QWidget *
         {
             auto *menu = new MinimalMenu;
@@ -488,6 +494,8 @@ namespace
             recheck->setEnabled(false);
             menu->addSeparator();
             menu->addRadioGroup(u"Sort by"_s, {{1, u"Name"_s}, {2, u"Progress"_s}, {3, u"Speed"_s}}, 2);
+            menu->addSeparator();
+            menu->addChoiceGroup({{1, u"Date added"_s, Icon::Calendar}, {2, u"Size"_s, Icon::HardDrive}}, 2);
             menu->addSeparator();
             QAction *remove = menu->addDestructiveItem(u"Remove"_s, Icon::Trash);
             MinimalMenu::setItemHint(remove, u"Del"_s);
@@ -524,6 +532,8 @@ namespace
                 "Search", "Close", "Plus", "Minus", "File", "Settings", "More", "Pause", "Play", "Folder", "FolderPlus"
                 , "Trash", "Refresh", "Link", "Copy", "OpenExternal", "Alert", "Info", "Check", "ChevronDown", "ChevronUp"
                 , "ChevronsUpDown", "ArrowUp", "ArrowDown", "Help", "Exit", "WifiOff", "Download", "Upload", "Maximize", "Clock"
+                , "MiniView", "List", "Calendar", "Text", "HardDrive", "PieChart", "Gauge", "AlertCircle", "ArrowUpToLine", "Wifi"
+                , "ArrowsUpDown", "Percent", "Video", "Image", "Audio", "Document", "Code", "Archive"
             };
 
             QPainter painter {this};
@@ -543,7 +553,7 @@ namespace
         }
 
     private:
-        static const int COUNT = 31;
+        static const int COUNT = 49;
         static const int COLUMNS = 7;
         static const int CELL_WIDTH = 124;
         static const int CELL_HEIGHT = 84;

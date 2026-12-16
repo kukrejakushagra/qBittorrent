@@ -70,16 +70,73 @@ namespace
     const int ROW_RADIUS = 10;
     const int CHECK_SIZE = 16;
     const int COLUMN_GAP = 10;
-    const int SPARK_WIDTH = 72;
-    const int SPARK_HEIGHT = 24;
+    // the small picture of the kind of file
+    const int TILE_SIZE = 28;
+    const int TILE_RADIUS = 8;
+    const int TILE_ICON_SIZE = 15;
+    // the "More" button at the end of a row, shown while the row is hovered or has the keyboard focus
+    const int MORE_SIZE = 28;
     const int NAME_LINE_HEIGHT = 20;
     const int NOTE_LINE_HEIGHT = 16;
     const int NAME_MAX_LINES = 2;
+    // the thin bar under the line of a file that is partly downloaded
+    const int BAR_GAP = 5;
+    const int BAR_HEIGHT = 3;
     const int MINIMUM_HEIGHT = 72;
+    // where the name starts, and where the open row lines up its content
+    const int TEXT_LEFT = ROW_PADDING + CHECK_SIZE + COLUMN_GAP + TILE_SIZE + COLUMN_GAP;
 
     QFont nameFont()
     {
         return MinimalTheme::font(MinimalTheme::FontRole::BodyMedium);
+    }
+
+    struct TileLook
+    {
+        MinimalTheme::Icon icon = MinimalTheme::Icon::File;
+        MinimalTheme::Token background = MinimalTheme::Secondary;
+        MinimalTheme::Token foreground = MinimalTheme::MutedForeground;
+    };
+
+    TileLook tileLook(const MinimalUtils::FileKind kind)
+    {
+        switch (kind)
+        {
+        case MinimalUtils::FileKind::Video:
+            return {MinimalTheme::Icon::Video, MinimalTheme::WarningSoft, MinimalTheme::Warning};
+        case MinimalUtils::FileKind::Image:
+            return {MinimalTheme::Icon::Image, MinimalTheme::Secondary, MinimalTheme::Success};
+        case MinimalUtils::FileKind::Audio:
+            return {MinimalTheme::Icon::Audio, MinimalTheme::BrandSoft, MinimalTheme::Brand};
+        case MinimalUtils::FileKind::Document:
+            return {MinimalTheme::Icon::Document, MinimalTheme::DestructiveSoft, MinimalTheme::DestructiveText};
+        case MinimalUtils::FileKind::Code:
+            return {MinimalTheme::Icon::Code, MinimalTheme::Secondary, MinimalTheme::MutedForeground};
+        case MinimalUtils::FileKind::Archive:
+            return {MinimalTheme::Icon::Archive, MinimalTheme::Secondary, MinimalTheme::MutedForeground};
+        case MinimalUtils::FileKind::Other:
+            break;
+        }
+        return {};
+    }
+
+    ProgressTone barTone(const MinimalUtils::SimpleState state)
+    {
+        switch (MinimalUtils::progressTone(state))
+        {
+        case MinimalUtils::ProgressTone::Success:
+            // the torrent is complete; a partly downloaded file in it is a file that was skipped before
+            return ProgressTone::Brand;
+        case MinimalUtils::ProgressTone::Warning:
+            return ProgressTone::Warning;
+        case MinimalUtils::ProgressTone::Danger:
+            return ProgressTone::Danger;
+        case MinimalUtils::ProgressTone::Muted:
+            return ProgressTone::Muted;
+        case MinimalUtils::ProgressTone::Brand:
+            break;
+        }
+        return ProgressTone::Brand;
     }
 
     // The priorities the interface knows: skipped, normal, high and first.
@@ -131,9 +188,14 @@ public:
         sizes = newSizes;
         nameWidths.clear();
         nameWidths.reserve(names.size());
+        kinds.clear();
+        kinds.reserve(names.size());
         const QFontMetricsF metrics {nameFont()};
         for (const QString &name : asConst(names))
+        {
             nameWidths.append(metrics.horizontalAdvance(name));
+            kinds.append(MinimalUtils::fileKind(name));
+        }
         progress.clear();
         priorities.clear();
         speeds.clear();
@@ -144,6 +206,7 @@ public:
     QStringList names;
     QList<qint64> sizes;
     QList<qreal> nameWidths;
+    QList<MinimalUtils::FileKind> kinds;
     QList<qreal> progress;
     QList<DownloadPriority> priorities;
     QList<qint64> speeds;
@@ -156,13 +219,17 @@ class DetailsFilePanel final : public QWidget
 public:
     explicit DetailsFilePanel(QWidget *parent)
         : QWidget(parent)
-        , progressBar {new ThinProgressBar(this)}
+        , speedGraph {new Sparkline(this)}
         , pathLabel {new DetailsWrapLabel(MinimalTheme::FontRole::Mono, MinimalTheme::MutedForeground, this)}
         , priorityControl {new SegmentedControl(SegmentedControl::Variant::Segments, this)}
         , openFolderButton {new PillButton(DetailsFileList::tr("Open folder"), PillButton::Variant::Outline, this)}
         , openFileButton {new PillButton(DetailsFileList::tr("Open file"), PillButton::Variant::Outline, this)}
     {
-        progressBar->setBarHeight(4);
+        speedGraph->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        speedGraph->setFixedHeight(28);
+        speedGraph->setAccessibleName(DetailsFileList::tr("Download speed of this file, last minute"));
+        speedGraph->setToolTip(DetailsFileList::tr("Download speed, last minute"));
+        speedGraph->hide();
         pathLabel->setMaxLines(3);
 
         auto *priorityLabel = new ThemedLabel(DetailsFileList::tr("Priority"), MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, this);
@@ -193,15 +260,15 @@ public:
         buttonLayout->addStretch();
 
         auto *layout = new QVBoxLayout(this);
-        layout->setContentsMargins((ROW_PADDING + CHECK_SIZE + COLUMN_GAP), 2, ROW_PADDING, 12);
+        layout->setContentsMargins(TEXT_LEFT, 2, ROW_PADDING, 12);
         layout->setSpacing(10);
-        layout->addWidget(progressBar);
+        layout->addWidget(speedGraph);
         layout->addWidget(pathLabel);
         layout->addLayout(priorityLayout);
         layout->addLayout(buttonLayout);
     }
 
-    ThinProgressBar *progressBar = nullptr;
+    Sparkline *speedGraph = nullptr;
     DetailsWrapLabel *pathLabel = nullptr;
     SegmentedControl *priorityControl = nullptr;
     PillButton *openFolderButton = nullptr;
@@ -266,10 +333,21 @@ public:
                     , MinimalTheme::color(MinimalTheme::PrimaryForeground), 2);
         }
 
-        // the name and the line under it
-        const qreal textLeft = box.right() + COLUMN_GAP;
+        // the kind of file; faint when the file is skipped
+        const TileLook look = tileLook(model->kinds.value(row, MinimalUtils::FileKind::Other));
+        const QRectF tile {(box.right() + COLUMN_GAP), (headRect.top() + ((headHeight - TILE_SIZE) / 2.0)), TILE_SIZE, TILE_SIZE};
+        painter->setOpacity(isSkipped ? 0.45 : 1);
+        painter->setPen(Qt::NoPen);
+        painter->setBrush(MinimalTheme::color(look.background));
+        painter->drawRoundedRect(tile, TILE_RADIUS, TILE_RADIUS);
+        const QRectF tileIcon {(tile.center().x() - (TILE_ICON_SIZE / 2.0)), (tile.center().y() - (TILE_ICON_SIZE / 2.0)), TILE_ICON_SIZE, TILE_ICON_SIZE};
+        MinimalTheme::paintIcon(painter, look.icon, tileIcon, MinimalTheme::color(look.foreground), 1.4);
+        painter->setOpacity(1);
+
+        // the name, the line under it, and a thin bar while the file is partly there
+        const qreal textLeft = headRect.left() + TEXT_LEFT;
         const int textWidth = m_view->nameWidth();
-        const int nameHeight = headHeight - (2 * ROW_PADDING) - NOTE_LINE_HEIGHT;
+        const int nameHeight = m_view->nameLines(row) * NAME_LINE_HEIGHT;
         DetailsText::paintWrapped(painter, QRectF(textLeft, (headRect.top() + ROW_PADDING), textWidth, nameHeight)
                 , model->names.at(row), nameFont()
                 , MinimalTheme::color(isSkipped ? MinimalTheme::MutedForeground : MinimalTheme::Foreground), NAME_MAX_LINES);
@@ -277,16 +355,32 @@ public:
         const QFont noteFont = MinimalTheme::font(MinimalTheme::FontRole::Small, true);
         const QString note = MinimalUtils::fileLine(model->sizes.value(row), model->progress.value(row), isSkipped
                 , model->speeds.value(row), m_view->m_showSpeed);
+        const qreal noteTop = headRect.top() + ROW_PADDING + nameHeight;
         painter->setFont(noteFont);
         painter->setPen(MinimalTheme::color(MinimalTheme::MutedForeground));
-        painter->drawText(QRectF(textLeft, (headRect.top() + ROW_PADDING + nameHeight), textWidth, NOTE_LINE_HEIGHT)
+        painter->drawText(QRectF(textLeft, noteTop, textWidth, NOTE_LINE_HEIGHT)
                 , (Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine)
                 , QFontMetricsF(noteFont).elidedText(note, Qt::ElideRight, textWidth));
 
-        // the speed of the last minute
-        const QRectF sparkRect {(headRect.right() - ROW_PADDING - SPARK_WIDTH), (headRect.top() + ((headHeight - SPARK_HEIGHT) / 2.0))
-                , SPARK_WIDTH, SPARK_HEIGHT};
-        paintSparkline(painter, sparkRect, m_view->history(row), MinimalTheme::color(MinimalTheme::Brand));
+        if (m_view->hasBar(row))
+        {
+            const QRectF barRect {textLeft, (noteTop + NOTE_LINE_HEIGHT + BAR_GAP), static_cast<qreal>(textWidth), BAR_HEIGHT};
+            paintThinProgressBar(painter, barRect, (std::clamp(model->progress.value(row), 0.0, 1.0) * 100), m_view->m_barTone);
+        }
+
+        // "More": only while the row is hovered or has the keyboard focus. A right click opens the same menu.
+        const bool hasKeyboardFocus = m_view->m_focusVisible && m_view->hasFocus() && (m_view->currentIndex() == index);
+        if ((row == m_view->m_hoveredRow) || hasKeyboardFocus)
+        {
+            const QRectF more = m_view->moreRect(headRect.toRect());
+            if ((row == m_view->m_hoveredRow) && m_view->m_moreHovered)
+            {
+                painter->setPen(Qt::NoPen);
+                painter->setBrush(MinimalTheme::color(MinimalTheme::Accent));
+                painter->drawEllipse(more);
+            }
+            MinimalTheme::paintIcon(painter, MinimalTheme::Icon::More, more.adjusted(6, 6, -6, -6), MinimalTheme::color(MinimalTheme::Foreground));
+        }
 
         if (m_view->m_focusVisible && m_view->hasFocus() && (m_view->currentIndex() == index))
             MinimalTheme::paintFocusRing(painter, headRect, ROW_RADIUS);
@@ -371,17 +465,37 @@ void DetailsFileList::reloadFiles()
 
 void DetailsFileList::refresh()
 {
+    QList<bool> barsBefore;
     if (m_torrent && m_torrent->hasMetadata())
     {
+        barsBefore.reserve(fileCount());
+        for (int row = 0; row < fileCount(); ++row)
+            barsBefore.append(hasBar(row));
+
         m_model->progress = m_torrent->filesProgress();
         m_model->priorities = m_torrent->filePriorities();
         const bool isWatched = m_speedHistory && (m_speedHistory->watchedTorrent() == m_torrent->id());
         m_model->speeds = isWatched ? m_speedHistory->fileSpeeds() : QList<qint64>();
-        m_showSpeed = MinimalUtils::simpleState(m_torrent->state()) == MinimalUtils::SimpleState::Downloading;
+        const MinimalUtils::SimpleState state = MinimalUtils::simpleState(m_torrent->state());
+        m_showSpeed = (state == MinimalUtils::SimpleState::Downloading);
+        m_barTone = barTone(state);
     }
 
     updatePanel();
-    viewport()->update();
+    // A row with a bar is taller. Lay the rows out again only when a bar comes or goes.
+    bool barsChanged = false;
+    for (int row = 0; row < barsBefore.size(); ++row)
+    {
+        if (barsBefore.at(row) != hasBar(row))
+        {
+            barsChanged = true;
+            break;
+        }
+    }
+    if (barsChanged)
+        relayout();
+    else
+        viewport()->update();
 }
 
 int DetailsFileList::fileCount() const
@@ -510,9 +624,21 @@ void DetailsFileList::mouseReleaseEvent(QMouseEvent *event)
 
     // the checkbox reacts a little outside its square too
     if ((pos.x() - rowRect.left()) < (ROW_PADDING + CHECK_SIZE + (COLUMN_GAP / 2)))
+    {
         toggleSkipped(pressedRow);
+    }
+    else if (isOnMore(pressedRow, pos))
+    {
+        const QRect headRect {rowRect.left(), rowRect.top(), rowRect.width(), headHeight(pressedRow)};
+        const QRect more = moreRect(headRect);
+        // the menu opens under the button and ends at its right edge
+        const QPoint corner = viewport()->mapToGlobal(QPoint((more.right() + 1), (more.bottom() + 4)));
+        showMenu(pressedRow, corner, true);
+    }
     else
+    {
         setExpandedRow((pressedRow == m_expandedRow) ? -1 : pressedRow);
+    }
 }
 
 void DetailsFileList::mouseDoubleClickEvent(QMouseEvent *event)
@@ -524,9 +650,17 @@ void DetailsFileList::mouseDoubleClickEvent(QMouseEvent *event)
 
 void DetailsFileList::mouseMoveEvent(QMouseEvent *event)
 {
-    const QModelIndex index = indexAt(event->position().toPoint());
-    const bool isOnHead = index.isValid() && ((event->position().y() - visualRect(index).top()) < headHeight(index.row()));
+    const QPoint pos = event->position().toPoint();
+    const QModelIndex index = indexAt(pos);
+    const bool isOnHead = index.isValid() && ((pos.y() - visualRect(index).top()) < headHeight(index.row()));
     setHoveredRow(isOnHead ? index.row() : -1);
+    const bool moreHovered = isOnHead && isOnMore(index.row(), pos);
+    if (moreHovered != m_moreHovered)
+    {
+        m_moreHovered = moreHovered;
+        viewport()->setToolTip(moreHovered ? tr("More") : QString());
+        viewport()->update();
+    }
     QListView::mouseMoveEvent(event);
 }
 
@@ -602,13 +736,41 @@ int DetailsFileList::rowWidth() const
 
 int DetailsFileList::nameWidth() const
 {
-    return std::max((rowWidth() - (2 * ROW_PADDING) - CHECK_SIZE - (2 * COLUMN_GAP) - SPARK_WIDTH), 40);
+    // the room of the "More" button stays free, so that the text does not move when it shows
+    return std::max((rowWidth() - TEXT_LEFT - COLUMN_GAP - MORE_SIZE - ROW_PADDING), 40);
+}
+
+int DetailsFileList::nameLines(const int row) const
+{
+    return (m_model->nameWidths.value(row) > nameWidth()) ? NAME_MAX_LINES : 1;
+}
+
+bool DetailsFileList::hasBar(const int row) const
+{
+    // A bar says something only while the file is partly there and wanted.
+    const qreal progress = m_model->progress.value(row);
+    return !isSkipped(row) && (progress > 0) && (progress < 0.999);
 }
 
 int DetailsFileList::headHeight(const int row) const
 {
-    const int lines = (m_model->nameWidths.value(row) > nameWidth()) ? NAME_MAX_LINES : 1;
-    return (2 * ROW_PADDING) + (lines * NAME_LINE_HEIGHT) + NOTE_LINE_HEIGHT;
+    return (2 * ROW_PADDING) + (nameLines(row) * NAME_LINE_HEIGHT) + NOTE_LINE_HEIGHT + (hasBar(row) ? (BAR_GAP + BAR_HEIGHT) : 0);
+}
+
+QRect DetailsFileList::moreRect(const QRect &headRect) const
+{
+    return {(headRect.right() + 1 - ROW_PADDING - MORE_SIZE), (headRect.top() + ((headRect.height() - MORE_SIZE) / 2)), MORE_SIZE, MORE_SIZE};
+}
+
+bool DetailsFileList::isOnMore(const int row, const QPoint &pos) const
+{
+    if ((row < 0) || (row >= fileCount()))
+        return false;
+
+    const QRect rowRect = visualRect(m_model->index(row));
+    const QRect headRect {rowRect.left(), rowRect.top(), rowRect.width(), headHeight(row)};
+    // a little more than the circle, so that the button is easy to hit
+    return moreRect(headRect).adjusted(-4, -4, 4, 4).contains(pos);
 }
 
 int DetailsFileList::panelHeight() const
@@ -714,7 +876,7 @@ void DetailsFileList::openFile(const int row)
     emit toastRequested(tr("File opened"), m_model->names.at(row));
 }
 
-void DetailsFileList::showMenu(const int row, const QPoint &globalPos)
+void DetailsFileList::showMenu(const int row, const QPoint &globalPos, const bool alignEnd)
 {
     if ((row < 0) || (row >= fileCount()))
         return;
@@ -770,7 +932,10 @@ void DetailsFileList::showMenu(const int row, const QPoint &globalPos)
         setPriority(row, priority);
     });
 
-    menu->popup(globalPos);
+    QPoint pos = globalPos;
+    if (alignEnd)
+        pos.rx() -= menu->sizeHint().width();
+    menu->popup(pos);
 }
 
 void DetailsFileList::relayout()
@@ -807,8 +972,11 @@ void DetailsFileList::updatePanel()
     const bool skipped = isSkipped(row);
     const bool complete = isComplete(row);
 
-    m_panel->progressBar->setValue(std::clamp(m_model->progress.value(row), 0.0, 1.0) * 100);
-    m_panel->progressBar->setTone(complete ? ProgressTone::Success : (skipped ? ProgressTone::Muted : ProgressTone::Brand));
+    // The row shows the progress; the open row adds the speed of the last minute while the torrent downloads.
+    const bool showsGraph = m_showSpeed && !skipped && !complete;
+    if (showsGraph)
+        m_panel->speedGraph->setValues(history(row));
+    m_panel->speedGraph->setVisible(showsGraph);
     m_panel->pathLabel->setText(fullPath(row));
     {
         const QSignalBlocker blocker {m_panel->priorityControl};
@@ -832,5 +1000,10 @@ void DetailsFileList::setHoveredRow(const int row)
         return;
 
     m_hoveredRow = row;
+    if (row < 0)
+    {
+        m_moreHovered = false;
+        viewport()->setToolTip({});
+    }
     viewport()->update();
 }

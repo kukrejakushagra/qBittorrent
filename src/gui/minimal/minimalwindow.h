@@ -40,7 +40,6 @@
 #include "gui/windowstate.h"
 #include "minimalutils.h"
 
-class QComboBox;
 class QHBoxLayout;
 class QMimeData;
 class QSplitter;
@@ -109,6 +108,7 @@ private:
         NotEnoughSpace
     };
 
+    class ChipStrip;
     class DropOverlay;
 
     // building
@@ -132,6 +132,7 @@ private:
     void updateListPadding();
     void setView(const QString &view);
     void setSorting(MinimalUtils::SortField field, Qt::SortOrder order);
+    void showSortMenu();
     void handleSearchTextChanged(const QString &text);
     void clearSearchAndFilters();
     void showToast(const QString &title, const QString &text = {});
@@ -152,6 +153,7 @@ private:
     void moveTorrents(const QList<BitTorrent::Torrent *> &torrents, bool startAfterwards = false);
     void addTrackers(const QList<BitTorrent::Torrent *> &torrents, bool toAllTorrents);
     void recheckTorrents(const QList<BitTorrent::Torrent *> &torrents);
+    void askForPeers(const QList<BitTorrent::Torrent *> &torrents);
     void showTorrentMenu(BitTorrent::Torrent *torrent, const QPoint &globalPos, bool alignEnd);
 
     // window level actions
@@ -205,11 +207,10 @@ private:
     // filter row
     QHBoxLayout *m_filterTopRow = nullptr;
     QHBoxLayout *m_filterSecondRow = nullptr;
+    ChipStrip *m_chipStrip = nullptr;
     QList<FilterChip *> m_chips;
     ThemedLabel *m_speedLabel = nullptr;
-    QWidget *m_sortControls = nullptr;
-    QComboBox *m_sortCombo = nullptr;
-    PillButton *m_orderButton = nullptr;
+    IconButton *m_sortButton = nullptr;
     bool m_filterIsNarrow = false;
 
     // selection bar

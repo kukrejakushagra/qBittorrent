@@ -67,6 +67,7 @@
 #include "widgets/pillbutton.h"
 #include "widgets/segmentedcontrol.h"
 #include "widgets/themedlabel.h"
+#include "widgets/thinprogressbar.h"
 
 using namespace std::chrono_literals;
 using MinimalUtils::SimpleState;
@@ -310,6 +311,24 @@ namespace
         return text;
     }
 
+    ProgressTone progressBarTone(const SimpleState state)
+    {
+        switch (MinimalUtils::progressTone(state))
+        {
+        case MinimalUtils::ProgressTone::Success:
+            return ProgressTone::Success;
+        case MinimalUtils::ProgressTone::Warning:
+            return ProgressTone::Warning;
+        case MinimalUtils::ProgressTone::Danger:
+            return ProgressTone::Danger;
+        case MinimalUtils::ProgressTone::Muted:
+            return ProgressTone::Muted;
+        case MinimalUtils::ProgressTone::Brand:
+            break;
+        }
+        return ProgressTone::Brand;
+    }
+
     QString trackerKey(const BitTorrent::Torrent *torrent, const QString &url)
     {
         return torrent->id().toString() + u'|' + url;
@@ -366,11 +385,18 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
     nameLayout->addLayout(headerButtonLayout);
     nameLayout->setAlignment(headerButtonLayout, Qt::AlignTop);
 
+    // The bar spans the whole width of the pane, under the status line, and lines up with the tabs below.
+    m_progressBar = new ThinProgressBar(this);
+    m_progressBar->setBarHeight(4);
+    m_progressBar->setAccessibleName(tr("Progress"));
+
     auto *headerLayout = new QVBoxLayout;
     headerLayout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
     headerLayout->setSpacing(4);
     headerLayout->addLayout(nameLayout);
     headerLayout->addLayout(statusLayout);
+    headerLayout->addSpacing(6);
+    headerLayout->addWidget(m_progressBar);
 
     // a problem, when there is one, and what to do about it
     m_banner = new Banner(Banner::Tone::Warning, Banner::Variant::Soft, this);
@@ -519,6 +545,8 @@ void DetailsPane::setTorrent(BitTorrent::Torrent *torrent)
         m_nameLabel->setText({});
         m_statusLabel->setText({});
         m_stateBadge->setText({});
+        m_progressBar->setValue(0);
+        m_progressBar->setIndeterminate(false);
         m_banner->hide();
         m_errorDetailLabel->hide();
         m_recheckButton->hide();
@@ -665,6 +693,18 @@ QWidget *DetailsPane::createTrackersPage()
 
     m_trackerNote = createNoteLabel(page);
 
+    m_askForPeersButton = new PillButton(tr("Ask for peers now"), PillButton::Variant::Outline, page);
+    m_askForPeersButton->setSize(PillButton::Size::Small);
+    m_askForPeersButton->setLeadingIcon(MinimalTheme::Icon::Wifi);
+    m_askForPeersButton->setToolTip(tr("Normally sTorrent asks on its own every few minutes"));
+    m_askForPeersButton->hide();
+    connect(m_askForPeersButton, &QAbstractButton::clicked, this, &DetailsPane::askForPeers);
+
+    auto *askLayout = new QHBoxLayout;
+    askLayout->setContentsMargins(0, 0, 0, 0);
+    askLayout->addStretch(1);
+    askLayout->addWidget(m_askForPeersButton);
+
     m_addTrackersButton = new PillButton(tr("Add trackers"), PillButton::Variant::Outline, page);
     m_addTrackersButton->setSize(PillButton::Size::Small);
     m_addTrackersButton->setLeadingIcon(MinimalTheme::Icon::Plus);
@@ -688,6 +728,7 @@ QWidget *DetailsPane::createTrackersPage()
     auto *layout = new QVBoxLayout(page);
     layout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
     layout->setSpacing(12);
+    layout->addLayout(askLayout);
     layout->addWidget(m_trackerList, 1);
     layout->addWidget(m_trackerNote);
     layout->addLayout(buttonLayout);
@@ -773,6 +814,10 @@ void DetailsPane::refreshHeader(const MinimalUtils::TorrentSummary &summary)
     else if (const QString prefix = word + u", "; line.startsWith(prefix))
         line = upperFirst(line.mid(prefix.size()));
     m_statusLabel->setText(line);
+
+    m_progressBar->setTone(progressBarTone(summary.state));
+    m_progressBar->setIndeterminate(summary.state == SimpleState::FetchingMetadata);
+    m_progressBar->setValue(summary.progress * 100);
 
     // banner
     const bool hasError = summary.state == SimpleState::Error;
@@ -961,6 +1006,12 @@ void DetailsPane::refreshTrackers()
     m_trackerNote->setText(note);
     m_trackerNote->setVisible(!note.isEmpty());
     m_addTrackersButton->setEnabled(!isPrivate);
+
+    const bool canAsk = MinimalUtils::canAskForPeers(MinimalUtils::simpleState(m_torrent->state()));
+    // A button that disappears while it has the focus hands the focus to its neighbour without a fuss.
+    if (!canAsk && m_askForPeersButton->hasFocus())
+        m_addTrackersButton->setFocus(Qt::OtherFocusReason);
+    m_askForPeersButton->setVisible(canAsk);
 }
 
 void DetailsPane::fetchPeers()
@@ -995,9 +1046,9 @@ void DetailsPane::showPeers(const QList<BitTorrent::PeerInfo> &peers)
         if (row.note.isEmpty())
             row.note = tr("Unknown program");
         if (peer.payloadDownSpeed() > 0)
-            row.trailing.append(tr("%1 down").arg(MinimalUtils::formatSpeed(peer.payloadDownSpeed())));
+            row.trailing.append(MinimalUtils::DOWN_ARROW + MinimalUtils::formatSpeed(peer.payloadDownSpeed()));
         if (peer.payloadUpSpeed() > 0)
-            row.trailing.append(tr("%1 up").arg(MinimalUtils::formatSpeed(peer.payloadUpSpeed())));
+            row.trailing.append(MinimalUtils::UP_ARROW + MinimalUtils::formatSpeed(peer.payloadUpSpeed()));
         if (row.trailing.isEmpty())
             row.trailing.append(tr("Idle"));
         rows.append(row);
@@ -1082,6 +1133,16 @@ void DetailsPane::toggleRunning()
         m_torrent->start();
         emit toastRequested(MinimalUtils::resumedToastTitle(1), name);
     }
+    refresh();
+}
+
+void DetailsPane::askForPeers()
+{
+    if (!m_torrent)
+        return;
+
+    const int trackerCount = MinimalUtils::askForPeers(m_torrent);
+    emit toastRequested(MinimalUtils::askedForPeersToastTitle(trackerCount), m_torrent->name());
     refresh();
 }
 

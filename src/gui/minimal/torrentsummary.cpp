@@ -30,6 +30,7 @@
 
 #include <QCoreApplication>
 
+#include "base/bittorrent/session.h"
 #include "base/bittorrent/torrent.h"
 #include "base/global.h"
 #include "base/path.h"
@@ -130,4 +131,16 @@ QStringList MinimalUtils::lowerCaseFileNames(const BitTorrent::Torrent *torrent)
     for (QString &name : names)
         name = name.toLower();
     return names;
+}
+
+int MinimalUtils::askForPeers(BitTorrent::Torrent *torrent)
+{
+    if (!torrent || !canAskForPeers(simpleState(torrent->state())))
+        return 0;
+
+    torrent->forceReannounce();
+    const BitTorrent::Session *session = BitTorrent::Session::instance();
+    if (!torrent->isPrivate() && session && session->isDHTEnabled())
+        torrent->forceDHTAnnounce();
+    return static_cast<int>(torrent->trackers().size());
 }

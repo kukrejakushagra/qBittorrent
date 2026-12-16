@@ -289,7 +289,9 @@ void MiniWindow::setContent(const QList<MinimalUtils::TorrentSummary> &summaries
         states.append(row.state);
 
     m_summaryLabel->setText(MinimalUtils::miniSummaryLine(MinimalUtils::countStates(states)));
-    m_speedLabel->setText(MinimalUtils::speedLine(downloadSpeed, uploadSpeed, m_offline));
+    const QString speedLine = MinimalUtils::speedLine(downloadSpeed, uploadSpeed, m_offline);
+    m_speedLabel->setText(speedLine);
+    m_speedLabel->setAccessibleName(MinimalUtils::spokenText(speedLine));
     m_rowList->setRows(rows, m_offline);
 }
 

@@ -34,13 +34,17 @@
 #include <QPainter>
 #include <QPen>
 
-#include "gui/minimal/minimaltheme.h"
-
 namespace
 {
     const int CHIP_HEIGHT = 32;
     const int PADDING = 14;
     const int COUNT_GAP = 6;
+    const int ICON_SIZE = 13;
+    const int ICON_GAP = 6;
+    // the icon sits a little closer to the round edge than the text would
+    const int ICON_SHIFT = 2;
+    // a 2.2 unit stroke on the 24 unit grid of the icon
+    const qreal ICON_STROKE = ICON_SIZE * 2.2 / 24;
 
     QFont labelFont()
     {
@@ -65,6 +69,16 @@ FilterChip::FilterChip(const QString &label, QWidget *parent)
     MinimalTheme::follow(this);
 }
 
+void FilterChip::setIconType(const MinimalTheme::Icon icon)
+{
+    if (m_icon == icon)
+        return;
+
+    m_icon = icon;
+    updateGeometry();
+    update();
+}
+
 int FilterChip::count() const
 {
     return m_count;
@@ -83,6 +97,8 @@ void FilterChip::setCount(const int count)
 QSize FilterChip::sizeHint() const
 {
     int width = MinimalTheme::textWidth(labelFont(), text()) + (2 * PADDING);
+    if (m_icon != MinimalTheme::Icon::None)
+        width += ICON_SIZE + ICON_GAP - ICON_SHIFT;
     if (m_count >= 0)
         width += COUNT_GAP + MinimalTheme::textWidth(countFont(), countText());
     return {width, CHIP_HEIGHT};
@@ -119,17 +135,28 @@ void FilterChip::paintEvent([[maybe_unused]] QPaintEvent *event)
     }
 
     const QColor foreground = MinimalTheme::color(selected ? MinimalTheme::BrandForeground : MinimalTheme::Foreground);
+    qreal x = PADDING;
+    if (m_icon != MinimalTheme::Icon::None)
+    {
+        // An unselected chip has a muted icon; the selected one has the colour of its text.
+        x -= ICON_SHIFT;
+        const QRectF iconRect {x, ((height() - ICON_SIZE) / 2.0), ICON_SIZE, ICON_SIZE};
+        MinimalTheme::paintIcon(&painter, m_icon, iconRect
+                , (selected ? foreground : MinimalTheme::color(MinimalTheme::MutedForeground)), ICON_STROKE);
+        x += ICON_SIZE + ICON_GAP;
+    }
+
     painter.setFont(labelFont());
     painter.setPen(foreground);
     const int labelWidth = MinimalTheme::textWidth(labelFont(), text());
-    painter.drawText(QRectF(PADDING, 0, labelWidth, height()), (Qt::AlignLeft | Qt::AlignVCenter), text());
+    painter.drawText(QRectF(x, 0, labelWidth, height()), (Qt::AlignLeft | Qt::AlignVCenter), text());
+    x += labelWidth + COUNT_GAP;
 
     if (m_count >= 0)
     {
         painter.setFont(countFont());
         painter.setPen(selected ? MinimalTheme::color(MinimalTheme::BrandForeground, 0.85)
                 : MinimalTheme::color(MinimalTheme::MutedForeground));
-        const qreal x = PADDING + labelWidth + COUNT_GAP;
         painter.drawText(QRectF(x, 0, (width() - x), height()), (Qt::AlignLeft | Qt::AlignVCenter), countText());
     }
 

@@ -30,12 +30,11 @@
 
 #include <QtTypes>
 #include <QList>
+#include <QRectF>
 #include <QWidget>
 
-class QRectF;
-
 // The graph "Speed, last minute" of the Overview tab: a download line and an upload line,
-// a legend with the current values, and the value under the mouse pointer.
+// a legend with the current values (an arrow icon before each), and the value under the mouse pointer.
 class SpeedChart final : public QWidget
 {
     Q_OBJECT
@@ -51,6 +50,7 @@ public:
     QSize minimumSizeHint() const override;
 
 protected:
+    bool event(QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void leaveEvent(QEvent *event) override;
@@ -63,4 +63,7 @@ private:
     QList<qint64> m_download;
     QList<qint64> m_upload;
     int m_hovered = -1;
+    // where paintEvent() put the legend items, for their tool tips
+    QRectF m_downloadLegend;
+    QRectF m_uploadLegend;
 };

@@ -159,7 +159,7 @@ void DetailsRowList::paintEvent(QPaintEvent *event)
             painter.setPen(mutedColor);
             for (const QString &line : row.trailing)
             {
-                painter.drawText(QRectF((width - rightWidth), lineY, rightWidth, lineHeight), (Qt::AlignRight | Qt::AlignVCenter), line);
+                MinimalTheme::paintSpeedText(&painter, QRectF((width - rightWidth), lineY, rightWidth, lineHeight), (Qt::AlignRight | Qt::AlignVCenter), line);
                 lineY += lineHeight;
             }
         }

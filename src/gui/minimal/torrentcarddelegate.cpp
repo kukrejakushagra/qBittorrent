@@ -225,7 +225,7 @@ void TorrentCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &o
     painter->setFont(smallFont);
     painter->setPen(MinimalTheme::color((summary.state == MinimalUtils::SimpleState::Error)
             ? MinimalTheme::DestructiveText : MinimalTheme::MutedForeground));
-    painter->drawText(parts.status, (Qt::AlignLeft | Qt::AlignVCenter | Qt::TextSingleLine)
+    MinimalTheme::paintSpeedText(painter, QRectF(parts.status), (Qt::AlignLeft | Qt::AlignVCenter)
             , smallMetrics.elidedText(model->statusLine(index), Qt::ElideRight, parts.status.width()));
 
     if (!note.isEmpty())

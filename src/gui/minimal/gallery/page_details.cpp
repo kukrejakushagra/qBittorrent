@@ -98,8 +98,8 @@ namespace
         layout->addWidget(Gallery::heading(u"DetailsRowList: peers"_s, page));
         auto *peers = new DetailsRowList(page);
         peers->setRows({
-            {u"203.0.113.61:6881"_s, u"qBittorrent 5.1"_s, {u"2.9 MB/s down"_s, u"12 KB/s up"_s}, {}, {}, {}},
-            {u"192.0.2.14:51413"_s, u"Transmission 4.0"_s, {u"1.7 MB/s down"_s}, {}, {}, {}},
+            {u"203.0.113.61:6881"_s, u"qBittorrent 5.1"_s, {u"↓2.9 MB/s"_s, u"↑12 KB/s"_s}, {}, {}, {}},
+            {u"192.0.2.14:51413"_s, u"Transmission 4.0"_s, {u"↓1.7 MB/s"_s}, {}, {}, {}},
             {u"[2001:db8:85a3::8a2e:370:7334]:6881"_s, u"Unknown program"_s, {u"Idle"_s}, {}, {}, {}}
         });
         layout->addWidget(peers);

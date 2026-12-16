@@ -30,7 +30,9 @@
 
 #include <QAbstractButton>
 
-// A filter in the filter row: a checkable pill with a label and a count.
+#include "gui/minimal/minimaltheme.h"
+
+// A filter in the filter row: a checkable pill with an optional icon, a label and a count.
 class FilterChip final : public QAbstractButton
 {
     Q_OBJECT
@@ -38,6 +40,9 @@ class FilterChip final : public QAbstractButton
 
 public:
     explicit FilterChip(const QString &label, QWidget *parent = nullptr);
+
+    // The icon before the label. Icon::None (the default) shows none.
+    void setIconType(MinimalTheme::Icon icon);
 
     int count() const;
     // A negative count hides the number.
@@ -54,6 +59,7 @@ protected:
 private:
     QString countText() const;
 
+    MinimalTheme::Icon m_icon = MinimalTheme::Icon::None;
     int m_count = -1;
     bool m_focusVisible = false;
 };

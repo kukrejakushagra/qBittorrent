@@ -60,6 +60,7 @@ class PillButton;
 class SegmentedControl;
 class SpeedChart;
 class SpeedHistory;
+class ThinProgressBar;
 
 // The right pane of the minimal window: Overview, Files, Peers and Trackers of one torrent.
 // The pane paints its own border (24 px corners) and has its own padding, so put it into the window as it is.
@@ -121,6 +122,7 @@ private:
 
     void openFolder();
     void toggleRunning();
+    void askForPeers();
     void checkFilesAgain();
 
     SpeedHistory *m_speedHistory = nullptr;
@@ -131,6 +133,7 @@ private:
     DetailsWrapLabel *m_nameLabel = nullptr;
     Badge *m_stateBadge = nullptr;
     DetailsWrapLabel *m_statusLabel = nullptr;
+    ThinProgressBar *m_progressBar = nullptr;
     Banner *m_banner = nullptr;
     DetailsWrapLabel *m_errorDetailLabel = nullptr;
     IconButton *m_openFolderButton = nullptr;
@@ -160,6 +163,7 @@ private:
     // Trackers
     DetailsRowList *m_trackerList = nullptr;
     DetailsWrapLabel *m_trackerNote = nullptr;
+    PillButton *m_askForPeersButton = nullptr;
     PillButton *m_addTrackersButton = nullptr;
     PillButton *m_addToAllButton = nullptr;
     QHash<QString, QDateTime> m_lastTrackerContact;  // key: torrent ID and tracker address

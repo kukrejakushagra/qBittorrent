@@ -29,23 +29,28 @@
 #include "minimalwindow.h"
 
 #include <algorithm>
+#include <cstdlib>
 
+#include <QActionGroup>
 #include <QApplication>
 #include <QClipboard>
 #include <QCloseEvent>
-#include <QComboBox>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QLinearGradient>
 #include <QMimeData>
 #include <QPainter>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QShortcut>
 #include <QSplitter>
 #include <QTimer>
 #include <QFileInfo>
 #include <QUrl>
 #include <QVBoxLayout>
+#include <QWheelEvent>
 
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/sessionstatus.h"
@@ -156,6 +161,75 @@ namespace
         return result;
     }
 
+    MinimalTheme::Icon filterIcon(const MinimalUtils::FilterGroup group)
+    {
+        switch (group)
+        {
+        case MinimalUtils::FilterGroup::All:
+            return MinimalTheme::Icon::List;
+        case MinimalUtils::FilterGroup::Downloading:
+            return MinimalTheme::Icon::Download;
+        case MinimalUtils::FilterGroup::Seeding:
+            return MinimalTheme::Icon::ArrowUpToLine;
+        case MinimalUtils::FilterGroup::Paused:
+            return MinimalTheme::Icon::Pause;
+        case MinimalUtils::FilterGroup::Errors:
+            return MinimalTheme::Icon::AlertCircle;
+        }
+        return MinimalTheme::Icon::None;
+    }
+
+    MinimalTheme::Icon sortFieldIcon(const MinimalUtils::SortField field)
+    {
+        switch (field)
+        {
+        case MinimalUtils::SortField::DateAdded:
+            return MinimalTheme::Icon::Calendar;
+        case MinimalUtils::SortField::Name:
+            return MinimalTheme::Icon::Text;
+        case MinimalUtils::SortField::Size:
+            return MinimalTheme::Icon::HardDrive;
+        case MinimalUtils::SortField::Progress:
+            return MinimalTheme::Icon::PieChart;
+        case MinimalUtils::SortField::Status:
+            return MinimalTheme::Icon::Info;
+        case MinimalUtils::SortField::DownloadSpeed:
+            return MinimalTheme::Icon::Download;
+        case MinimalUtils::SortField::UploadSpeed:
+            return MinimalTheme::Icon::ArrowUpToLine;
+        case MinimalUtils::SortField::Ratio:
+            return MinimalTheme::Icon::Percent;
+        }
+        return MinimalTheme::Icon::None;
+    }
+
+    // A soft fade from transparent to the background colour, over the edge of a row that scrolls sideways.
+    class EdgeFade final : public QWidget
+    {
+    public:
+        EdgeFade(const Qt::Edge edge, QWidget *parent)
+            : QWidget(parent)
+            , m_edge {edge}
+        {
+            setAttribute(Qt::WA_TransparentForMouseEvents);
+            MinimalTheme::follow(this);
+        }
+
+    protected:
+        void paintEvent([[maybe_unused]] QPaintEvent *event) override
+        {
+            QPainter painter {this};
+            const bool towardsLeft = (m_edge == Qt::LeftEdge);
+            QLinearGradient gradient {QPointF((towardsLeft ? width() : 0), 0), QPointF((towardsLeft ? 0 : width()), 0)};
+            gradient.setColorAt(0, MinimalTheme::color(MinimalTheme::Background, 0));
+            gradient.setColorAt(1, MinimalTheme::color(MinimalTheme::Background));
+            painter.fillRect(rect(), gradient);
+        }
+
+    private:
+        Qt::Edge m_edge;
+    };
+
     QList<BitTorrent::Torrent *> torrentsOf(const QList<BitTorrent::TorrentID> &ids)
     {
         QList<BitTorrent::Torrent *> result;
@@ -216,6 +290,109 @@ protected:
 private:
     QString m_title;
     QString m_text;
+};
+
+// The filter chips, in one line that never wraps. When the chips do not fit, the line scrolls sideways (the
+// mouse wheel scrolls it too) and a soft fade shows the side where more chips are hidden. It has no scroll bar.
+class MinimalWindow::ChipStrip final : public QScrollArea
+{
+public:
+    explicit ChipStrip(QWidget *parent)
+        : QScrollArea(parent)
+        , m_content {new QWidget(this)}
+        , m_layout {new QHBoxLayout(m_content)}
+        , m_leftFade {new EdgeFade(Qt::LeftEdge, this)}
+        , m_rightFade {new EdgeFade(Qt::RightEdge, this)}
+    {
+        setFrameShape(QFrame::NoFrame);
+        setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        setWidgetResizable(true);
+        setFocusPolicy(Qt::NoFocus);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        viewport()->setAutoFillBackground(false);
+
+        m_content->setAutoFillBackground(false);
+        m_layout->setContentsMargins(0, 0, 0, 0);
+        m_layout->setSpacing(8);
+        m_layout->addStretch(1);
+        setWidget(m_content);
+
+        m_leftFade->hide();
+        m_rightFade->hide();
+        connect(horizontalScrollBar(), &QScrollBar::valueChanged, this, [this] { updateFades(); });
+        connect(horizontalScrollBar(), &QScrollBar::rangeChanged, this, [this] { updateFades(); });
+    }
+
+    void addChip(QWidget *chip)
+    {
+        m_layout->insertWidget((m_layout->count() - 1), chip);
+    }
+
+    // The width the chips need to show without scrolling.
+    int chipsWidth() const
+    {
+        return m_layout->sizeHint().width();
+    }
+
+    QSize sizeHint() const override
+    {
+        return m_layout->sizeHint();
+    }
+
+    QSize minimumSizeHint() const override
+    {
+        return {FADE_WIDTH * 3, m_layout->sizeHint().height()};
+    }
+
+protected:
+    void wheelEvent(QWheelEvent *event) override
+    {
+        QScrollBar *bar = horizontalScrollBar();
+        if (bar->maximum() <= 0)
+        {
+            event->ignore();
+            return;
+        }
+
+        // A vertical wheel scrolls the line sideways, as does a sideways swipe on a touchpad.
+        const QPoint pixels = event->pixelDelta();
+        const QPoint angle = event->angleDelta();
+        int amount = 0;
+        if (!pixels.isNull())
+            amount = (std::abs(pixels.x()) > std::abs(pixels.y())) ? pixels.x() : pixels.y();
+        else
+            amount = (((std::abs(angle.x()) > std::abs(angle.y())) ? angle.x() : angle.y()) * WHEEL_STEP) / 120;
+        bar->setValue(bar->value() - amount);
+        event->accept();
+    }
+
+    void resizeEvent(QResizeEvent *event) override
+    {
+        QScrollArea::resizeEvent(event);
+        updateFades();
+    }
+
+private:
+    static const int FADE_WIDTH = 28;
+    static const int WHEEL_STEP = 60;
+
+    void updateFades()
+    {
+        const QRect area = viewport()->geometry();
+        const QScrollBar *bar = horizontalScrollBar();
+        m_leftFade->setGeometry(area.left(), area.top(), FADE_WIDTH, area.height());
+        m_rightFade->setGeometry((area.right() + 1 - FADE_WIDTH), area.top(), FADE_WIDTH, area.height());
+        m_leftFade->setVisible(bar->value() > bar->minimum());
+        m_rightFade->setVisible(bar->value() < bar->maximum());
+        m_leftFade->raise();
+        m_rightFade->raise();
+    }
+
+    QWidget *m_content = nullptr;
+    QHBoxLayout *m_layout = nullptr;
+    EdgeFade *m_leftFade = nullptr;
+    EdgeFade *m_rightFade = nullptr;
 };
 
 MinimalWindow::MinimalWindow(IGUIApplication *app, const WindowState initialState)
@@ -561,52 +738,30 @@ QWidget *MinimalWindow::createFilterRow()
     secondRowHolder->hide();
     rowLayout->addWidget(secondRowHolder);
 
+    m_chipStrip = new ChipStrip(row);
     const QList<MinimalUtils::FilterGroup> groups {MinimalUtils::FilterGroup::All, MinimalUtils::FilterGroup::Downloading
             , MinimalUtils::FilterGroup::Seeding, MinimalUtils::FilterGroup::Paused, MinimalUtils::FilterGroup::Errors};
     for (const MinimalUtils::FilterGroup group : groups)
     {
-        auto *chip = new FilterChip(MinimalUtils::filterLabel(group), row);
+        auto *chip = new FilterChip(MinimalUtils::filterLabel(group), m_chipStrip);
+        chip->setIconType(filterIcon(group));
         chip->setProperty("filterGroup", static_cast<int>(group));
         connect(chip, &QAbstractButton::clicked, this, [this, group]()
         {
             m_model->setFilterGroup(group);
             refresh();
         });
+        m_chipStrip->addChip(chip);
         m_chips.append(chip);
     }
 
     m_speedLabel = new ThemedLabel({}, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, row);
     m_speedLabel->setFontRole(MinimalTheme::FontRole::Small, true);
+    m_speedLabel->setToolTip(tr("Download and upload speed of all torrents"));
 
-    m_sortControls = new QWidget(row);
-    auto *sortLayout = new QHBoxLayout(m_sortControls);
-    sortLayout->setContentsMargins(8, 0, 0, 0);
-    sortLayout->setSpacing(6);
-    sortLayout->addWidget(new ThemedLabel(tr("Sort by"), MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, m_sortControls));
-
-    m_sortCombo = new QComboBox(m_sortControls);
-    m_sortCombo->setProperty("minimalSize", u"small"_s);
-    m_sortCombo->setAccessibleName(tr("Sort torrents by"));
-    m_sortCombo->setFixedWidth(160);
-    for (const MinimalUtils::SortField field : MinimalUtils::sortFields())
-        m_sortCombo->addItem(MinimalUtils::fieldLabel(field), static_cast<int>(field));
-    connect(m_sortCombo, &QComboBox::activated, this, [this](const int index)
-    {
-        const auto field = static_cast<MinimalUtils::SortField>(m_sortCombo->itemData(index).toInt());
-        if (field != m_model->sortField())
-            setSorting(field, MinimalUtils::defaultOrder(field));
-    });
-    sortLayout->addWidget(m_sortCombo);
-
-    m_orderButton = new PillButton({}, PillButton::Variant::Outline, m_sortControls);
-    m_orderButton->setSize(PillButton::Size::Small);
-    m_orderButton->setToolTip(tr("Reverse the order"));
-    connect(m_orderButton, &QAbstractButton::clicked, this, [this]()
-    {
-        const Qt::SortOrder order = (m_model->sortingOrder() == Qt::AscendingOrder) ? Qt::DescendingOrder : Qt::AscendingOrder;
-        setSorting(m_model->sortField(), order);
-    });
-    sortLayout->addWidget(m_orderButton);
+    m_sortButton = new IconButton(MinimalTheme::Icon::ArrowsUpDown, tr("Sort"), row);
+    m_sortButton->setSize(IconButton::Size::Small);
+    connect(m_sortButton, &QAbstractButton::clicked, this, &MinimalWindow::showSortMenu);
 
     return row;
 }
@@ -1023,7 +1178,7 @@ void MinimalWindow::refresh()
         chipWidget->show();
     }
 
-    m_sortControls->setVisible(total >= 2);
+    m_sortButton->setVisible(total >= 2);
 
     // selection bar
     const int picked = m_model->pickedCount();
@@ -1064,13 +1219,15 @@ void MinimalWindow::refreshSpeedLine()
     }
 
     const BitTorrent::SessionStatus &status = session->status();
-    m_speedLabel->setText(MinimalUtils::speedLine(status.payloadDownloadRate, status.payloadUploadRate, m_offline));
+    const QString speedLine = MinimalUtils::speedLine(status.payloadDownloadRate, status.payloadUploadRate, m_offline);
+    m_speedLabel->setText(speedLine);
+    m_speedLabel->setAccessibleName(MinimalUtils::spokenText(speedLine));
     arrangeRows();
 }
 
 void MinimalWindow::arrangeRows()
 {
-    if (!m_headerTopRow || !m_filterTopRow || !m_sortControls)
+    if (!m_headerTopRow || !m_filterTopRow || !m_sortButton)
         return;
 
     const int available = width() - (2 * WINDOW_PADDING);
@@ -1121,18 +1278,12 @@ void MinimalWindow::arrangeRows()
             m_searchField->setFocus(Qt::OtherFocusReason);
     }
 
-    // --- filter row: the speed line and the sort controls move to a second row when they do not fit
+    // --- filter row: the chips scroll sideways when they do not fit. The speed line moves to a second row then.
     const int filterSpacing = m_filterTopRow->spacing();
-    int chipsWidth = 0;
-    for (const FilterChip *chip : asConst(m_chips))
-    {
-        if (!chip->isHidden())
-            chipsWidth += chip->sizeHint().width() + filterSpacing;
-    }
-    const bool sortIsShown = !m_sortControls->isHidden();
+    const bool sortIsShown = !m_sortButton->isHidden();
     const int rightWidth = m_speedLabel->sizeHint().width()
-            + (sortIsShown ? (m_sortControls->sizeHint().width() + filterSpacing) : 0);
-    const bool filterIsNarrow = (available < (chipsWidth + 24 + rightWidth));
+            + (sortIsShown ? (m_sortButton->sizeHint().width() + filterSpacing) : 0);
+    const bool filterIsNarrow = (available < (m_chipStrip->chipsWidth() + 24 + rightWidth));
 
     if ((filterIsNarrow != m_filterIsNarrow) || (m_filterTopRow->count() == 0))
     {
@@ -1140,20 +1291,17 @@ void MinimalWindow::arrangeRows()
 
         clearLayout(m_filterTopRow);
         clearLayout(m_filterSecondRow);
-        for (FilterChip *chip : asConst(m_chips))
-            m_filterTopRow->addWidget(chip);
-        m_filterTopRow->addStretch(1);
+        m_filterTopRow->addWidget(m_chipStrip, 1);
         if (filterIsNarrow)
         {
             m_filterSecondRow->addWidget(m_speedLabel);
             m_filterSecondRow->addStretch(1);
-            m_filterSecondRow->addWidget(m_sortControls);
         }
         else
         {
             m_filterTopRow->addWidget(m_speedLabel);
-            m_filterTopRow->addWidget(m_sortControls);
         }
+        m_filterTopRow->addWidget(m_sortButton);
         m_filterSecondRow->parentWidget()->setVisible(filterIsNarrow);
     }
 }
@@ -1191,16 +1339,49 @@ void MinimalWindow::setSorting(const MinimalUtils::SortField field, const Qt::So
 {
     m_model->setSorting(field, order);
 
-    const int comboIndex = m_sortCombo->findData(static_cast<int>(field));
-    if (comboIndex != m_sortCombo->currentIndex())
-        m_sortCombo->setCurrentIndex(comboIndex);
-    m_orderButton->setText(MinimalUtils::orderButtonText(field, order));
-    m_orderButton->updateGeometry();
+    // The button is blue and has a dot when the order is not the usual one: newest first.
+    const bool isDefault = (field == MinimalUtils::SortField::DateAdded) && (order == Qt::DescendingOrder);
+    m_sortButton->setLabel(tr("Sort: %1, %2").arg(MinimalUtils::fieldLabel(field), MinimalUtils::orderButtonText(field, order).toLower()));
+    m_sortButton->setColorToken(isDefault ? MinimalTheme::Foreground : MinimalTheme::Brand);
+    m_sortButton->setDotVisible(!isDefault);
     m_tableView->showSortIndicator(MinimalFilterModel::columnOfSortField(field), order);
 
     m_storeSortField = static_cast<int>(field);
     m_storeSortOrder = static_cast<int>(order);
     arrangeRows();
+}
+
+void MinimalWindow::showSortMenu()
+{
+    auto *menu = new MinimalMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->setAccessibleName(tr("Sort torrents by"));
+
+    const MinimalUtils::SortField currentField = m_model->sortField();
+    QList<MinimalMenu::Choice> fields;
+    for (const MinimalUtils::SortField field : MinimalUtils::sortFields())
+        fields.append({static_cast<int>(field), MinimalUtils::fieldLabel(field), sortFieldIcon(field)});
+    const QActionGroup *fieldGroup = menu->addChoiceGroup(fields, static_cast<int>(currentField));
+    connect(fieldGroup, &QActionGroup::triggered, this, [this](const QAction *action)
+    {
+        const auto field = static_cast<MinimalUtils::SortField>(action->data().toInt());
+        if (field != m_model->sortField())
+            setSorting(field, MinimalUtils::defaultOrder(field));
+    });
+
+    menu->addSeparator();
+    const QActionGroup *orderGroup = menu->addChoiceGroup(
+        {
+            {static_cast<int>(Qt::DescendingOrder), MinimalUtils::orderButtonText(currentField, Qt::DescendingOrder), MinimalTheme::Icon::ArrowDown},
+            {static_cast<int>(Qt::AscendingOrder), MinimalUtils::orderButtonText(currentField, Qt::AscendingOrder), MinimalTheme::Icon::ArrowUp}
+        }, static_cast<int>(m_model->sortingOrder()));
+    connect(orderGroup, &QActionGroup::triggered, this, [this](const QAction *action)
+    {
+        setSorting(m_model->sortField(), static_cast<Qt::SortOrder>(action->data().toInt()));
+    });
+
+    const QPoint bottomRight = m_sortButton->mapToGlobal(QPoint(m_sortButton->width(), (m_sortButton->height() + 4)));
+    menu->popup(QPoint((bottomRight.x() - menu->sizeHint().width()), bottomRight.y()));
 }
 
 void MinimalWindow::handleSearchTextChanged(const QString &text)
@@ -1429,6 +1610,26 @@ void MinimalWindow::recheckTorrents(const QList<BitTorrent::Torrent *> &torrents
     showToast(tr("Checking files"), ((torrents.size() == 1) ? torrents.first()->name() : tr("%1 torrents").arg(torrents.size())));
 }
 
+void MinimalWindow::askForPeers(const QList<BitTorrent::Torrent *> &torrents)
+{
+    int trackerCount = 0;
+    int askedCount = 0;
+    QString askedName;
+    for (BitTorrent::Torrent *torrent : torrents)
+    {
+        if (!MinimalUtils::canAskForPeers(MinimalUtils::simpleState(torrent->state())))
+            continue;
+
+        trackerCount += MinimalUtils::askForPeers(torrent);
+        ++askedCount;
+        askedName = torrent->name();
+    }
+    if (askedCount == 0)
+        return;
+
+    showToast(MinimalUtils::askedForPeersToastTitle(trackerCount), ((askedCount == 1) ? askedName : tr("%1 torrents").arg(askedCount)));
+}
+
 void MinimalWindow::showTorrentMenu(BitTorrent::Torrent *torrent, const QPoint &globalPos, const bool alignEnd)
 {
     if (!torrent)
@@ -1496,6 +1697,16 @@ void MinimalWindow::showTorrentMenu(BitTorrent::Torrent *torrent, const QPoint &
             , [this, ids]() { moveTorrents(torrentsOf(ids)); });
     connect(menu->addItem(tr("Add trackers"), MinimalTheme::Icon::Plus), &QAction::triggered, this
             , [this, ids]() { addTrackers(torrentsOf(ids), false); });
+    // Only a running torrent can ask. With several torrents, one running torrent is enough; the others are left alone.
+    const QList<BitTorrent::Torrent *> menuTorrents = isMany ? m_model->pickedTorrents() : QList<BitTorrent::Torrent *> {torrent};
+    const bool canAsk = std::ranges::any_of(menuTorrents, [](const BitTorrent::Torrent *item)
+    {
+        return MinimalUtils::canAskForPeers(MinimalUtils::simpleState(item->state()));
+    });
+    if (canAsk)
+    {
+        connect(menu->addItem(tr("Ask trackers for peers now"), MinimalTheme::Icon::Wifi), &QAction::triggered, this, [this, ids]() { askForPeers(torrentsOf(ids)); });
+    }
     connect(menu->addItem(tr("Check files again"), MinimalTheme::Icon::Refresh), &QAction::triggered, this
             , [this, ids]() { recheckTorrents(torrentsOf(ids)); });
     menu->addSeparator();

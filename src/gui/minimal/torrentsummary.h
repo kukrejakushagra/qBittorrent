@@ -60,4 +60,9 @@ namespace MinimalUtils
     QStringList fileNames(const BitTorrent::Torrent *torrent);
     // The same names in lower case, for matchTorrent(). Cache the result; do not call it on every key press.
     QStringList lowerCaseFileNames(const BitTorrent::Torrent *torrent);
+
+    // "Ask trackers for peers now": asks every tracker of the torrent for peers at once, and the DHT network too
+    // when the torrent is public and DHT is on. Does nothing unless canAskForPeers() is true for its state.
+    // Returns the number of trackers asked.
+    int askForPeers(BitTorrent::Torrent *torrent);
 }

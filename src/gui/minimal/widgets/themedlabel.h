@@ -33,6 +33,7 @@
 #include "gui/minimal/minimaltheme.h"
 
 // A plain text label that takes its font and colour from the theme and follows theme changes.
+// Speed arrows in a single-line text ("↓1.6 MB/s") are painted as icons; see MinimalTheme::paintSpeedText().
 class ThemedLabel final : public QLabel
 {
     Q_OBJECT
@@ -46,6 +47,9 @@ public:
     void setFontRole(MinimalTheme::FontRole role, bool tabularFigures = false);
     // `alpha` is the opacity of the text (0..1).
     void setColorToken(MinimalTheme::Token token, qreal alpha = 1);
+
+protected:
+    void paintEvent(QPaintEvent *event) override;
 
 private:
     void applyTheme();

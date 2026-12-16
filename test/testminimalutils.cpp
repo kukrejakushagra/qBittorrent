@@ -131,16 +131,16 @@ private slots:
         TorrentSummary downloading = makeSummary(SimpleState::Downloading, 0.64, (5939 * MB));
         downloading.downloadSpeed = static_cast<qint64>(3.2 * MB);
         downloading.etaSeconds = 16 * 60;
-        QCOMPARE(statusLine(downloading), u"64% of 5.8 GB · 3.2 MB/s · 16 min left"_s);
+        QCOMPARE(statusLine(downloading), u"64% of 5.8 GB · ↓3.2 MB/s · 16 min left"_s);
         downloading.etaSeconds = -1;
-        QCOMPARE(statusLine(downloading), u"64% of 5.8 GB · 3.2 MB/s"_s);
+        QCOMPARE(statusLine(downloading), u"64% of 5.8 GB · ↓3.2 MB/s"_s);
         QCOMPARE(statusLine(downloading, true), u"Waiting for a connection · 64% of 5.8 GB"_s);
 
         TorrentSummary seeding = makeSummary(SimpleState::Seeding, 1, (702 * MB));
         seeding.ratio = 1.42;
         seeding.uploadSpeed = 420 * KB;
         seeding.isFinished = true;
-        QCOMPARE(statusLine(seeding), u"Seeding, 702 MB · ratio 1.42 · 420 KB/s up"_s);
+        QCOMPARE(statusLine(seeding), u"Seeding, 702 MB · ratio 1.42 · ↑420 KB/s"_s);
         QCOMPARE(statusLine(seeding, true), u"Waiting for a connection · 100% of 702 MB"_s);
 
         const TorrentSummary paused = makeSummary(SimpleState::Paused, 0.3, (1331 * MB));
@@ -193,6 +193,13 @@ private slots:
         QVERIFY(isRunning(SimpleState::Seeding));
         QVERIFY(!isRunning(SimpleState::Paused));
         QVERIFY(!isRunning(SimpleState::Error));
+
+        QVERIFY(canAskForPeers(SimpleState::Downloading));
+        QVERIFY(canAskForPeers(SimpleState::Stalled));
+        QVERIFY(canAskForPeers(SimpleState::Seeding));
+        QVERIFY(!canAskForPeers(SimpleState::Paused));
+        QVERIFY(!canAskForPeers(SimpleState::Error));
+        QVERIFY(!canAskForPeers(SimpleState::Checking));
     }
 
     void testMiniStateText() const
@@ -215,6 +222,19 @@ private slots:
         QCOMPARE(fileLine((1170 * MB), 0.28, false, 0, false), u"1.1 GB · 28%"_s);
         QCOMPARE(fileLine((57 * MB), 1, false, 0, true), u"57 MB · Done"_s);
         QCOMPARE(fileLine((10 * KB), 0, true, 0, true), u"10 KB · Skipped"_s);
+    }
+
+    void testFileKind() const
+    {
+        QCOMPARE(fileKind(u"Lecture 01.MP4"_s), FileKind::Video);
+        QCOMPARE(fileKind(u"cover.jpeg"_s), FileKind::Image);
+        QCOMPARE(fileKind(u"track.flac"_s), FileKind::Audio);
+        QCOMPARE(fileKind(u"Slides 01.pdf"_s), FileKind::Document);
+        QCOMPARE(fileKind(u"setup.sh"_s), FileKind::Code);
+        QCOMPARE(fileKind(u"ubuntu-24.04-desktop-amd64.iso"_s), FileKind::Archive);
+        QCOMPARE(fileKind(u"SHA256SUMS"_s), FileKind::Other);
+        QCOMPARE(fileKind(u"file-0001.bin"_s), FileKind::Other);
+        QCOMPARE(fileKind(u"ends with a dot."_s), FileKind::Other);
     }
 
     void testFilterGroups() const
@@ -260,9 +280,15 @@ private slots:
 
     void testTotals() const
     {
-        QCOMPARE(speedLine(static_cast<qint64>(5.3 * MB), (672 * KB)), u"5.3 MB/s down · 672 KB/s up"_s);
-        QCOMPARE(speedLine(0, 0), u"0 KB/s down · 0 KB/s up"_s);
+        QCOMPARE(speedLine(static_cast<qint64>(5.3 * MB), (672 * KB)), u"↓5.3 MB/s · ↑672 KB/s"_s);
+        QCOMPARE(speedLine(0, 0), u"↓0 KB/s · ↑0 KB/s"_s);
         QCOMPARE(speedLine((5 * MB), KB, true), u"Offline"_s);
+        QCOMPARE(spokenText(speedLine(0, 0)), u"download speed 0 KB/s · upload speed 0 KB/s"_s);
+        QCOMPARE(spokenText(u"Paused at 30% of 1.3 GB"_s), u"Paused at 30% of 1.3 GB"_s);
+
+        QCOMPARE(askedForPeersToastTitle(0), u"Asked the network for more peers"_s);
+        QCOMPARE(askedForPeersToastTitle(1), u"Asked 1 tracker for more peers"_s);
+        QCOMPARE(askedForPeersToastTitle(3), u"Asked 3 trackers for more peers"_s);
 
         QCOMPARE(selectionLabel(1), u"1 torrent selected"_s);
         QCOMPARE(selectionLabel(3), u"3 torrents selected"_s);

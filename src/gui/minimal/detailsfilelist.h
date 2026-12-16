@@ -35,6 +35,7 @@
 #include <QStringList>
 
 #include "base/bittorrent/downloadpriority.h"
+#include "widgets/thinprogressbar.h"
 
 namespace BitTorrent
 {
@@ -46,9 +47,11 @@ class DetailsFileModel;
 class DetailsFilePanel;
 class SpeedHistory;
 
-// The list of the Files tab. One row per file: a checkbox (ticked means download), the name, a line such as
-// "1.1 GB · 28% · 1.9 MB/s" and a small speed graph. A click on a row opens it in place and shows the
-// progress, the full path, the priority and the buttons "Open folder" and "Open file".
+// The list of the Files tab. One row per file: a checkbox (ticked means download), a small picture of the kind
+// of file, the name, a line such as "1.1 GB · 28% · 1.9 MB/s", a thin bar while the file is partly there,
+// and a "More" button that shows while the row is hovered or has the keyboard focus (a right click opens
+// the same menu). A click on a row opens it in place and shows the speed of the last minute, the full path,
+// the priority and the buttons "Open folder" and "Open file".
 // Rows are painted by a delegate, so a torrent with thousands of files costs no more than a small one.
 class DetailsFileList final : public QListView
 {
@@ -110,7 +113,11 @@ private:
 
     int rowWidth() const;
     int nameWidth() const;
+    int nameLines(int row) const;
+    bool hasBar(int row) const;
     int headHeight(int row) const;
+    QRect moreRect(const QRect &headRect) const;
+    bool isOnMore(int row, const QPoint &pos) const;
     int panelHeight() const;
     int rowHeight(int row) const;
     bool isSkipped(int row) const;
@@ -122,7 +129,8 @@ private:
     void setPriority(int row, BitTorrent::DownloadPriority priority);
     void openFolder(int row);
     void openFile(int row);
-    void showMenu(int row, const QPoint &globalPos);
+    // With alignEnd the menu ends at globalPos instead of starting there.
+    void showMenu(int row, const QPoint &globalPos, bool alignEnd = false);
     void relayout();
     void placePanel();
     void updatePanel();
@@ -136,6 +144,8 @@ private:
     int m_expandedRow = -1;
     int m_hoveredRow = -1;
     int m_pressedRow = -1;
+    bool m_moreHovered = false;
+    ProgressTone m_barTone = ProgressTone::Brand;
     int m_contentHeight = 0;
     int m_preferredMaximumHeight = 356;
     bool m_showSpeed = false;

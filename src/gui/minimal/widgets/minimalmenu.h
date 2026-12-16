@@ -59,6 +59,16 @@ public:
     // Connect to QActionGroup::triggered and read QAction::data() to get the value.
     QActionGroup *addRadioGroup(const QString &label, const QList<std::pair<QVariant, QString>> &options, const QVariant &current);
 
+    struct Choice
+    {
+        QVariant value;
+        QString text;
+        MinimalTheme::Icon icon = MinimalTheme::Icon::None;
+    };
+    // Items with icons, of which exactly one is checked: it has semibold text and a check at the right end.
+    // Connect to QActionGroup::triggered and read QAction::data() to get the value.
+    QActionGroup *addChoiceGroup(const QList<Choice> &choices, const QVariant &current);
+
     // The same settings for actions that were created elsewhere.
     static void setItemIcon(QAction *action, MinimalTheme::Icon icon);
     static void setItemHint(QAction *action, const QString &hint);

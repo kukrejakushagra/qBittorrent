@@ -129,7 +129,24 @@ public:
         Upload,
         Maximize,
         Clock,
-        MiniView  // a small window in the corner of a big one
+        MiniView,  // a small window in the corner of a big one
+        List,
+        Calendar,
+        Text,  // a "T", for sorting by name
+        HardDrive,
+        PieChart,
+        Gauge,
+        AlertCircle,
+        ArrowUpToLine,  // seeding: an arrow up to a line
+        Wifi,
+        ArrowsUpDown,  // sorting
+        Percent,
+        Video,
+        Image,
+        Audio,
+        Document,
+        Code,
+        Archive
     };
 
     // The object that emits themeChanged(). It exists for the whole run.
@@ -169,6 +186,15 @@ public:
     // An icon in one fixed colour, sharp at every scale factor. It does not follow theme changes.
     static QIcon icon(Icon icon, const QColor &color, int size = 16);
     static QPixmap pixmap(Icon icon, const QColor &color, int size = 16, qreal devicePixelRatio = 1);
+
+    // Speeds show their direction with an arrow character right before the number: MinimalUtils::DOWN_ARROW
+    // ("↓1.6 MB/s") and MinimalUtils::UP_ARROW ("↑420 KB/s"). This paints one line of `text` with the painter's
+    // font and pen, and paints each arrow as an icon: Brand for download, Warning for upload.
+    // Text without arrows looks the same as with QPainter::drawText(). It does not elide; elide `text` before.
+    static void paintSpeedText(QPainter *painter, const QRectF &rect, Qt::Alignment alignment, const QString &text);
+    // The arrow icon of one direction, in its colour, for a speed that is not painted by paintSpeedText().
+    // The stroke follows the size of `rect`.
+    static void paintSpeedArrow(QPainter *painter, bool upload, const QRectF &rect);
 
     // Paints the keyboard focus ring just inside `rect`. With `filled` a gap in the
     // background colour separates the ring from a filled control.

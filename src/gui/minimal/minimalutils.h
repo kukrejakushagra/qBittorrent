@@ -105,6 +105,13 @@ namespace MinimalUtils
 
     // --- Formatting -----------------------------------------------------------------------
 
+    // A speed shows its direction with an arrow right before the number, without a space: "↓1.6 MB/s", "↑420 KB/s".
+    // MinimalTheme::paintSpeedText() paints the arrows as icons. Plain text (tool tips) keeps the characters.
+    inline constexpr QChar DOWN_ARROW {u'\u2193'};
+    inline constexpr QChar UP_ARROW {u'\u2191'};
+    // The text for screen readers: "↓1.6 MB/s" becomes "download speed 1.6 MB/s".
+    QString spokenText(const QString &text);
+
     // "5.8 GB", "702 MB", "57 MB", "1.2 MB", "10 KB". 1024-based. Never less than "1 KB".
     QString formatSize(qint64 bytes);
     // "3.2 MB/s", "672 KB/s", "0 KB/s". 1024-based.
@@ -118,7 +125,7 @@ namespace MinimalUtils
 
     // --- One torrent ----------------------------------------------------------------------
 
-    // The second line of a row, e.g. "64% of 5.8 GB · 3.2 MB/s · 16 min left".
+    // The second line of a row, e.g. "64% of 5.8 GB · ↓3.2 MB/s · 16 min left".
     QString statusLine(const TorrentSummary &summary, bool offline = false);
     // The badge word: "Downloading", "Seeding", "Paused", "Stalled", "Error", "Checking", "Getting details", "Queued".
     QString stateWord(SimpleState state);
@@ -127,11 +134,26 @@ namespace MinimalUtils
     ProgressTone progressTone(SimpleState state);
     // True for the states that keep running until the user pauses them (everything except Paused and Error).
     bool isRunning(SimpleState state);
+    // True while asking the trackers for peers makes sense: downloading, seeding or stalled.
+    bool canAskForPeers(SimpleState state);
     // "1.2 GB of 1.2 GB selected"
     QString selectedSizeText(qint64 wantedSize, qint64 totalSize);
     // The line under a file name: "1.1 GB · 28% · 1.9 MB/s", "57 MB · Done", "10 KB · Skipped".
     // The speed is shown only when showSpeed is true (the torrent is downloading).
     QString fileLine(qint64 size, qreal progress, bool skipped, qint64 speed, bool showSpeed);
+
+    // The kind of a file, for the small picture before its name. Decided by the extension.
+    enum class FileKind
+    {
+        Other,
+        Video,
+        Image,
+        Audio,
+        Document,
+        Code,
+        Archive
+    };
+    FileKind fileKind(const QString &fileName);
 
     // --- Filter chips ---------------------------------------------------------------------
 
@@ -156,7 +178,7 @@ namespace MinimalUtils
 
     // --- Totals ---------------------------------------------------------------------------
 
-    // "5.3 MB/s down · 672 KB/s up", or "Offline".
+    // "↓5.3 MB/s · ↑672 KB/s", or "Offline".
     QString speedLine(qint64 totalDownloadSpeed, qint64 totalUploadSpeed, bool offline = false);
     // "1 torrent selected", "3 torrents selected"
     QString selectionLabel(int count);
@@ -265,6 +287,10 @@ namespace MinimalUtils
     QString removedToastTitle(int count);
     // "Files kept on disk", "Files deleted"
     QString removedToastText(bool filesDeleted);
+
+    // After "Ask trackers for peers now": "Asked 1 tracker for more peers", "Asked 3 trackers for more peers",
+    // and "Asked the network for more peers" when there are no trackers.
+    QString askedForPeersToastTitle(int trackerCount);
 
     // "3 paused", "3 resumed"
     QString pausedToastTitle(int count);

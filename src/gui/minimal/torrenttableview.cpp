@@ -210,9 +210,15 @@ namespace
             }
             painter->setPen(MinimalTheme::color(token));
 
-            const QString text = QFontMetrics(font).elidedText(index.data(Qt::DisplayRole).toString(), Qt::ElideRight, textRect.width());
+            QString text = index.data(Qt::DisplayRole).toString();
+            // The speeds get the arrow of their direction.
+            if (!text.isEmpty() && (index.column() == MinimalFilterModel::DownColumn))
+                text.prepend(MinimalUtils::DOWN_ARROW);
+            else if (!text.isEmpty() && (index.column() == MinimalFilterModel::UpColumn))
+                text.prepend(MinimalUtils::UP_ARROW);
+            text = QFontMetrics(font).elidedText(text, Qt::ElideRight, textRect.width());
             const Qt::Alignment alignment = index.data(Qt::TextAlignmentRole).value<Qt::Alignment>();
-            painter->drawText(textRect, (alignment | Qt::TextSingleLine), text);
+            MinimalTheme::paintSpeedText(painter, QRectF(textRect), alignment, text);
 
             if (isName && m_view->hasKeyboardFocus() && (m_view->currentIndex().row() == index.row()))
             {
