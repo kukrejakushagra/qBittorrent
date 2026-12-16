@@ -1,5 +1,6 @@
 core.eol=lf
 * text eol=lf
+*.bmp binary
 *.icns binary
 *.jar binary
 *.jks binary
