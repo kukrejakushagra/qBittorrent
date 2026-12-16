@@ -72,13 +72,31 @@ class AddSheetTest {
         compose.onNodeWithText("Files in this torrent").assertExists()
         compose.onNodeWithText("Download/sTorrent").assertExists()
         compose.onNodeWithText("31.2 GB free").assertExists()
-        compose.onNodeWithText("Extras/Making of.mp4").assertExists()
-        compose.onNodeWithText("Download 4 files, 1.4 GB").assertIsEnabled()
+        // Phones show one folder at a time: the folders first, then the files.
+        compose.onNodeWithText("Extras").assertExists()
+        compose.onNodeWithText("5 files · 1.3 GB").assertExists()
+        compose.onNodeWithText("Big Buck Bunny.mp4").assertExists()
+        compose.onNodeWithText("Making of.mp4").assertDoesNotExist()
+        compose.onNodeWithText("Download 10 files, 1.5 GB").assertIsEnabled()
 
-        // untick the big file
-        compose.onNodeWithText("Extras/Making of.mp4").performClick()
+        // open the folder, untick one file, go back up
+        compose.onNodeWithText("Extras").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Download 3 files, 264 MB").assertIsEnabled()
+        compose.onNodeWithText("Interviews").assertExists()
+        compose.onNodeWithText("Making of.mp4").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Download 9 files, 419 MB").assertIsEnabled()
+        compose.onNode(hasContentDescription("Up one folder")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Big Buck Bunny.mp4").assertExists()
+
+        // the box of a folder with some files ticked ticks them all; once more unticks them all
+        compose.onNode(hasContentDescription("Download the folder Extras")).assertExists().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Download 10 files, 1.5 GB").assertIsEnabled()
+        compose.onNode(hasContentDescription("Download the folder Extras")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Download 5 files, 264 MB").assertIsEnabled()
         compose.onNodeWithText("Select all").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Select none").performClick()
@@ -87,7 +105,7 @@ class AddSheetTest {
         compose.onNodeWithText("Select all").performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithText("Download 4 files, 1.4 GB").performClick()
+        compose.onNodeWithText("Download 10 files, 1.5 GB").performClick()
         compose.waitForIdle()
         assertNull(state.addSheet)
         val added = engine.torrents.value.last()
@@ -154,8 +172,8 @@ class AddSheetTest {
         state.openAdd(link = magnet)
         compose.waitForIdle()
         compose.onNodeWithText("Not enough space").assertExists()
-        compose.onNodeWithText("This torrent needs 1.4 GB and the phone has 477 MB free.").assertExists()
-        compose.onNodeWithText("Download 4 files, 1.4 GB").assertIsEnabled()
+        compose.onNodeWithText("This torrent needs 1.5 GB and the phone has 477 MB free.").assertExists()
+        compose.onNodeWithText("Download 10 files, 1.5 GB").assertIsEnabled()
     }
 
     @Test

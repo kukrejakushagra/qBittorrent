@@ -385,14 +385,19 @@ class LibtorrentEngine(
         val savePath = native.save_path.orEmpty()
         val wanted = status.totalWanted()
         val wantedDone = status.totalWantedDone()
+        val totalSize = layout?.totalSize ?: 0L
+        val totalDone = if (hasMetadata) status.totalDone() else 0L
+        // Every file skipped: the engine calls the torrent finished; it is seeding only with all its data.
+        val stateFacts = facts.copy(noFilesWanted = hasMetadata && (wanted == 0L) && (totalSize > 0), hasAllData = native.is_seeding)
         val seeds = status.numSeeds()
         return TorrentSnapshot(
             id = id,
             name = native.name.orEmpty().ifEmpty { id },
-            state = EngineMapping.simpleState(facts, since, now),
-            progress = EngineMapping.progress(wanted, wantedDone, native.is_finished, hasMetadata),
+            state = EngineMapping.simpleState(stateFacts, since, now),
+            progress = EngineMapping.progress(wanted, wantedDone, native.is_finished, hasMetadata, totalDone, totalSize),
             wantedSize = wanted,
-            totalSize = layout?.totalSize ?: 0L,
+            totalSize = totalSize,
+            doneSize = totalDone,
             downloadSpeed = if (blocked) 0 else downloadRate,
             uploadSpeed = if (blocked) 0 else uploadRate,
             etaSeconds = if (blocked || !hasMetadata) -1 else EngineMapping.etaSeconds(wanted, wantedDone, downloadRate),
@@ -946,18 +951,30 @@ class LibtorrentEngine(
         }
     }
 
-    override fun setFilePriority(id: String, fileIndex: Int, priority: FilePriority) {
+    override fun setFilePriority(id: String, fileIndex: Int, priority: FilePriority) = setFilePriorities(id, mapOf(fileIndex to priority))
+
+    override fun setFilePriorities(id: String, priorities: Map<Int, FilePriority>) {
+        if (priorities.isEmpty()) {
+            return
+        }
+        val chosen = priorities.toMap()
         onEngine {
             val handle = handles[id] ?: return@onEngine
             val info = handle.torrentFile() ?: return@onEngine
-            if ((fileIndex < 0) || (fileIndex >= info.numFiles())) {
+            val count = info.numFiles()
+            val valid = chosen.filterKeys { (it >= 0) && (it < count) }
+            if (valid.isEmpty()) {
                 return@onEngine
             }
-            handle.filePriority(fileIndex, Priority.fromSwig(EngineMapping.toLibtorrent(priority)))
+            // All priorities in one call, so the engine plans the pieces once.
+            val current = handle.filePriorities()
+            val all = Array(count) { index -> current.getOrNull(index) ?: Priority.DEFAULT }
+            valid.forEach { (index, priority) -> all[index] = Priority.fromSwig(EngineMapping.toLibtorrent(priority)) }
+            handle.prioritizeFiles(all)
             val pending = firstLastPieces.getOrPut(id) { mutableSetOf() }
-            if (priority == FilePriority.First) pending += fileIndex else pending -= fileIndex
+            valid.forEach { (index, priority) -> if (priority == FilePriority.First) pending += index else pending -= index }
             requestSave(id)
-            if (priority == FilePriority.First) {
+            if (valid.containsValue(FilePriority.First)) {
                 // In case the engine sends no alert when the file priorities are set.
                 scope.launch {
                     delay(FIRST_LAST_RETRY_MILLIS)

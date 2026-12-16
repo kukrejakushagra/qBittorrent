@@ -19,6 +19,7 @@
 
 package io.github.kukrejakushagra.storrent.util
 
+import io.github.kukrejakushagra.storrent.engine.FilePriority
 import io.github.kukrejakushagra.storrent.engine.SimpleState
 import io.github.kukrejakushagra.storrent.engine.TorrentSnapshot
 import io.github.kukrejakushagra.storrent.engine.TrackerStatus
@@ -180,8 +181,20 @@ object Format {
     private fun waitsForConnection(state: SimpleState): Boolean =
         (state == SimpleState.Downloading) || (state == SimpleState.Seeding) || (state == SimpleState.Stalled)
 
+    /**
+     * True while a torrent that is not complete has no file ticked: it runs, but nothing downloads.
+     * The engine may then call it finished, so this does not depend on the state alone.
+     */
+    fun hasNoFilesSelected(torrent: TorrentSnapshot): Boolean =
+        (torrent.totalSize > 0) && (torrent.wantedSize == 0L) && (torrent.doneSize < torrent.totalSize) && !torrent.isShared
+            && ((torrent.state == SimpleState.Downloading) || (torrent.state == SimpleState.Stalled) || (torrent.state == SimpleState.Seeding))
+
     /** The second line of a row, for example "64% of 5.8 GB · ↓3.2 MB/s · 16 min left". */
     fun statusLine(torrent: TorrentSnapshot, offline: Boolean = false): String {
+        if (hasNoFilesSelected(torrent)) {
+            val done = percent((torrent.doneSize.toDouble() / torrent.totalSize).toFloat())
+            return "$done of ${size(torrent.totalSize)} · no files selected, nothing to download"
+        }
         val percent = percent(torrent.progress)
         val size = size(torrent.wantedSize)
         if (offline && waitsForConnection(torrent.state)) {
@@ -269,6 +282,92 @@ object Format {
     fun fileKind(name: String): FileKind {
         val extension = name.substringAfterLast('/').substringAfterLast('.', "").lowercase()
         return fileKinds.firstOrNull { (_, extensions) -> extension in extensions }?.first ?: FileKind.Other
+    }
+
+    /** The status after the size of a file: "Done", "Skipped" or "28%". */
+    fun fileStatus(progress: Float, skipped: Boolean): String = when {
+        skipped -> "Skipped"
+        progress >= 1f -> "Done"
+        else -> percent(progress)
+    }
+
+    // --- The folder view of the files -------------------------------------------------------
+
+    /** "1 file", "5 files". */
+    fun fileCount(count: Int): String = if (count == 1) "1 file" else "$count files"
+
+    /** The line above the files: "13 files in 5 folders · all selected, 1.2 GB", "· 8 selected, 640 MB", "· none selected". */
+    fun filesHeader(files: Int, folders: Int, selected: Int, selectedBytes: Long): String {
+        val where = when (folders) {
+            0 -> ""
+            1 -> " in 1 folder"
+            else -> " in $folders folders"
+        }
+        val chosen = when {
+            selected <= 0 -> "none selected"
+            selected >= files -> "all selected, ${size(selectedBytes)}"
+            else -> "$selected selected, ${size(selectedBytes)}"
+        }
+        return fileCount(files) + where + SEPARATOR + chosen
+    }
+
+    /** The three priorities of the file and folder menus. */
+    fun priorityMenuText(priority: FilePriority): String = when (priority) {
+        FilePriority.First -> "Download first"
+        FilePriority.High -> "High priority"
+        else -> "Normal priority"
+    }
+
+    /** The small pill before the line of a file or folder: "High", "First", "Mixed" (null priority), or none. */
+    fun priorityBadge(priority: FilePriority?): String? = when (priority) {
+        null -> "Mixed"
+        FilePriority.High -> "High"
+        FilePriority.First -> "First"
+        else -> null
+    }
+
+    /** What the pill means, for its tooltip and for screen readers. */
+    fun priorityBadgeDescription(priority: FilePriority?): String? = when (priority) {
+        null -> "Files in this folder have different priorities"
+        FilePriority.High -> "High priority"
+        FilePriority.First -> "Downloads before the other files"
+        else -> null
+    }
+
+    /** The toast after a priority from a folder menu: "High priority for 5 files". */
+    fun folderPriorityToast(priority: FilePriority, files: Int): String = "${priorityMenuText(priority)} for ${fileCount(files)}"
+
+    /** The muted line of a folder menu above the priorities. */
+    fun folderMenuLine(selected: Int, total: Int): String = when {
+        selected <= 0 -> "Select files in this folder to set a priority"
+        selected >= total -> if (total == 1) "Priority for the file in it" else "Priority for all $total files in it"
+        else -> "Priority for the ${fileCount(selected).replace("file", "selected file")} in it"
+    }
+
+    fun restoreSelectionText(count: Int): String = "Restore my $count"
+
+    fun restoreSelectionTip(count: Int): String = "Go back to the ${fileCount(count)} you picked before"
+
+    /** The notice over the list while no file is ticked. `restoreCount` is set while "Restore my N" shows. */
+    fun noFilesSelectedNotice(restoreCount: Int?): String {
+        val text = "No files are selected, so nothing downloads. The torrent is not paused."
+        return if (restoreCount == null) text else "$text Tap \u201cRestore my $restoreCount\u201d to get your last picks back."
+    }
+
+    const val NONE_SELECTED_TOAST = "No files selected. Nothing downloads now."
+
+    fun allSelectedToast(files: Int): String = "All ${fileCount(files)} selected."
+
+    fun restoredToast(files: Int): String = if (files == 1) "Your 1 picked file is back." else "Your $files picked files are back."
+
+    /** The help under the file list. */
+    fun filesHelp(view: FilesView): String {
+        val tail = "Untick a file or a folder to skip it."
+        return when (view) {
+            FilesView.OneFolder -> "Tap a folder to open it. $tail Tap a file, or touch and hold a folder (or \u22ee inside it), for priority and more."
+            FilesView.Tree -> "Tap a folder to show or hide what is in it. $tail Tap a file, or touch and hold a folder, for priority and more."
+            FilesView.Flat -> "$tail Tap a file, or touch and hold a folder, for priority and more."
+        }
     }
 
     /** The thin bar under a file shows only while the file is partly downloaded. */

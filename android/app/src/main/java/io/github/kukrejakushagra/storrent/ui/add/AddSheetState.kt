@@ -21,10 +21,13 @@ package io.github.kukrejakushagra.storrent.ui.add
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import io.github.kukrejakushagra.storrent.engine.FilePriority
 import io.github.kukrejakushagra.storrent.engine.TorrentMetadata
 import io.github.kukrejakushagra.storrent.engine.TorrentSource
+import io.github.kukrejakushagra.storrent.util.FileSelection
 import io.github.kukrejakushagra.storrent.util.Format
 import java.io.File
 
@@ -71,6 +74,12 @@ class AddSheetState(initialLink: String = "", initialFile: TorrentSource.Torrent
 
     var isAdding by mutableStateOf(false)
 
+    /** The folder the one-folder view of the files shows, "" for the top. */
+    var folder by mutableStateOf("")
+
+    /** Folders of the tree view opened or closed by hand, by path. */
+    val open = mutableStateMapOf<String, Boolean>()
+
     fun changeLink(text: String) {
         link = text
         file = null
@@ -105,11 +114,19 @@ class AddSheetState(initialLink: String = "", initialFile: TorrentSource.Torrent
         inspect = result
         if (result is InspectState.Ready) {
             wanted = List(result.metadata.files.size) { true }
+            folder = ""
+            open.clear()
         }
     }
 
     fun setWanted(index: Int, value: Boolean) {
         wanted = wanted.toMutableList().also { it[index] = value }
+    }
+
+    /** The check box of a folder: unticks its files when all are ticked, otherwise ticks them all. */
+    fun toggleFolder(positions: List<Int>) {
+        val priorities = wanted.map { if (it) FilePriority.Normal else FilePriority.Skip }
+        wanted = FileSelection.toggleFolder(priorities, positions) { FilePriority.Normal }.map { it != FilePriority.Skip }
     }
 
     fun selectAll(value: Boolean) {

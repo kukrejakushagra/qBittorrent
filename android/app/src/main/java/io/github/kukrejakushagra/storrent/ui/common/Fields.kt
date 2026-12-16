@@ -41,6 +41,7 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +55,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -191,6 +193,26 @@ fun StorrentCheckbox(checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, mo
             checkmarkColor = colors.primaryForeground,
             disabledCheckedColor = colors.mutedForeground,
             disabledUncheckedColor = colors.border,
+        ),
+    )
+}
+
+/** A check box with a third state, "some", for a folder where only some files are ticked. */
+@Composable
+fun StorrentTriStateCheckbox(state: ToggleableState, onClick: (() -> Unit)?, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val colors = StorrentTheme.colors
+    TriStateCheckbox(
+        state = state,
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        colors = CheckboxDefaults.colors(
+            checkedColor = colors.primary,
+            uncheckedColor = colors.mutedForeground,
+            checkmarkColor = colors.primaryForeground,
+            disabledCheckedColor = colors.mutedForeground,
+            disabledUncheckedColor = colors.border,
+            disabledIndeterminateColor = colors.mutedForeground,
         ),
     )
 }

@@ -45,6 +45,7 @@ import io.github.kukrejakushagra.storrent.engine.SimpleState
 import io.github.kukrejakushagra.storrent.engine.TorrentDetails
 import io.github.kukrejakushagra.storrent.engine.TorrentSnapshot
 import io.github.kukrejakushagra.storrent.ui.AppState
+import io.github.kukrejakushagra.storrent.ui.isTablet
 import io.github.kukrejakushagra.storrent.ui.common.Badge
 import io.github.kukrejakushagra.storrent.ui.common.Banner
 import io.github.kukrejakushagra.storrent.ui.common.BannerTone
@@ -186,7 +187,7 @@ private fun DetailsContent(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             when (state.detailsTab) {
                 DetailsTab.Overview -> OverviewTab(details)
-                DetailsTab.Files -> FilesTab(details, actions)
+                DetailsTab.Files -> FilesTab(details, actions, state, treeView = !asScreen || isTablet())
                 DetailsTab.Peers -> PeersTab(details)
                 DetailsTab.Trackers -> TrackersTab(details, actions)
             }

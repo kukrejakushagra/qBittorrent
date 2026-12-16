@@ -23,9 +23,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -40,13 +42,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
 import kotlinx.coroutines.delay
 
-/** One short title and an optional second line, shown at the bottom for about 2.6 seconds. */
-data class ToastMessage(val title: String, val text: String? = null, val serial: Long = 0)
+/**
+ * One short title and an optional second line, shown at the bottom for about 2.6 seconds.
+ * A toast with an action (for example "Undo") shows for about 6 seconds.
+ */
+data class ToastMessage(
+    val title: String,
+    val text: String? = null,
+    val serial: Long = 0,
+    val actionLabel: String? = null,
+    val onAction: (() -> Unit)? = null,
+)
 
 @Stable
 class ToastState {
@@ -58,6 +73,18 @@ class ToastState {
     fun show(title: String, text: String? = null) {
         serial += 1
         current = ToastMessage(title, text, serial)
+    }
+
+    /** Shows a toast with an action button, for example "Undo". The action also closes the toast. */
+    fun showWithAction(title: String, actionLabel: String, onAction: () -> Unit) {
+        serial += 1
+        current = ToastMessage(title, serial = serial, actionLabel = actionLabel, onAction = onAction)
+    }
+
+    /** Runs the action of the toast and closes it. */
+    fun runAction(message: ToastMessage) {
+        dismiss(message)
+        message.onAction?.invoke()
     }
 
     fun dismiss(message: ToastMessage) {
@@ -75,7 +102,7 @@ fun BoxScope.ToastHost(state: ToastState, modifier: Modifier = Modifier) {
     val message = state.current
     LaunchedEffect(message) {
         if (message != null) {
-            delay(2600)
+            delay(if (message.onAction != null) ACTION_TOAST_MILLIS else TOAST_MILLIS)
             state.dismiss(message)
         }
     }
@@ -99,7 +126,28 @@ fun BoxScope.ToastHost(state: ToastState, modifier: Modifier = Modifier) {
                     .background(StorrentTheme.colors.primary)
                     .padding(horizontal = Spacing.lg, vertical = Spacing.md),
             ) {
-                Text(shown.title, style = StorrentTheme.type.bodyMedium, color = StorrentTheme.colors.primaryForeground)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        shown.title,
+                        style = StorrentTheme.type.bodyMedium,
+                        color = StorrentTheme.colors.primaryForeground,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    val label = shown.actionLabel
+                    if (label != null) {
+                        Text(
+                            label,
+                            style = StorrentTheme.type.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = StorrentTheme.colors.primaryForeground,
+                            textDecoration = TextDecoration.Underline,
+                            modifier = Modifier
+                                .padding(start = Spacing.md)
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(role = Role.Button) { state.runAction(shown) }
+                                .padding(horizontal = Spacing.xs, vertical = Spacing.xs),
+                        )
+                    }
+                }
                 if (!shown.text.isNullOrEmpty()) {
                     Text(shown.text, style = StorrentTheme.type.small, color = StorrentTheme.colors.primaryForeground.copy(alpha = 0.75f))
                 }
@@ -115,3 +163,6 @@ fun ToastBox(state: ToastState, modifier: Modifier = Modifier, content: @Composa
         ToastHost(state)
     }
 }
+
+private const val TOAST_MILLIS = 2600L
+private const val ACTION_TOAST_MILLIS = 6000L

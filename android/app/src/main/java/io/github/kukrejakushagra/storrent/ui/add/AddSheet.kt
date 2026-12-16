@@ -20,18 +20,16 @@
 package io.github.kukrejakushagra.storrent.ui.add
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -45,8 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -55,10 +52,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.AppGraph
 import io.github.kukrejakushagra.storrent.engine.AddResult
+import io.github.kukrejakushagra.storrent.engine.FilePriority
 import io.github.kukrejakushagra.storrent.engine.InspectResult
+import io.github.kukrejakushagra.storrent.engine.TorrentMetadata
 import io.github.kukrejakushagra.storrent.ui.AppState
 import io.github.kukrejakushagra.storrent.ui.LocalPlatform
+import io.github.kukrejakushagra.storrent.ui.isTablet
 import io.github.kukrejakushagra.storrent.ui.common.Banner
+import io.github.kukrejakushagra.storrent.ui.common.FileListRow
+import io.github.kukrejakushagra.storrent.ui.common.FolderBreadcrumb
 import io.github.kukrejakushagra.storrent.ui.common.BannerTone
 import io.github.kukrejakushagra.storrent.ui.common.PillButton
 import io.github.kukrejakushagra.storrent.ui.common.PillStyle
@@ -66,13 +68,19 @@ import io.github.kukrejakushagra.storrent.ui.common.PillTextField
 import io.github.kukrejakushagra.storrent.ui.common.ProgressBar
 import io.github.kukrejakushagra.storrent.ui.common.ProgressTone
 import io.github.kukrejakushagra.storrent.ui.common.RoundIconButton
-import io.github.kukrejakushagra.storrent.ui.common.StorrentCheckbox
+import io.github.kukrejakushagra.storrent.ui.common.RowTrailing
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
 import io.github.kukrejakushagra.storrent.ui.main.tabular
 import io.github.kukrejakushagra.storrent.ui.theme.Radius
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
+import io.github.kukrejakushagra.storrent.util.FileSelection
+import io.github.kukrejakushagra.storrent.util.FileTree
+import io.github.kukrejakushagra.storrent.util.FilesView
+import io.github.kukrejakushagra.storrent.util.FolderNode
 import io.github.kukrejakushagra.storrent.util.Format
+import io.github.kukrejakushagra.storrent.util.Tick
+import io.github.kukrejakushagra.storrent.util.TreeRow
 import kotlinx.coroutines.launch
 
 // The Add torrent sheet (spec 3.3, desktop 7.9): a magnet link or a .torrent file, the folder,
@@ -106,6 +114,7 @@ fun AddSheet(sheet: AddSheetState, state: AppState, wide: Boolean, modifier: Mod
     val freeBytes = remember(dir) { platform.freeSpace(dir) }
     val inspect = sheet.inspect
     val button = sheet.confirmButton()
+    val tablet = isTablet()
 
     fun confirm() {
         val current = sheet.source ?: return
@@ -145,12 +154,14 @@ fun AddSheet(sheet: AddSheetState, state: AppState, wide: Boolean, modifier: Mod
             LazyColumn(
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 contentPadding = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.lg),
-                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+                // Small gaps between the file rows; the other parts add the rest of their gap on top.
+                verticalArrangement = Arrangement.spacedBy(ROW_GAP),
             ) {
                 item(key = "source") { SourcePart(sheet, onChooseFiles = { platform.pickTorrentFiles() }) }
                 if (inspect is InspectState.AlreadyAdded) {
                     item(key = "already") {
                         Banner(
+                            modifier = Modifier.padding(top = PART_GAP),
                             title = "You already have this torrent",
                             text = "Nothing was added twice.",
                             tone = BannerTone.Info,
@@ -161,13 +172,14 @@ fun AddSheet(sheet: AddSheetState, state: AppState, wide: Boolean, modifier: Mod
                 }
                 if (source != null && inspect !is InspectState.AlreadyAdded) {
                     item(key = "folder") {
-                        SaveToPart(path = dir.absolutePath, freeBytes = freeBytes, onChange = { platform.pickSaveFolder() })
+                        SaveToPart(path = dir.absolutePath, freeBytes = freeBytes, onChange = { platform.pickSaveFolder() }, modifier = Modifier.padding(top = PART_GAP))
                     }
                     if (inspect is InspectState.Ready) {
                         val needed = sheet.selectedBytes(inspect.metadata)
                         if ((freeBytes > 0) && (needed > freeBytes)) {
                             item(key = "space") {
                                 Banner(
+                                    modifier = Modifier.padding(top = PART_GAP),
                                     title = "Not enough space",
                                     text = Format.notEnoughSpaceText(needed, freeBytes),
                                     tone = BannerTone.Warning,
@@ -177,7 +189,7 @@ fun AddSheet(sheet: AddSheetState, state: AppState, wide: Boolean, modifier: Mod
                     }
                     when (inspect) {
                         InspectState.Loading -> item(key = "loading") {
-                            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            Column(Modifier.padding(top = PART_GAP), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
                                 Text("Getting the file list", style = StorrentTheme.type.body, color = colors.foreground)
                                 ProgressBar(progress = null, tone = ProgressTone.Brand, height = 4.dp)
                             }
@@ -190,14 +202,7 @@ fun AddSheet(sheet: AddSheetState, state: AppState, wide: Boolean, modifier: Mod
                                     onSelectAll = { sheet.selectAll(it) },
                                 )
                             }
-                            itemsIndexed(inspect.metadata.files, key = { index, _ -> "file$index" }) { index, file ->
-                                AddFileRow(
-                                    path = file.path,
-                                    size = file.size,
-                                    checked = sheet.wanted.getOrElse(index) { true },
-                                    onCheckedChange = { sheet.setWanted(index, it) },
-                                )
-                            }
+                            addFileItems(sheet, inspect.metadata, treeView = tablet)
                         }
                         else -> Unit
                     }
@@ -247,9 +252,9 @@ private fun SourcePart(sheet: AddSheetState, onChooseFiles: () -> Unit) {
 }
 
 @Composable
-private fun SaveToPart(path: String, freeBytes: Long, onChange: () -> Unit) {
+private fun SaveToPart(path: String, freeBytes: Long, onChange: () -> Unit, modifier: Modifier = Modifier) {
     val colors = StorrentTheme.colors
-    Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Text("Save to", style = StorrentTheme.type.small, color = colors.mutedForeground)
         Row(
             Modifier
@@ -273,7 +278,7 @@ private fun SaveToPart(path: String, freeBytes: Long, onChange: () -> Unit) {
 @Composable
 private fun FilesHeader(name: String, allSelected: Boolean, onSelectAll: (Boolean) -> Unit) {
     val colors = StorrentTheme.colors
-    Column(Modifier.padding(top = Spacing.sm)) {
+    Column(Modifier.padding(top = PART_GAP + Spacing.sm)) {
         Text(name, style = StorrentTheme.type.bodyMedium, color = colors.foreground)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Files in this torrent", style = StorrentTheme.type.small, color = colors.mutedForeground, modifier = Modifier.weight(1f))
@@ -287,23 +292,83 @@ private fun FilesHeader(name: String, allSelected: Boolean, onSelectAll: (Boolea
     }
 }
 
-@Composable
-private fun AddFileRow(path: String, size: Long, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val colors = StorrentTheme.colors
-    val shape = RoundedCornerShape(Radius.row)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clip(shape)
-            .border(1.dp, colors.border, shape)
-            .clickable(role = Role.Checkbox) { onCheckedChange(!checked) }
-            .padding(end = Spacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        StorrentCheckbox(checked = checked, onCheckedChange = null, modifier = Modifier.size(48.dp))
-        Text(path, style = StorrentTheme.type.body, color = colors.foreground, modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        Text(Format.size(size), style = StorrentTheme.type.small.tabular(), color = colors.mutedForeground, modifier = Modifier.padding(start = Spacing.sm))
+private val ROW_GAP = 2.dp
+private val PART_GAP = Spacing.md - ROW_GAP
+
+/**
+ * The files of the new torrent in the folder view: one folder at a time on phones, a tree on tablets.
+ * Only check boxes: no menus and no progress.
+ */
+private fun LazyListScope.addFileItems(sheet: AddSheetState, metadata: TorrentMetadata, treeView: Boolean) {
+    // The paths come without the torrent's own top folder already.
+    val tree = FileTree.build(metadata.files.map { it.path })
+    val wanted = sheet.wanted
+    val priorities = metadata.files.indices.map { if (wanted.getOrElse(it) { true }) FilePriority.Normal else FilePriority.Skip }
+    val view = when {
+        !tree.hasFolders -> FilesView.Flat
+        treeView -> FilesView.Tree
+        else -> FilesView.OneFolder
+    }
+
+    fun folderItem(scope: LazyListScope, node: FolderNode, depth: Int, trailing: RowTrailing, onClick: () -> Unit, onClickLabel: String) {
+        scope.item(key = "d:" + node.path) {
+            FileListRow(
+                name = node.name,
+                kind = null,
+                tick = FileSelection.tick(priorities, node.allFiles),
+                onTick = { sheet.toggleFolder(node.allFiles) },
+                line = Format.fileCount(node.allFiles.size) + Format.SEPARATOR + Format.size(node.allFiles.sumOf { metadata.files[it].size }),
+                trailing = trailing,
+                depth = depth,
+                onClick = onClick,
+                onClickLabel = onClickLabel,
+                modifier = Modifier.testTag("folder:${node.path}"),
+            )
+        }
+    }
+
+    fun fileItem(scope: LazyListScope, position: Int, depth: Int) {
+        scope.item(key = "f:$position") {
+            val file = metadata.files[position]
+            val checked = wanted.getOrElse(position) { true }
+            FileListRow(
+                name = if (view == FilesView.Flat) file.path else tree.name(position),
+                kind = Format.fileKind(file.path),
+                tick = if (checked) Tick.On else Tick.Off,
+                onTick = { sheet.setWanted(position, !checked) },
+                line = Format.size(file.size),
+                depth = depth,
+                onClick = { sheet.setWanted(position, !checked) },
+                onClickLabel = if (checked) "Skip" else "Download",
+                modifier = Modifier.testTag("file:${file.path}"),
+            )
+        }
+    }
+
+    when (view) {
+        FilesView.OneFolder -> {
+            val folder = tree.root.find(sheet.folder) ?: tree.root
+            item(key = "breadcrumb") {
+                FolderBreadcrumb(rootName = metadata.name, path = folder.path, onOpen = { sheet.folder = it }, modifier = Modifier.padding(top = PART_GAP))
+            }
+            folder.folders.forEach { node ->
+                folderItem(this, node, 0, RowTrailing.Open, onClick = { sheet.folder = node.path }, onClickLabel = "Open folder")
+            }
+            folder.files.forEach { fileItem(this, it, 0) }
+        }
+        FilesView.Tree -> tree.visibleRows { node, depth -> sheet.open[node.path] ?: FileTree.startsOpen(depth) }.forEach { row ->
+            when (row) {
+                is TreeRow.Folder -> folderItem(
+                    this,
+                    row.node,
+                    row.depth,
+                    if (row.isOpen) RowTrailing.Expanded else RowTrailing.Closed,
+                    onClick = { sheet.open[row.node.path] = !row.isOpen },
+                    onClickLabel = if (row.isOpen) "Hide what is in it" else "Show what is in it",
+                )
+                is TreeRow.File -> fileItem(this, row.position, row.depth)
+            }
+        }
+        FilesView.Flat -> metadata.files.indices.forEach { fileItem(this, it, 0) }
     }
 }
-

@@ -52,6 +52,8 @@ data class TorrentSnapshot(
     val wantedSize: Long,
     /** Bytes of all files. */
     val totalSize: Long,
+    /** Bytes downloaded of all files, also of skipped ones. */
+    val doneSize: Long = 0,
     val downloadSpeed: Long,
     val uploadSpeed: Long,
     /** Seconds; negative when unknown. */
@@ -252,6 +254,9 @@ interface Engine {
     fun move(ids: Collection<String>, dir: File)
 
     fun setFilePriority(id: String, fileIndex: Int, priority: FilePriority)
+
+    /** Sets the priority of many files at once: file index (FileSnapshot.index) to priority. */
+    fun setFilePriorities(id: String, priorities: Map<Int, FilePriority>)
 
     /** Adds tracker addresses. An empty `ids` means every torrent. */
     fun addTrackers(ids: Collection<String>, urls: List<String>)

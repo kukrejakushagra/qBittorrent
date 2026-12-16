@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.AppGraph
 import io.github.kukrejakushagra.storrent.engine.EngineEvent
@@ -80,6 +81,10 @@ val TWO_PANE_WIDTH = 840.dp
 
 /** Wide enough for "Share" with its word in the top bar. */
 val MEDIUM_WIDTH = 600.dp
+
+/** True on tablets (the shorter side is 600 dp or more), also in portrait. Phones stay phones in landscape. */
+@Composable
+fun isTablet(): Boolean = LocalConfiguration.current.smallestScreenWidthDp >= 600
 
 /** The width of the details pane beside the list. */
 val PANE_WIDTH = 400.dp

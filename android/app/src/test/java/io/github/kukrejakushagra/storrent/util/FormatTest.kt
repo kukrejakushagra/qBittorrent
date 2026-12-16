@@ -19,6 +19,7 @@
 
 package io.github.kukrejakushagra.storrent.util
 
+import io.github.kukrejakushagra.storrent.engine.FilePriority
 import io.github.kukrejakushagra.storrent.engine.SimpleState
 import io.github.kukrejakushagra.storrent.engine.TorrentSnapshot
 import io.github.kukrejakushagra.storrent.engine.TrackerStatus
@@ -556,5 +557,69 @@ class FormatTest {
         assertFalse(Format.showsFileProgress(0f, skipped = false))
         assertFalse(Format.showsFileProgress(1f, skipped = false))
         assertFalse(Format.showsFileProgress(0.28f, skipped = true))
+    }
+
+    @Test
+    fun folderViewTexts() {
+        assertEquals("13 files in 5 folders · all selected, 1.2 GB", Format.filesHeader(13, 5, 13, (1.2 * gb).toLong()))
+        assertEquals("13 files in 5 folders · 8 selected, 640 MB", Format.filesHeader(13, 5, 8, 640 * mb))
+        assertEquals("13 files in 1 folder · none selected", Format.filesHeader(13, 1, 0, 0))
+        assertEquals("1 file · all selected, 2 KB", Format.filesHeader(1, 0, 1, 2 * kb))
+
+        assertEquals("High priority for 5 files", Format.folderPriorityToast(FilePriority.High, 5))
+        assertEquals("Download first for 5 files", Format.folderPriorityToast(FilePriority.First, 5))
+        assertEquals("Normal priority for 1 file", Format.folderPriorityToast(FilePriority.Normal, 1))
+
+        assertEquals("Priority for all 2 files in it", Format.folderMenuLine(2, 2))
+        assertEquals("Priority for the file in it", Format.folderMenuLine(1, 1))
+        assertEquals("Priority for the 3 selected files in it", Format.folderMenuLine(3, 5))
+        assertEquals("Priority for the 1 selected file in it", Format.folderMenuLine(1, 5))
+        assertEquals("Select files in this folder to set a priority", Format.folderMenuLine(0, 5))
+
+        assertEquals("High", Format.priorityBadge(FilePriority.High))
+        assertEquals("First", Format.priorityBadge(FilePriority.First))
+        assertEquals("Mixed", Format.priorityBadge(null))
+        assertEquals(null, Format.priorityBadge(FilePriority.Normal))
+        assertEquals("Downloads before the other files", Format.priorityBadgeDescription(FilePriority.First))
+        assertEquals("Files in this folder have different priorities", Format.priorityBadgeDescription(null))
+
+        assertEquals("Restore my 12", Format.restoreSelectionText(12))
+        assertEquals("Go back to the 12 files you picked before", Format.restoreSelectionTip(12))
+        assertEquals("No files are selected, so nothing downloads. The torrent is not paused.", Format.noFilesSelectedNotice(null))
+        assertEquals(
+            "No files are selected, so nothing downloads. The torrent is not paused. Tap \u201cRestore my 12\u201d to get your last picks back.",
+            Format.noFilesSelectedNotice(12),
+        )
+        assertEquals("All 13 files selected.", Format.allSelectedToast(13))
+        assertEquals("Your 12 picked files are back.", Format.restoredToast(12))
+        assertEquals("Your 1 picked file is back.", Format.restoredToast(1))
+        assertEquals("Skipped", Format.fileStatus(0.5f, skipped = true))
+        assertEquals("Done", Format.fileStatus(1f, skipped = false))
+        assertEquals("28%", Format.fileStatus(0.28f, skipped = false))
+
+        assertEquals(
+            "Tap a folder to open it. Untick a file or a folder to skip it. Tap a file, or touch and hold a folder (or \u22ee inside it), for priority and more.",
+            Format.filesHelp(FilesView.OneFolder),
+        )
+        assertEquals(
+            "Tap a folder to show or hide what is in it. Untick a file or a folder to skip it. Tap a file, or touch and hold a folder, for priority and more.",
+            Format.filesHelp(FilesView.Tree),
+        )
+        assertEquals("Untick a file or a folder to skip it. Tap a file, or touch and hold a folder, for priority and more.", Format.filesHelp(FilesView.Flat))
+    }
+
+    @Test
+    fun aTorrentWithNoFileSelected() {
+        val base = torrent(SimpleState.Downloading, 0f, 0).copy(totalSize = (1.2 * gb).toLong(), doneSize = (0.465 * 1.2 * gb).toLong())
+        assertTrue(Format.hasNoFilesSelected(base))
+        assertEquals("46% of 1.2 GB · no files selected, nothing to download", Format.statusLine(base))
+        assertEquals("46% of 1.2 GB · no files selected, nothing to download", Format.detailsStatusLine(base))
+        // The engine may call it finished and seeding.
+        assertEquals("46% of 1.2 GB · no files selected, nothing to download", Format.statusLine(base.copy(state = SimpleState.Seeding, isFinished = true)))
+        // Not when paused, complete, or with files selected.
+        assertFalse(Format.hasNoFilesSelected(base.copy(state = SimpleState.Paused)))
+        assertFalse(Format.hasNoFilesSelected(base.copy(doneSize = base.totalSize)))
+        assertFalse(Format.hasNoFilesSelected(base.copy(wantedSize = 10)))
+        assertFalse(Format.hasNoFilesSelected(base.copy(totalSize = 0, doneSize = 0)))
     }
 }

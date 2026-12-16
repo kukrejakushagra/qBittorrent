@@ -22,6 +22,7 @@ package io.github.kukrejakushagra.storrent.ui.main
 import android.app.Application
 import android.os.Looper
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -143,14 +144,52 @@ class PhoneScreenshotTest(private val theme: ThemeChoice) {
         shot("details_error")
     }
 
-    @Test
-    fun detailsFiles() {
+    private fun startFiles(): AppState {
         val state = start()
         state.openDetails(DemoIds.ubuntu)
         state.detailsTab = DetailsTab.Files
         compose.waitForIdle()
-        compose.onNodeWithText("Big Buck Bunny.mp4").performClick()
+        return state
+    }
+
+    @Test
+    fun detailsFiles() {
+        startFiles()
         shot("details_files")
+    }
+
+    @Test
+    fun detailsFilesInAFolder() {
+        startFiles()
+        compose.onNode(hasText("Extras") and hasClickAction()).performClick()
+        shot("details_files_folder")
+    }
+
+    @Test
+    fun detailsFolderMenu() {
+        startFiles()
+        compose.onNode(hasText("Extras") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("More for this folder")).performClick()
+        screenShot("details_files_folder_menu")
+    }
+
+    @Test
+    fun detailsFileMenu() {
+        startFiles()
+        compose.onNodeWithText("Big Buck Bunny.mp4").performClick()
+        screenShot("details_files_file_menu")
+    }
+
+    @Test
+    fun detailsNoFilesSelected() {
+        startFiles()
+        compose.onNodeWithText("Extras").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Select all").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Select none").performClick()
+        shot("details_files_none")
     }
 
     @Test
@@ -230,5 +269,26 @@ class TabletScreenshotTest {
         state.openAdd(link = DEMO_MAGNET)
         compose.waitForIdle()
         compose.onRoot().captureRoboImage("$SCREENSHOTS/tablet_add_sheet_light.png")
+    }
+}
+
+/** A tablet held upright: the details fill the screen, and the files still show as a tree. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [37], qualifiers = "w800dp-h1280dp-xhdpi", application = Application::class)
+class TabletPortraitScreenshotTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Test
+    fun filesTree() {
+        installFakes(theme = ThemeChoice.Light)
+        val state = compose.showApp()
+        state.openDetails(DemoIds.ubuntu)
+        state.detailsTab = DetailsTab.Files
+        compose.waitForIdle()
+        compose.onNodeWithText("Interviews").performClick()
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("$SCREENSHOTS/tablet_portrait_files_tree_light.png")
     }
 }

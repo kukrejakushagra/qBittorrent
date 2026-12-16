@@ -43,6 +43,10 @@ data class StatusFacts(
     val isFinished: Boolean,
     val downloadRate: Long,
     val seeds: Int,
+    /** True when the torrent has its file list and every file is skipped. */
+    val noFilesWanted: Boolean = false,
+    /** True when the torrent has all its data, also of the skipped files. */
+    val hasAllData: Boolean = true,
 )
 
 /** One announce end point of a tracker (one per local address and protocol version). */
@@ -99,7 +103,7 @@ object EngineMapping {
         if (facts.isMovingStorage) {
             return SimpleState.Checking
         }
-        return when (facts.ltState) {
+        val state = when (facts.ltState) {
             LtState.CheckingFiles, LtState.CheckingResumeData -> SimpleState.Checking
             LtState.DownloadingMetadata -> SimpleState.FetchingMetadata
             LtState.Finished, LtState.Seeding -> SimpleState.Seeding
@@ -109,7 +113,15 @@ object EngineMapping {
                 else -> SimpleState.Downloading
             }
         }
+        return withNothingWanted(state, facts.noFilesWanted, facts.hasAllData)
     }
+
+    /**
+     * With every file skipped the engine calls a torrent finished, but it is not seeding while it does not have
+     * all its data: it stays Downloading, with nothing to download. A torrent that has all its data stays Seeding.
+     */
+    fun withNothingWanted(state: SimpleState, noFilesWanted: Boolean, hasAllData: Boolean): SimpleState =
+        if ((state == SimpleState.Seeding) && noFilesWanted && !hasAllData) SimpleState.Downloading else state
 
     /** True when a download has just completed: it was transferring before and now it is finished. */
     fun justFinished(previous: TorrentSnapshot?, current: TorrentSnapshot): Boolean =
@@ -151,9 +163,11 @@ object EngineMapping {
         return if (downloadRate > 0) left / downloadRate else -1
     }
 
-    fun progress(wanted: Long, wantedDone: Long, isFinished: Boolean, hasMetadata: Boolean): Float = when {
+    /** 0..1 of the wanted files. With no file wanted, the part of the whole torrent that is on the disk. */
+    fun progress(wanted: Long, wantedDone: Long, isFinished: Boolean, hasMetadata: Boolean, totalDone: Long = 0, totalSize: Long = 0): Float = when {
         !hasMetadata -> 0f
         wanted > 0 -> (wantedDone.toDouble() / wanted).toFloat().coerceIn(0f, 1f)
+        totalSize > 0 -> (totalDone.toDouble() / totalSize).toFloat().coerceIn(0f, 1f)
         isFinished -> 1f
         else -> 0f
     }

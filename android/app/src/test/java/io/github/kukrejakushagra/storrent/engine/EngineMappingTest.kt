@@ -54,6 +54,21 @@ class EngineMappingTest {
     }
 
     @Test
+    fun noFileWantedIsDownloadingUntilAllDataIsThere() {
+        // The engine calls it finished (and seeding) as soon as every file is skipped.
+        val skipped = facts(state = LtState.Finished, finished = true).copy(noFilesWanted = true, hasAllData = false)
+        assertEquals(SimpleState.Downloading, EngineMapping.simpleState(skipped, null, now))
+        assertEquals(SimpleState.Downloading, EngineMapping.simpleState(skipped.copy(ltState = LtState.Seeding), null, now))
+        assertEquals(SimpleState.Downloading, EngineMapping.simpleState(skipped.copy(ltState = LtState.Downloading), null, now))
+        // With all its data it really seeds.
+        assertEquals(SimpleState.Seeding, EngineMapping.simpleState(skipped.copy(hasAllData = true), null, now))
+        // Files wanted and finished: seeding as before. Paused stays paused.
+        assertEquals(SimpleState.Seeding, EngineMapping.simpleState(skipped.copy(noFilesWanted = false), null, now))
+        assertEquals(SimpleState.Paused, EngineMapping.simpleState(skipped.copy(isPaused = true), null, now))
+        assertEquals(SimpleState.Paused, EngineMapping.withNothingWanted(SimpleState.Paused, noFilesWanted = true, hasAllData = false))
+    }
+
+    @Test
     fun aDownloadStallsAfterThirtySecondsWithoutSeedsOrSpeed() {
         val waiting = facts(rate = 0, seeds = 0)
         val since = EngineMapping.zeroSpeedSince(null, waiting, now, networkBlocked = false)
@@ -109,6 +124,9 @@ class EngineMappingTest {
         assertEquals(0.25f, EngineMapping.progress(400, 100, isFinished = false, hasMetadata = true))
         assertEquals(0f, EngineMapping.progress(400, 100, isFinished = false, hasMetadata = false))
         assertEquals(1f, EngineMapping.progress(0, 0, isFinished = true, hasMetadata = true))
+        // No file wanted: the part of the whole torrent on the disk.
+        assertEquals(0.46f, EngineMapping.progress(0, 0, isFinished = true, hasMetadata = true, totalDone = 46, totalSize = 100))
+        assertEquals(1f, EngineMapping.progress(0, 0, isFinished = true, hasMetadata = true, totalDone = 100, totalSize = 100))
     }
 
     @Test

@@ -30,6 +30,7 @@ import io.github.kukrejakushagra.storrent.engine.TorrentSource
 import io.github.kukrejakushagra.storrent.ui.add.AddSheetState
 import io.github.kukrejakushagra.storrent.ui.common.ToastState
 import io.github.kukrejakushagra.storrent.ui.details.DetailsTab
+import io.github.kukrejakushagra.storrent.ui.details.FilesMemory
 import io.github.kukrejakushagra.storrent.ui.main.MainListState
 import io.github.kukrejakushagra.storrent.ui.share.ShareStart
 import io.github.kukrejakushagra.storrent.util.Format
@@ -96,6 +97,9 @@ data class TrackersRequest(val ids: List<String>, val torrentName: String, val t
 class AppState {
     val toast = ToastState()
     val list = MainListState()
+
+    /** The open folders and saved selections of the Files tab, per torrent. */
+    val files = FilesMemory()
 
     var stack by mutableStateOf(listOf<Screen>(Screen.Main))
         private set

@@ -124,9 +124,27 @@ class FakeEngine(
 
     override fun move(ids: Collection<String>, dir: File) = changeState(ids) { it.copy(savePath = dir.absolutePath) }
 
-    override fun setFilePriority(id: String, fileIndex: Int, priority: FilePriority) {
-        priorities.getOrPut(id) { mutableMapOf() }[fileIndex] = priority
-        publish(list.value)
+    override fun setFilePriority(id: String, fileIndex: Int, priority: FilePriority) = setFilePriorities(id, mapOf(fileIndex to priority))
+
+    override fun setFilePriorities(id: String, priorities: Map<Int, FilePriority>) {
+        val custom = this.priorities.getOrPut(id) { mutableMapOf() }
+        custom.putAll(priorities.filterKeys { it in DEMO_METADATA.files.indices })
+        // Nothing is wanted when every file is skipped; the fake keeps the full size otherwise.
+        val noneWanted = DEMO_METADATA.files.indices.all { priorityOf(custom, it) == FilePriority.Skip }
+        publish(
+            list.value.map { torrent ->
+                if (torrent.id != id) {
+                    torrent
+                } else {
+                    // The same rule as the real engine: with no file wanted, a torrent without all its data is not seeding.
+                    val engineState = if (noneWanted && (torrent.state == SimpleState.Downloading)) SimpleState.Seeding else torrent.state
+                    torrent.copy(
+                        wantedSize = if (noneWanted) 0 else torrent.totalSize,
+                        state = EngineMapping.withNothingWanted(engineState, noneWanted, torrent.doneSize >= torrent.totalSize),
+                    )
+                }
+            },
+        )
     }
 
     override fun addTrackers(ids: Collection<String>, urls: List<String>) = Unit
@@ -200,7 +218,7 @@ class FakeEngine(
                 absolutePath = "${torrent.savePath}/${torrent.name}/${file.path}",
                 size = file.size,
                 progress = if (torrent.isFinished) 1f else listOf(0.28f, 1f, 0f, 0.64f)[index % 4],
-                priority = custom[index] ?: if (index == 2) FilePriority.Skip else FilePriority.Normal,
+                priority = priorityOf(custom, index),
             )
         }
         val peers = if (!running) emptyList() else listOf(
@@ -242,8 +260,22 @@ class FakeEngine(
                 MetaFile("Big Buck Bunny.en.srt", 140_000),
                 MetaFile("Extras/Making of.mp4", 1_181_116_006),
                 MetaFile("poster.jpg", 310_000),
+                MetaFile("Extras/Interviews/Director.mp4", 96_468_992),
+                MetaFile("Extras/Interviews/Composer.mp4", 61_865_984),
+                MetaFile("Extras/Concept art/Rabbit.png", 2_411_724),
+                MetaFile("Extras/Concept art/Squirrels.png", 1_887_436),
+                MetaFile("Subtitles/German.srt", 142_000),
+                MetaFile("Subtitles/French.srt", 139_000),
             ),
         )
+
+        /** The demo files start with one skipped file and two with a higher priority, so the screens show every case. */
+        private fun priorityOf(custom: Map<Int, FilePriority>, index: Int): FilePriority = custom[index] ?: when (index) {
+            2 -> FilePriority.Skip
+            4 -> FilePriority.High
+            5 -> FilePriority.First
+            else -> FilePriority.Normal
+        }
 
         fun magnetFor(torrent: TorrentSnapshot): String =
             "magnet:?xt=urn:btih:${torrent.id}&dn=${torrent.name.replace(" ", "+")}"
@@ -275,6 +307,7 @@ class FakeEngine(
             progress = progress,
             wantedSize = size,
             totalSize = size,
+            doneSize = (size * progress.toDouble()).toLong(),
             downloadSpeed = down,
             uploadSpeed = up,
             etaSeconds = eta,

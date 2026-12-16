@@ -21,6 +21,7 @@ package io.github.kukrejakushagra.storrent.ui.common
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -66,7 +67,11 @@ fun StorrentMenu(
     )
 }
 
-/** One menu entry. `destructive` paints it in the error colour, for "Remove". `checked` shows a tick and semibold text. */
+/**
+ * One menu entry. `destructive` paints it in the error colour, for "Remove". `checked` shows a tick and semibold text.
+ * `checkAtStart` puts the tick where the icon goes (a blank space when not checked), so the entry lines up with
+ * entries that have icons.
+ */
 @Composable
 fun StorrentMenuItem(
     text: String,
@@ -75,6 +80,7 @@ fun StorrentMenuItem(
     destructive: Boolean = false,
     checked: Boolean = false,
     icon: ImageVector? = null,
+    checkAtStart: Boolean = false,
 ) {
     val colors = StorrentTheme.colors
     val ink = if (destructive) colors.destructiveText else colors.foreground
@@ -85,8 +91,22 @@ fun StorrentMenuItem(
         },
         onClick = onClick,
         enabled = enabled,
-        leadingIcon = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)) } },
-        trailingIcon = if (checked) {
+        leadingIcon = when {
+            checkAtStart -> {
+                {
+                    if (checked) {
+                        Icon(StorrentIcons.Check, contentDescription = "Selected", tint = colors.brand, modifier = Modifier.size(18.dp))
+                    } else {
+                        Spacer(Modifier.size(18.dp))
+                    }
+                }
+            }
+            icon != null -> {
+                { Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp)) }
+            }
+            else -> null
+        },
+        trailingIcon = if (checked && !checkAtStart) {
             { Icon(StorrentIcons.Check, contentDescription = "Selected", modifier = Modifier.size(18.dp)) }
         } else {
             null

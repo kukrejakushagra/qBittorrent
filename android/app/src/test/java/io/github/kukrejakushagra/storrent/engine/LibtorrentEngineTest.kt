@@ -188,6 +188,15 @@ class LibtorrentEngineTest {
         val restoredDetails = withTimeout(TIMEOUT_MILLIS) { restarted.details(otherId).first { it != null } }!!
         assertEquals(listOf(FilePriority.Normal, FilePriority.High), restoredDetails.files.map { it.priority })
 
+        // Many priorities at once, as the folder menu and "Select none" set them.
+        restarted.setFilePriorities(
+            otherId,
+            mapOf(restoredDetails.files[0].index to FilePriority.First, restoredDetails.files[1].index to FilePriority.Skip, 999 to FilePriority.High),
+        )
+        withTimeout(TIMEOUT_MILLIS) {
+            restarted.details(otherId).first { details -> details?.files?.map { it.priority } == listOf(FilePriority.First, FilePriority.Skip) }
+        }
+
         restarted.remove(listOf(otherId), deleteFiles = false)
         assertTrue(restarted.torrents.value.none { it.id == otherId })
         assertFalse(File(store, "$otherId.resume").exists())
