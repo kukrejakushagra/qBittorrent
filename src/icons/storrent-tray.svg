@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!-- The sTorrent logo for small sizes (tray, 16 and 20 px): a flat graphite tile, the white "S" arrow and the blue bar. -->
 <svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <rect x="8" y="8" width="240" height="240" rx="60" fill="#6d28d9"/>
+  <rect x="8" y="8" width="240" height="240" rx="60" fill="#27272a"/>
   <g fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round">
     <path d="M158 48C118 40 92 70 112 92C128 110 152 112 140 140C136 150 128 156 128 172"/>
     <path d="M94 140L128 174L162 140"/>
   </g>
-  <path d="M84 210H172" fill="none" stroke="#c4b5fd" stroke-width="24" stroke-linecap="round"/>
+  <path d="M84 210H172" fill="none" stroke="#38bdf8" stroke-width="24" stroke-linecap="round"/>
 </svg>

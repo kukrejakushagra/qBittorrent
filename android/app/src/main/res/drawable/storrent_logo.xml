@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The whole sTorrent logo (src/icons/storrent.svg) for screens inside the app: the tile and the mark. -->
+<!-- The whole sTorrent logo (src/icons/storrent.svg) for screens inside the app: the glossy graphite tile and the
+    mark with its blue bar. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="64dp"
@@ -10,32 +11,94 @@
         <aapt:attr name="android:fillColor">
             <gradient
                 android:type="linear"
+                android:startX="43"
+                android:startY="43"
+                android:endX="213"
+                android:endY="213">
+                <item android:offset="0" android:color="#FF52525B" />
+                <item android:offset="0.55" android:color="#FF1C1C20" />
+                <item android:offset="1" android:color="#FF050507" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M68,8H188A60,60 0,0 1,248 68V188A60,60 0,0 1,188 248H68A60,60 0,0 1,8 188V68A60,60 0,0 1,68 8Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="75"
+                android:centerY="51"
+                android:gradientRadius="180">
+                <item android:offset="0" android:color="#61FFFFFF" />
+                <item android:offset="0.6" android:color="#00FFFFFF" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M68,8H188A60,60 0,0 1,248 68V188A60,60 0,0 1,188 248H68A60,60 0,0 1,8 188V68A60,60 0,0 1,68 8Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
                 android:startX="128"
                 android:startY="8"
                 android:endX="128"
                 android:endY="248">
-                <item android:offset="0" android:color="#FF7C3AED" />
-                <item android:offset="1" android:color="#FF5B21B6" />
+                <item android:offset="0.6" android:color="#00000000" />
+                <item android:offset="1" android:color="#38000000" />
             </gradient>
         </aapt:attr>
     </path>
-    <group>
+    <path android:pathData="M68,8H188A60,60 0,0 1,248 68V188A60,60 0,0 1,188 248H68A60,60 0,0 1,8 188V68A60,60 0,0 1,68 8Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="128"
+                android:centerY="214"
+                android:gradientRadius="101">
+                <item android:offset="0" android:color="#8C38BDF8" />
+                <item android:offset="1" android:color="#0038BDF8" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#21FFFFFF"
+        android:pathData="M8,68A60,60 0,0 1,68 8H188A60,60 0,0 1,248 68V96C190,120 66,120 8,96Z" />
+    <path
+        android:pathData="M68,9.5H188A58.5,58.5 0,0 1,246.5 68V188A58.5,58.5 0,0 1,188 246.5H68A58.5,58.5 0,0 1,9.5 188V68A58.5,58.5 0,0 1,68 9.5Z"
+        android:strokeWidth="3"
+        android:strokeColor="#2EFFFFFF" />
+    <group android:translateY="5">
         <path
             android:pathData="M158,48C118,40 92,70 112,92C128,110 152,112 140,140C136,150 128,156 128,172"
-            android:strokeWidth="24"
-            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="28"
+            android:strokeColor="#2E000000"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
             android:pathData="M94,140L128,174L162,140"
-            android:strokeWidth="24"
-            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="28"
+            android:strokeColor="#2E000000"
             android:strokeLineCap="round"
             android:strokeLineJoin="round" />
         <path
             android:pathData="M84,210H172"
-            android:strokeWidth="24"
-            android:strokeColor="#FFC4B5FD"
+            android:strokeWidth="28"
+            android:strokeColor="#2E000000"
             android:strokeLineCap="round" />
     </group>
+    <path
+        android:pathData="M158,48C118,40 92,70 112,92C128,110 152,112 140,140C136,150 128,156 128,172"
+        android:strokeWidth="24"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M94,140L128,174L162,140"
+        android:strokeWidth="24"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M84,210H172"
+        android:strokeWidth="24"
+        android:strokeColor="#FF38BDF8"
+        android:strokeLineCap="round" />
 </vector>

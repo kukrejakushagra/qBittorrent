@@ -100,7 +100,7 @@ fun FirstRunScreen(onDone: () -> Unit) {
                 .padding(horizontal = Spacing.xl),
         ) {
             Spacer(Modifier.height(48.dp))
-            // The logo keeps its own purple in every theme, like the launcher icon.
+            // The logo keeps its own graphite and blue in every theme, like the launcher icon.
             Image(painterResource(R.drawable.storrent_logo), contentDescription = null, modifier = Modifier.size(64.dp))
             Spacer(Modifier.height(Spacing.xl))
             Text(

@@ -21,8 +21,7 @@ Graphite + blue sTorrent logo:
 
 | File | What it is |
 | --- | --- |
-| `storrent-installer.svg` | The logo the pictures are made from |
-| `storrent-installer.ico` | Icon of the setup program and the uninstaller (16 to 256 pixels) |
+| `../../../src/icons/storrent.ico` | Icon of the setup program and the uninstaller: the app icon |
 | `welcome.bmp` | Picture on the left of the first and last page (164 x 314 pixels, 24-bit) |
 | `header.bmp` | Picture at the top right of the other pages (150 x 57 pixels, 24-bit) |
 

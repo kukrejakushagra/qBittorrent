@@ -8,8 +8,8 @@
 ;
 ; sTorrent and qBittorrent can be installed side by side: all names, folders and registry keys differ.
 ;
-; The pictures (storrent-installer.ico, header.bmp, welcome.bmp) use the Graphite + blue logo of
-; storrent-installer.svg. header.bmp is 150 x 57 pixels and welcome.bmp is 164 x 314 pixels, both 24-bit.
+; The icon is the app icon (src/icons/storrent.ico). The pictures header.bmp (150 x 57 pixels) and welcome.bmp
+; (164 x 314 pixels), both 24-bit, use the same Graphite + blue logo (src/icons/storrent.svg).
 
 !define /ifndef STORRENT_VERSION "1.0.0"
 !define /ifndef STORRENT_DIST_DIR "sTorrent"
@@ -56,8 +56,8 @@ VIAddVersionKey "Comments" "${APP_TAGLINE}. Source code: ${SOURCE_URL}"
 VIAddVersionKey "FileVersion" "${STORRENT_VERSION}"
 VIAddVersionKey "ProductVersion" "${STORRENT_VERSION}"
 
-!define MUI_ICON "storrent-installer.ico"
-!define MUI_UNICON "storrent-installer.ico"
+!define MUI_ICON "..\..\..\src\icons\storrent.ico"
+!define MUI_UNICON "..\..\..\src\icons\storrent.ico"
 !define MUI_HEADERIMAGE
 !define MUI_HEADERIMAGE_RIGHT
 !define MUI_HEADERIMAGE_BITMAP "header.bmp"

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The sTorrent mark (src/icons/storrent.svg): an "S" that flows into a download arrow, over a bar.
+<!-- The sTorrent mark (src/icons/storrent.svg): a white "S" that flows into a download arrow, over a blue bar,
+    with a soft shadow under it.
     Scaled into the 108 dp adaptive icon safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
@@ -11,6 +12,25 @@
         android:pivotY="128"
         android:scaleX="0.58"
         android:scaleY="0.58">
+        <group android:translateY="5">
+            <path
+                android:pathData="M158,48C118,40 92,70 112,92C128,110 152,112 140,140C136,150 128,156 128,172"
+                android:strokeWidth="28"
+                android:strokeColor="#2E000000"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+            <path
+                android:pathData="M94,140L128,174L162,140"
+                android:strokeWidth="28"
+                android:strokeColor="#2E000000"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round" />
+            <path
+                android:pathData="M84,210H172"
+                android:strokeWidth="28"
+                android:strokeColor="#2E000000"
+                android:strokeLineCap="round" />
+        </group>
         <path
             android:pathData="M158,48C118,40 92,70 112,92C128,110 152,112 140,140C136,150 128,156 128,172"
             android:strokeWidth="24"
@@ -26,7 +46,7 @@
         <path
             android:pathData="M84,210H172"
             android:strokeWidth="24"
-            android:strokeColor="#FFC4B5FD"
+            android:strokeColor="#FF38BDF8"
             android:strokeLineCap="round" />
     </group>
 </vector>

@@ -21,7 +21,7 @@ the decisions and their reasons are in `RESEARCH_FINDINGS.md`. The desktop speci
 | Downloads | `Download/sTorrent` by default. Other folders and sharing without a copy need the optional "All files access" |
 | Distribution | APK from GitHub releases first. No Google Play work in this version |
 | Look | The desktop tokens (purple brand colour for downloading, green for seeding), the Geist font and the four themes System, Light, Dark and Sepia |
-| Logo | `src/icons/storrent.svg`: a purple tile with a white "S" that flows into a download arrow over a lavender bar |
+| Logo | `src/icons/storrent.svg`: a glossy graphite tile with a white "S" that flows into a download arrow over a glowing blue bar |
 | Reference | Flud for the flow (closed source: ideas only, nothing copied); LibreTorrent shows the engine use |
 
 ## 2. Architecture
