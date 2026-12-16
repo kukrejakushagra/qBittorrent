@@ -1,0 +1,182 @@
+/*
+ * sTorrent for Android, a minimal BitTorrent client.
+ * Copyright (C) 2026  sTorrent contributors
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the GNU General Public License
+ * as published by the Free Software Foundation; either version 2
+ * of the License, or (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program; if not, write to the Free Software
+ * Foundation, Inc., 51 Franklin Street, Fifth Floor, Boston, MA  02110-1301, USA.
+ */
+
+package io.github.kukrejakushagra.storrent.ui.add
+
+import android.app.Application
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.kukrejakushagra.storrent.engine.FakeEngine
+import io.github.kukrejakushagra.storrent.engine.InspectResult
+import io.github.kukrejakushagra.storrent.engine.SimpleState
+import io.github.kukrejakushagra.storrent.engine.TorrentSource
+import io.github.kukrejakushagra.storrent.ui.main.DemoIds
+import io.github.kukrejakushagra.storrent.ui.main.TestPlatform
+import io.github.kukrejakushagra.storrent.ui.main.installFakes
+import io.github.kukrejakushagra.storrent.ui.main.showApp
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [37], qualifiers = "w411dp-h891dp-xxhdpi", application = Application::class)
+class AddSheetTest {
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val magnet = "magnet:?xt=urn:btih:c9e15763f722f23e98a29decdfae341b98d53056&dn=Big+Buck+Bunny"
+
+    @Test
+    fun addAMagnetLink() {
+        val engine = installFakes()
+        val platform = TestPlatform()
+        val state = compose.showApp(platform = platform)
+        compose.onNode(hasText("Add torrent") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Paste a magnet link or choose .torrent files.").assertExists()
+        compose.onNodeWithText("Paste a link to start").assertIsNotEnabled()
+
+        compose.onNode(hasContentDescription("Paste a magnet link")).performTextInput(magnet)
+        compose.waitForIdle()
+        compose.onNodeWithText("Files in this torrent").assertExists()
+        compose.onNodeWithText("Download/sTorrent").assertExists()
+        compose.onNodeWithText("31.2 GB free").assertExists()
+        compose.onNodeWithText("Extras/Making of.mp4").assertExists()
+        compose.onNodeWithText("Download 4 files, 1.4 GB").assertIsEnabled()
+
+        // untick the big file
+        compose.onNodeWithText("Extras/Making of.mp4").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Download 3 files, 264 MB").assertIsEnabled()
+        compose.onNodeWithText("Select all").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Select none").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Select something").assertIsNotEnabled()
+        compose.onNodeWithText("Select all").performClick()
+        compose.waitForIdle()
+
+        compose.onNodeWithText("Download 4 files, 1.4 GB").performClick()
+        compose.waitForIdle()
+        assertNull(state.addSheet)
+        val added = engine.torrents.value.last()
+        assertEquals("Big Buck Bunny", added.name)
+        assertEquals(SimpleState.Downloading, added.state)
+        assertEquals(FakeEngine.DEMO_ROOT, added.savePath)
+        assertEquals(7, engine.torrents.value.size)
+        assertTrue("ensureServiceRunning" in platform.calls)
+    }
+
+    @Test
+    fun aMagnetLinkCanBeAddedBeforeItsFileList() {
+        val engine = installFakes()
+        val state = compose.showApp()
+        state.openAdd(link = magnet)
+        val sheet = checkNotNull(state.addSheet)
+        sheet.onInspected(InspectState.Loading)
+        assertEquals(ConfirmButton("Download all files", enabled = true, allFiles = true), sheet.confirmButton())
+        assertEquals(6, engine.torrents.value.size)
+    }
+
+    @Test
+    fun aTextThatIsNotAMagnetLinkShowsTheError() {
+        installFakes()
+        val state = compose.showApp()
+        state.openAdd()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Paste a magnet link")).performTextInput("magnet:?xt=urn:btih:abc&dn=x")
+        compose.waitForIdle()
+        compose.onNodeWithText("This is not a full magnet link. It should start with magnet:?xt=urn:btih:").assertExists()
+        compose.onNodeWithText("Paste a link to start").assertIsNotEnabled()
+    }
+
+    @Test
+    fun alreadyInTheListOffersToShowIt() {
+        val engine = installFakes()
+        engine.fake.inspectResult = { InspectResult.AlreadyAdded(DemoIds.bunny, "Big Buck Bunny 4K") }
+        val state = compose.showApp()
+        state.openAdd(link = magnet)
+        compose.waitForIdle()
+        compose.onNodeWithText("You already have this torrent").assertExists()
+        compose.onNodeWithText("Show it").performClick()
+        compose.waitForIdle()
+        assertNull(state.addSheet)
+        assertEquals(DemoIds.bunny, state.detailsId)
+    }
+
+    @Test
+    fun aDamagedFileShowsTheEngineMessage() {
+        val engine = installFakes()
+        engine.fake.inspectResult = { InspectResult.Failed("holiday.torrent is damaged or is not a torrent file.") }
+        val state = compose.showApp()
+        state.openAdd(file = TorrentSource.TorrentFile(ByteArray(3), "holiday.torrent"))
+        compose.waitForIdle()
+        compose.onNodeWithText("holiday.torrent is damaged or is not a torrent file.").assertExists()
+        compose.onNodeWithText("Paste a link to start").assertIsNotEnabled()
+    }
+
+    @Test
+    fun notEnoughSpaceWarnsButStillAdds() {
+        installFakes()
+        val platform = TestPlatform().apply { freeBytes = 500_000_000 }
+        val state = compose.showApp(platform = platform)
+        state.openAdd(link = magnet)
+        compose.waitForIdle()
+        compose.onNodeWithText("Not enough space").assertExists()
+        compose.onNodeWithText("This torrent needs 1.4 GB and the phone has 477 MB free.").assertExists()
+        compose.onNodeWithText("Download 4 files, 1.4 GB").assertIsEnabled()
+    }
+
+    @Test
+    fun aPickedFolderAndSeveralFiles() {
+        val engine = installFakes()
+        val platform = TestPlatform()
+        val state = compose.showApp(platform = platform)
+        state.openAdd(link = magnet)
+        compose.waitForIdle()
+        compose.onNodeWithText("Change").performClick()
+        assertEquals("pickSaveFolder", platform.calls.last())
+        state.onSaveFolderPicked(File("/storage/emulated/0/Movies"))
+        compose.waitForIdle()
+        compose.onNodeWithText("Movies").assertExists()
+        state.onSaveFolderPicked(null)
+        assertEquals("sTorrent cannot save to this folder", state.toast.current?.title)
+
+        val files = listOf("a.torrent", "b.torrent", "c.torrent").map { TorrentSource.TorrentFile(ByteArray(1), it) }
+        runBlocking { state.onTorrentFilesPicked(files, engine, platform, "") }
+        assertNull(state.addSheet)
+        assertEquals(9, engine.torrents.value.size)
+        assertEquals("3 torrents added", state.toast.current?.title)
+        assertEquals("Saving to Download/sTorrent", state.toast.current?.text)
+    }
+}
