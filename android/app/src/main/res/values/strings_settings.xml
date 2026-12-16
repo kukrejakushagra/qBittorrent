@@ -48,7 +48,7 @@
     <string name="about_engine_unknown">Engine: libtorrent through libtorrent4j.</string>
     <string name="about_licence">Licence: GNU General Public License, version 2 or later.</string>
     <string name="about_source">Source code: %1$s</string>
-    <string name="about_source_url" translatable="false">https://github.com/kukrejakushagra/qBittorrent</string>
+    <string name="about_source_url" translatable="false">https://github.com/kukrejakushagra/sTorrent</string>
     <string name="about_note">sTorrent is not made or endorsed by the qBittorrent project.</string>
     <string name="about_licences">Licences</string>
     <string name="about_licences_hint">sTorrent is built with these projects. Tap one to read its licence.</string>

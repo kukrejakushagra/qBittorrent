@@ -42,7 +42,7 @@
 
 namespace
 {
-    const QString SOURCE_CODE_URL = u"https://github.com/kukrejakushagra/qBittorrent"_s;
+    const QString SOURCE_CODE_URL = u"https://github.com/kukrejakushagra/sTorrent"_s;
 }
 
 MinimalAboutDialog::MinimalAboutDialog(QWidget *parent)

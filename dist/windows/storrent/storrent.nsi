@@ -22,7 +22,7 @@
 !define CLASS_TORRENT "sTorrent.File.Torrent"
 !define CLASS_MAGNET "sTorrent.Url.Magnet"
 !define APP_TAGLINE "A simple BitTorrent client, a fork of qBittorrent"
-!define SOURCE_URL "https://github.com/kukrejakushagra/qBittorrent"
+!define SOURCE_URL "https://github.com/kukrejakushagra/sTorrent"
 !define RELEASES_URL "${SOURCE_URL}/releases"
 !define UPSTREAM_URL "https://www.qbittorrent.org"
 

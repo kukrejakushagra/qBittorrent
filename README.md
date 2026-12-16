@@ -86,7 +86,7 @@ sTorrent is a fork with a new interface. It is not made or supported by the qBit
 
 ## Download
 
-Get the newest version from the [Releases page](https://github.com/kukrejakushagra/qBittorrent/releases).
+Get the newest version from the [Releases page](https://github.com/kukrejakushagra/sTorrent/releases).
 No version is published there yet. Until then, you can [build it yourself](#build-from-source).
 
 | Platform | File | Notes |
