@@ -128,7 +128,8 @@ public:
         Download,
         Upload,
         Maximize,
-        Clock
+        Clock,
+        MiniView  // a small window in the corner of a big one
     };
 
     // The object that emits themeChanged(). It exists for the whole run.
@@ -172,6 +173,12 @@ public:
     // Paints the keyboard focus ring just inside `rect`. With `filled` a gap in the
     // background colour separates the ring from a filled control.
     static void paintFocusRing(QPainter *painter, const QRectF &rect, qreal radius, bool filled = false);
+
+    // Paints a soft shadow under a rounded rectangle, for controls that float above the page.
+    // It reaches SHADOW_SPREAD px around `rect` and SHADOW_SPREAD + SHADOW_OFFSET px below it.
+    static void paintShadow(QPainter *painter, const QRectF &rect, qreal radius);
+    static constexpr int SHADOW_SPREAD = 12;
+    static constexpr int SHADOW_OFFSET = 4;
 
     // Tells a widget whether to show its focus ring: yes when the focus came from the keyboard, no when it
     // came from the mouse. When the window or a menu gives the focus back, the answer is `previous`.

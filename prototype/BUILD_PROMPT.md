@@ -45,7 +45,7 @@ Do not ask about these again.
 | Name | sTorrent. Lower-case s, upper-case T. |
 | Toolkit | Qt Widgets, C++, the same stack as qBittorrent. No QML, no web view, no Electron. |
 | Engine | Reuse `BitTorrent::Session` and the rest of `src/base` unchanged where possible. |
-| Look | Kushagra Design System 2: neutral surfaces, teal accent, pill-shaped controls, Geist font. Solid surfaces only. Qt cannot draw the glass effect, so do not imitate it. |
+| Look | Kushagra Design System 2: neutral surfaces with a slight violet tint, a purple accent, pill-shaped controls, Geist font. Solid surfaces only. Qt cannot draw the glass effect, so do not imitate it. |
 | Theme | System (follows the Windows light or dark setting), Light, Dark or Sepia. Chosen in Settings; System is the default. |
 | Features kept | Add, pause, resume, remove, choose files, search, filter, sort, details, trackers, a mini view, a few settings. |
 | Features removed from view | RSS, search plugins, categories, tags, speed limits, scheduler, Web UI settings, the log view, the statistics dialog, the advanced options. |
@@ -126,38 +126,40 @@ Per-file speed does not exist in libtorrent. Compute it in `SpeedHistory`: on ea
 
 ## 6. Visual design
 
-Build one palette and one style sheet in `MinimalTheme`. Use these values. They come from `kds-tokens.css`.
+Build one palette and one style sheet in `MinimalTheme`. Use these values. The neutrals come from `kds-tokens.css` with a slight violet tint; the accent is purple, because the owner did not want a green look. Every text pair has a contrast of 5 to 1 or better.
 
-| Token | Light | Dark | Used for |
-| --- | --- | --- | --- |
-| `background` | `#ffffff` | `#09090b` | Window and pane background |
-| `foreground` | `#09090b` | `#fafafa` | Main text |
-| `primary` | `#18181b` | `#fafafa` | Primary button fill, ticked checkbox |
-| `primary-foreground` | `#fafafa` | `#18181b` | Text on a primary button |
-| `secondary` | `#f4f4f5` | `#27272a` | Selection bar, unselected tab strip |
-| `muted-foreground` | `#62626a` | `#a1a1aa` | Status lines, labels, hints |
-| `accent` | `#f4f4f5` | `#27272a` | Hover, and the selected row |
-| `border` | `#e4e4e7` | `#27272a` | Lines and outlines |
-| `ring` | `#18181b` | `#d4d4d8` | Keyboard focus ring, 2 px, 2 px offset |
-| `brand` | `#0b7a6f` | `#2bd4bd` | Download progress, chart line, file-match note |
-| `brand-foreground` | `#ffffff` | `#0b1414` | Text on a brand button |
-| `brand-soft` | `#e2f9f5` | `#12302e` | Magnet strip, soft badge background |
-| `success` | `#047756` | `#36d399` | Seeding progress |
-| `warning` | `#aa5409` | `#f6ae31` | Stalled progress, warning text |
-| `warning-soft` | `#fef3dc` | `#342514` | Warning banner background |
-| `destructive` | `#ca2121` | `#bb2b2b` | Destructive button fill, error progress |
-| `destructive-text` | `#ca2121` | `#f87272` | Error text |
-| `destructive-soft` | `#fee1e1` | `#391818` | Error banner background |
+| Token | Light | Dark | Sepia | Used for |
+| --- | --- | --- | --- | --- |
+| `background` | `#ffffff` | `#0b0a10` | `#f5ecd9` | Window and pane background |
+| `foreground` | `#0c0a12` | `#faf9fc` | `#33261a` | Main text, icon-only buttons, menu icons |
+| `primary` | `#1a1625` | `#faf9fc` | `#3d2e1f` | Primary button fill, ticked checkbox |
+| `primary-foreground` | `#faf9fc` | `#1a1625` | `#fbf4e4` | Text on a primary button |
+| `secondary` | `#f4f2f8` | `#24212d` | `#ebdfc6` | Selection bar, unselected tab strip, progress track |
+| `muted-foreground` | `#625d70` | `#a7a2b4` | `#6b5840` | Status lines, labels, hints |
+| `accent` | `#f4f2f8` | `#24212d` | `#ebdfc6` | Hover, and the selected row |
+| `border` | `#e6e3ee` | `#2a2734` | `#dccdb0` | Lines and outlines |
+| `ring` | `#6d28d9` | `#b197fc` | `#5f2e91` | Keyboard focus ring, 2 px, 2 px offset |
+| `brand` | `#6d28d9` | `#b197fc` | `#5f2e91` | Download progress, chart line, file-match note, the "+" button |
+| `brand-foreground` | `#ffffff` | `#160d2b` | `#fffaf0` | Text and icons on a brand fill |
+| `brand-soft` | `#f1ebfd` | `#2a1f47` | `#e6dbe6` | Magnet strip, soft badge background, drop overlay |
+| `success` | `#15803d` | `#4ade80` | `#2d6a3e` | Seeding progress and the "Seeding" badge (green, so seeding never looks like downloading) |
+| `warning` | `#aa5409` | `#f6ae31` | `#8f4406` | Stalled progress, warning text |
+| `warning-soft` | `#fef3dc` | `#342514` | `#f6e0ae` | Warning banner background |
+| `destructive` | `#ca2121` | `#bb2b2b` | `#b3261e` | Destructive button fill, error progress |
+| `destructive-text` | `#ca2121` | `#f87272` | `#a8201a` | Error text |
+| `destructive-soft` | `#fee1e1` | `#391818` | `#f3d3c4` | Error banner background |
+
+Progress bars always run on a neutral track (`secondary`, a little darker), never on a tinted one.
 
 Other rules:
 
 - Font: Geist, 14 px body, 12 px for secondary lines, 16 px semibold for titles. Geist uses the SIL Open Font License. Bundle the font files as a Qt resource and include the licence text. Fall back to Segoe UI on Windows and the system font on Linux.
 - Numbers that change use tabular figures, so the text does not jump.
-- Buttons and inputs are pills: fully round ends, 40 px high, or 32 px high for the small size. Icon buttons are 40 px circles.
+- Buttons and inputs are pills: fully round ends, 40 px high, or 32 px high for the small size. Icon buttons are 40 px circles. Icon-only buttons draw their icon in `foreground`, not in the muted colour, so they never look faint.
 - The list card has an 18 px corner radius. The details pane has 24 px. File rows have 10 px.
 - Spacing steps are 4, 8, 12, 16 and 20 px. The window padding is 20 px.
 - Progress bars are 6 px high in rows and 4 px high in the mini view, with round ends.
-- No emoji. No gradients. No drop shadows except on menus, dialogs and the toast.
+- No emoji. No gradients, except the soft fill under the line of the speed graph. No drop shadows, except a soft one under the floating "+" button and its actions, menus, dialogs and the toast.
 - Every control must show the focus ring when reached with the keyboard.
 - Text contrast must stay at 4.5 to 1 or better in both themes.
 - Draw icons as simple 16 px line icons, 1.5 px stroke, in the current text colour. Reuse icons already in `src/icons/` when they fit.
@@ -181,9 +183,20 @@ From left to right:
 1. The name "sTorrent".
 1. One box that searches and also accepts magnet links. Placeholder: "Search torrents and files, or paste a magnet link".
 1. A two-part switch labelled "View": "List" and "Table".
-1. A button "Share" with a menu: "Share a file", "Share a folder". See 7.15.
-1. The primary button "Add torrent". It opens the Add torrent dialog, which takes a magnet link or .torrent files.
-1. A three-dot menu "More" with: "Settings" (Ctrl+,), "Mini view" (Ctrl+M), a separator, "Add trackers to all torrents", "Open default download folder", a separator, "About sTorrent", "Exit".
+1. A three-dot menu "More" with: "Settings" (Ctrl+,), "Mini view" (Ctrl+M), a separator, "Add trackers to all torrents", "Open default download folder", a separator, "About sTorrent", "Exit". Every item has a leading line icon: a gear, a small window, a plus, a folder, an info circle and a log-out arrow.
+
+The header has no add or share buttons. They live in the floating button, section 7.1.1.
+
+### 7.1.1 Floating "+" button
+
+One way to add or share, always in the same place.
+
+- A round button, 56 px, in the `brand` colour with a white "+" (`brand-foreground`) and a soft shadow. It floats over the bottom right corner of the list column, 24 px from its right and bottom edges, so it never covers the details pane. Its accessible name and tooltip are "Add or share".
+- While the list has no torrents at all, the button is extended: a 56 px high pill with the "+" and the text "Add or share". It is the only call to action of the empty list.
+- A click, Enter or Space opens three actions stacked above the button, right-aligned, over a light veil that covers the window. From the top: "Share a folder" and "Share a file" (outline pills with the folder and file icons), then, next to the button, "Add torrent": a larger 48 px pill in the `brand` colour with the "+" icon, so it is clear which action adds and which ones share.
+- While the actions are shown, the button shows "×". A click outside, Esc, or choosing an action closes them. Arrow keys and Tab move between the three; Enter chooses one. The focus starts on "Add torrent" and goes back to the button when the actions close.
+- "Add torrent" opens the Add torrent dialog. The share actions open the file or folder picker of section 7.15.
+- When the list card reaches down to the button, the card gets 88 px of room under its last row, so the button never covers the buttons of a row.
 
 ### 7.2 Search and quick add
 
@@ -262,18 +275,21 @@ All columns except Time left sort when the heading is clicked. Use compact rows.
 
 Every menu action must also be reachable from a visible button.
 
+Every item has a leading line icon in the text colour.
+
 A torrent:
 
-1. "Pause" or "Resume"
-1. "Open download folder"
-1. "Copy magnet link"
-1. "Copy name"
+1. "Pause" or "Resume" (pause or play icon)
+1. "Open download folder" (folder)
+1. "Copy magnet link" (link)
+1. "Share" (upload)
+1. "Copy name" (copy)
 1. Separator
-1. "Move to another folder"
-1. "Add trackers"
-1. "Check files again"
+1. "Move to another folder" (folder with a plus)
+1. "Add trackers" (plus)
+1. "Check files again" (refresh)
 1. Separator
-1. "Remove" in the destructive colour
+1. "Remove" (trash), in the destructive colour
 
 Several selected torrents: "Pause 3 torrents", "Resume 3 torrents", separator, "Move to another folder", "Add trackers", "Check files again", separator, "Remove 3 torrents".
 
@@ -289,10 +305,10 @@ The pane is on the right, 360 to 420 px wide. It must be short. This was an expl
 
 Top part, always visible:
 
-1. The torrent name, wrapped, and a close button.
-1. A state badge ("Downloading", "Seeding", "Paused", "Stalled", "Error") and the status line.
+1. The torrent name, wrapped, and on the same row, at the top right, three round icon buttons: "Open folder", "Pause" or "Resume", and "Close details". Each has a tooltip and an accessible name.
+1. A state badge ("Downloading", "Seeding" in green, "Paused", "Stalled", "Error") and the status line, across the full width.
 1. Only when there is a problem, a compact banner. For an error: "Files are missing" with the text from the engine and what to do. For stalled: "Waiting for seeds" with "No seeds are online right now. The download continues when one appears."
-1. Buttons: "Open folder", "Pause" or "Resume", and "Check files again" only when there is a problem.
+1. Only when there is a problem, the pill "Check files again" under the banner.
 1. Four tabs: "Overview", "Files", "Peers", "Trackers". Overview opens first.
 
 Overview tab:
@@ -325,7 +341,7 @@ Trackers tab: one row per tracker with the address, a note ("Last contact 2 min 
 - Error under the box: "This is not a full magnet link. It should start with magnet:?xt=urn:btih:".
 - After adding: toast "Torrent added" with "Saving to D:\Downloads". The new torrent opens in the details pane.
 
-"Open files" in the header opens the system file picker for one or more `.torrent` files. One file opens this dialog. Several files are added at once with the default folder and all files, with the toast "3 torrents added".
+Ctrl+O opens the system file picker for one or more `.torrent` files. One file opens this dialog. Several files are added at once with the default folder and all files, with the toast "3 torrents added".
 
 Dropping `.torrent` files or magnet text anywhere on the window does the same. While dragging, cover the window with a dashed outline and "Drop to add 3 torrents" and "They start at once and save to D:\Downloads."
 
@@ -391,7 +407,7 @@ Rules:
 | Keys | Action |
 | --- | --- |
 | Ctrl+F | Focus the search box |
-| Ctrl+N | Add torrent |
+| Ctrl+N | Add torrent (the same as "+", then "Add torrent") |
 | Ctrl+O | Open .torrent files |
 | Ctrl+A | Select all rows shown |
 | Space | Pause or resume the selected rows |
@@ -406,7 +422,7 @@ Rules:
 
 The owner can share their own files with a few clicks. sTorrent makes a torrent, starts seeding it, and gives a magnet link to send.
 
-- Start points: the "Share" button in the header ("Share a file", "Share a folder"), the "Share files" button of the empty list, or dropping one file or folder that is not a .torrent file on the window ("Drop to share this folder").
+- Start points: "Share a file" and "Share a folder" in the actions of the floating "+" button (section 7.1.1), or dropping one file or folder that is not a .torrent file on the window ("Drop to share this folder").
 - Step 1, "Share a folder" or "Share a file": the name, the number of files, the size and the parent folder. An optional "Trackers" box, one address per line, with the hint "You can leave this empty: the magnet link works without trackers." Buttons "Cancel" and "Share".
 - Step 2: "Reading the files: 42%" and a progress bar. "Cancel" stops it.
 - Step 3, "Ready to share": the magnet link in a read-only box, the button "Save .torrent file", and the buttons "Close" and "Copy magnet link". Toasts: "Sharing started", "Magnet link copied", "Torrent file saved".
@@ -433,7 +449,7 @@ Each state says what happened and what to do next. `States.dc.html` shows all of
 
 | State | What to show |
 | --- | --- |
-| First run | "No torrents yet". "Paste a magnet link in the search box, drop .torrent files anywhere in this window, or open them from your computer." Buttons "Add torrent" and "Open files". |
+| First run | "No torrents yet". "Click + to add a torrent or share your own files. You can also paste a magnet link in the search box, or drop .torrent files here." No buttons in the message: the extended "+" button ("Add or share") is the only call to action. |
 | Search finds nothing | "Nothing matches". "No torrent or file name contains what you typed. Try fewer letters, or show all torrents." Button "Clear search and filters". |
 | No connection | Banner "No connection". "Downloads and uploads resume when you are back online." Rows read "Waiting for a connection". |
 | Files are missing | Row in error. Banner "Files are missing". "Reconnect the drive, then check the files again." Buttons "Check files again" and "Pick the folder". |
@@ -452,7 +468,7 @@ Never show a raw libtorrent error alone. Put a plain sentence first and the raw 
 - Application name "sTorrent". Executable `storrent.exe` on Windows and `storrent` on Linux.
 - Use a separate settings and data location, a separate single-instance key, a separate registry key, and a separate install folder (`%ProgramFiles%\sTorrent`). Start from `setApplicationName()`, `setOrganizationDomain()` and `setDesktopFileName()` in `src/app/application.cpp`, then search the code for other places where the old name is written by hand.
 - Test this on a machine or profile that also has official qBittorrent installed. Neither app may change the other.
-- Draw a new simple icon: a lower-case "s" in the brand colour on a round background. Do not use the qBittorrent logo as the sTorrent logo.
+- The icon is `src/icons/storrent.svg`: a rounded square tile with a purple gradient (`#7c3aed` to `#5b21b6`), a white "S" that flows into a download arrow, and a lavender bar under it. The tray uses a flat `#6d28d9` tile (`storrent-tray.svg`), and the 16 and 20 px images in the `.ico` files do too, because the gradient does not help at that size. The monochrome tray icons show only the "S" arrow and the bar. Do not use the qBittorrent logo as the sTorrent logo.
 - The licence stays GPL. Keep every existing copyright header. Add the GPL header from `CODING_GUIDELINES.md` to each new file.
 - "About sTorrent" shows the version, "Based on qBittorrent <version> and libtorrent <version>", the licence name, and a link to this fork's source code.
 - Use a version such as `1.0.0` for sTorrent and keep the qBittorrent base version visible in About.

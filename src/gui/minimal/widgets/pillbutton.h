@@ -51,7 +51,8 @@ public:
     enum class Size
     {
         Medium,  // 40 px high
-        Small  // 32 px high
+        Small,  // 32 px high
+        Large  // 48 px high, for the main action of a speed dial
     };
 
     explicit PillButton(QWidget *parent = nullptr);

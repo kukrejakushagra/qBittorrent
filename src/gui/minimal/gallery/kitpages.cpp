@@ -213,7 +213,7 @@ namespace
         {
             switchButton(false), hoveredSwitch, switchButton(true), switchButton(false, false), switchButton(true, false)
             , Gallery::focusSnapshot(switchButton(true), page)
-            , new Badge(u"Downloading"_s, Badge::Tone::Soft), new Badge(u"Seeding"_s, Badge::Tone::Secondary)
+            , new Badge(u"Downloading"_s, Badge::Tone::Soft), new Badge(u"Seeding"_s, Badge::Tone::Success)
             , new Badge(u"Stalled"_s, Badge::Tone::Warning), new Badge(u"Error"_s, Badge::Tone::Danger)
         }, page));
         return page;

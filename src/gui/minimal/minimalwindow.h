@@ -56,6 +56,7 @@ class CardFrame;
 class DetailsPane;
 class EmptyState;
 class FilterChip;
+class FloatingActionButton;
 class IconButton;
 class MinimalFilterModel;
 class MinimalShareDialog;
@@ -64,6 +65,7 @@ class MiniWindow;
 class PillButton;
 class SearchField;
 class SegmentedControl;
+class SpeedDial;
 class SpeedHistory;
 class ThemedLabel;
 class ToastWidget;
@@ -90,6 +92,7 @@ public:
     void addTorrentSources(const QStringList &sources);
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void resizeEvent(QResizeEvent *event) override;
     void dragEnterEvent(QDragEnterEvent *event) override;
@@ -114,6 +117,7 @@ private:
     QWidget *createFilterRow();
     QWidget *createSelectionBar();
     QWidget *createMainArea();
+    void createFloatingButton();
     void createShortcuts();
     void connectViews();
     void connectHelpers();
@@ -125,6 +129,7 @@ private:
     void refresh();
     void refreshSpeedLine();
     void arrangeRows();
+    void updateListPadding();
     void setView(const QString &view);
     void setSorting(MinimalUtils::SortField field, Qt::SortOrder order);
     void handleSearchTextChanged(const QString &text);
@@ -152,7 +157,8 @@ private:
     // window level actions
     void showMoreMenu();
     void showSettings();
-    void showShareMenu(const QPoint &globalPos);
+    void shareFile();
+    void shareFolder();
     void shareSource(const Path &path);
     void shareTorrent(const BitTorrent::Torrent *torrent);
     void connectShareDialog(MinimalShareDialog *dialog);
@@ -188,8 +194,6 @@ private:
     ThemedLabel *m_titleLabel = nullptr;
     SearchField *m_searchField = nullptr;
     SegmentedControl *m_viewSwitch = nullptr;
-    PillButton *m_shareButton = nullptr;
-    PillButton *m_addButton = nullptr;
     IconButton *m_moreButton = nullptr;
     bool m_headerIsNarrow = false;
 
@@ -214,6 +218,7 @@ private:
 
     // main area
     QSplitter *m_splitter = nullptr;
+    QWidget *m_listColumn = nullptr;
     Banner *m_notice = nullptr;
     CardFrame *m_card = nullptr;
     TorrentListView *m_listView = nullptr;
@@ -222,6 +227,10 @@ private:
     EmptyState *m_noMatchState = nullptr;
     QWidget *m_detailsHolder = nullptr;
     DetailsPane *m_details = nullptr;
+
+    // the "+" button over the list and the actions it opens
+    FloatingActionButton *m_addButton = nullptr;
+    SpeedDial *m_speedDial = nullptr;
 
     ToastWidget *m_toast = nullptr;
     DropOverlay *m_dropOverlay = nullptr;

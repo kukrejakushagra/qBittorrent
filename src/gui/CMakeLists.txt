@@ -338,6 +338,8 @@ target_sources(qbt_gui PRIVATE
     minimal/widgets/emptystate.cpp
     minimal/widgets/filterchip.h
     minimal/widgets/filterchip.cpp
+    minimal/widgets/floatingactionbutton.h
+    minimal/widgets/floatingactionbutton.cpp
     minimal/widgets/iconbutton.h
     minimal/widgets/iconbutton.cpp
     minimal/widgets/iconwidget.h
@@ -354,6 +356,8 @@ target_sources(qbt_gui PRIVATE
     minimal/widgets/searchfield.cpp
     minimal/widgets/segmentedcontrol.h
     minimal/widgets/segmentedcontrol.cpp
+    minimal/widgets/speeddial.h
+    minimal/widgets/speeddial.cpp
     minimal/widgets/switchbutton.h
     minimal/widgets/switchbutton.cpp
     minimal/widgets/themedlabel.h

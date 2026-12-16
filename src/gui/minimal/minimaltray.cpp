@@ -163,7 +163,7 @@ void MinimalTray::updateIcons()
     // The icons are pictures in one colour, so they are made again when the theme changes.
     const QColor color = MinimalTheme::color(MinimalTheme::Foreground);
     m_openAction->setIcon(MinimalTheme::icon(MinimalTheme::Icon::Maximize, color));
-    m_miniViewAction->setIcon(MinimalTheme::icon(MinimalTheme::Icon::Minus, color));
+    m_miniViewAction->setIcon(MinimalTheme::icon(MinimalTheme::Icon::MiniView, color));
     m_pauseAllAction->setIcon(MinimalTheme::icon(MinimalTheme::Icon::Pause, color));
     m_resumeAllAction->setIcon(MinimalTheme::icon(MinimalTheme::Icon::Play, color));
     m_exitAction->setIcon(MinimalTheme::icon(MinimalTheme::Icon::Exit, color));

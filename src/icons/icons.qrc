@@ -327,7 +327,7 @@
         <file>preferences-bittorrent.svg</file>
         <file>preferences-desktop.svg</file>
         <file>preferences-webui.svg</file>
-        <file alias="qbittorrent-tray.svg">storrent.svg</file>
+        <file alias="qbittorrent-tray.svg">storrent-tray.svg</file>
         <file>qbittorrent.ico</file>
         <file>qbittorrent_file.ico</file>
         <file>queued.svg</file>

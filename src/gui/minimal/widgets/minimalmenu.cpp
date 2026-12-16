@@ -175,8 +175,7 @@ void MinimalMenu::paintEvent([[maybe_unused]] QPaintEvent *event)
         }
         else if (icon != MinimalTheme::Icon::None)
         {
-            MinimalTheme::paintIcon(&painter, icon, iconRect
-                    , (destructive ? foreground : MinimalTheme::color(MinimalTheme::MutedForeground)));
+            MinimalTheme::paintIcon(&painter, icon, iconRect, foreground);
         }
 
         const QString label = action->text().section(u'\t', 0, 0);

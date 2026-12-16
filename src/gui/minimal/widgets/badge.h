@@ -41,6 +41,7 @@ public:
     {
         Soft,  // accent colour
         Secondary,  // neutral
+        Success,  // seeding
         Warning,
         Danger
     };

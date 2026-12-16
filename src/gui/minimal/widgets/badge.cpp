@@ -86,6 +86,9 @@ void Badge::paintEvent([[maybe_unused]] QPaintEvent *event)
     {
     case Tone::Soft:
         break;
+    case Tone::Success:
+        foreground = MinimalTheme::Success;
+        break;
     case Tone::Secondary:
         background = MinimalTheme::Secondary;
         foreground = MinimalTheme::Foreground;
@@ -103,7 +106,8 @@ void Badge::paintEvent([[maybe_unused]] QPaintEvent *event)
     QPainter painter {this};
     painter.setRenderHint(QPainter::Antialiasing);
     painter.setPen(Qt::NoPen);
-    painter.setBrush(MinimalTheme::color(background));
+    painter.setBrush(((m_tone == Tone::Success)
+            ? MinimalTheme::mix(MinimalTheme::Success, MinimalTheme::Background, 0.86) : MinimalTheme::color(background)));
     const QRectF area {rect()};
     painter.drawRoundedRect(area, (area.height() / 2), (area.height() / 2));
 

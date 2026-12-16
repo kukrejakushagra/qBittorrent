@@ -146,6 +146,9 @@ void DetailsText::paintBadge(QPainter *painter, const QRectF &rect, const QStrin
     {
     case Badge::Tone::Soft:
         break;
+    case Badge::Tone::Success:
+        foreground = MinimalTheme::Success;
+        break;
     case Badge::Tone::Secondary:
         background = MinimalTheme::Secondary;
         foreground = MinimalTheme::Foreground;
@@ -163,7 +166,8 @@ void DetailsText::paintBadge(QPainter *painter, const QRectF &rect, const QStrin
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
-    painter->setBrush(MinimalTheme::color(background));
+    painter->setBrush(((tone == Badge::Tone::Success)
+            ? MinimalTheme::mix(MinimalTheme::Success, MinimalTheme::Background, 0.86) : MinimalTheme::color(background)));
     painter->drawRoundedRect(rect, (rect.height() / 2), (rect.height() / 2));
     painter->setFont(MinimalTheme::font(MinimalTheme::FontRole::SmallMedium));
     painter->setPen(MinimalTheme::color(foreground));

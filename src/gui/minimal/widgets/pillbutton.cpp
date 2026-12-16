@@ -215,15 +215,33 @@ void PillButton::keyPressEvent(QKeyEvent *event)
 
 int PillButton::controlHeight() const
 {
-    return (m_size == Size::Medium) ? 40 : 32;
+    switch (m_size)
+    {
+    case Size::Small:
+        return 32;
+    case Size::Large:
+        return 48;
+    case Size::Medium:
+        break;
+    }
+    return 40;
 }
 
 int PillButton::horizontalPadding() const
 {
-    return (m_size == Size::Medium) ? 18 : 14;
+    switch (m_size)
+    {
+    case Size::Small:
+        return 14;
+    case Size::Large:
+        return 22;
+    case Size::Medium:
+        break;
+    }
+    return 18;
 }
 
 QFont PillButton::textFont() const
 {
-    return MinimalTheme::font((m_size == Size::Medium) ? MinimalTheme::FontRole::Button : MinimalTheme::FontRole::ButtonSmall);
+    return MinimalTheme::font((m_size == Size::Small) ? MinimalTheme::FontRole::ButtonSmall : MinimalTheme::FontRole::Button);
 }

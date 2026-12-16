@@ -43,7 +43,6 @@
 #include <QShortcut>
 #include <QSplitter>
 #include <QTimer>
-#include <QCursor>
 #include <QFileInfo>
 #include <QUrl>
 #include <QVBoxLayout>
@@ -78,6 +77,7 @@
 #include "widgets/cardframe.h"
 #include "widgets/emptystate.h"
 #include "widgets/filterchip.h"
+#include "widgets/floatingactionbutton.h"
 #include "widgets/iconbutton.h"
 #include "widgets/keyvaluelist.h"
 #include "widgets/minimaldialog.h"
@@ -85,6 +85,7 @@
 #include "widgets/pillbutton.h"
 #include "widgets/searchfield.h"
 #include "widgets/segmentedcontrol.h"
+#include "widgets/speeddial.h"
 #include "widgets/themedlabel.h"
 #include "widgets/toastwidget.h"
 
@@ -98,6 +99,10 @@ namespace
     const int DETAILS_MAX_WIDTH = 420;
     const int SEARCH_MAX_WIDTH = 480;
     const int SEARCH_MIN_WIDTH = 260;
+    // The "+" button keeps this distance from the bottom right corner of the list column.
+    const int FLOATING_BUTTON_MARGIN = 24;
+    // Room under the list in a card that reaches the "+" button: its height, its margin and a gap.
+    const int LIST_BOTTOM_PADDING = 88;
     // The window says "No connection" only after the session has not listened for this many updates in a row.
     const int NOT_LISTENING_LIMIT = 4;
     const int NOTICE_DURATION = 20000;  // milliseconds
@@ -286,6 +291,7 @@ MinimalWindow::MinimalWindow(IGUIApplication *app, const WindowState initialStat
 
     m_toast = new ToastWidget(this);
     m_dropOverlay = new DropOverlay(this);
+    createFloatingButton();
 
     createShortcuts();
     connectViews();
@@ -341,6 +347,16 @@ void MinimalWindow::addTorrentSources(const QStringList &sources)
 
     activate();
     m_adder->addFromOutside(sources);
+}
+
+bool MinimalWindow::eventFilter(QObject *watched, QEvent *event)
+{
+    if (((watched == m_listColumn) && (event->type() == QEvent::Resize))
+        || ((watched == m_card) && (event->type() == QEvent::Move)))
+    {
+        updateListPadding();
+    }
+    return QWidget::eventFilter(watched, event);
 }
 
 void MinimalWindow::closeEvent(QCloseEvent *event)
@@ -484,21 +500,6 @@ QWidget *MinimalWindow::createHeader()
     {
         setView(value.toString());
     });
-
-
-    m_shareButton = new PillButton(tr("Share"), PillButton::Variant::Outline, header);
-    m_shareButton->setLeadingIcon(MinimalTheme::Icon::Upload);
-    m_shareButton->setToolTip(tr("Share your own files or folders"));
-    connect(m_shareButton, &QAbstractButton::clicked, this, [this]()
-    {
-        const QPoint bottomLeft = m_shareButton->mapToGlobal(QPoint(0, (m_shareButton->height() + 4)));
-        showShareMenu(bottomLeft);
-    });
-
-    m_addButton = new PillButton(tr("Add torrent"), PillButton::Variant::Primary, header);
-    m_addButton->setLeadingIcon(MinimalTheme::Icon::Plus);
-    m_addButton->setToolTip(tr("Paste a magnet link or open .torrent files"));
-    connect(m_addButton, &QAbstractButton::clicked, this, [this]() { m_adder->showAddDialog(); });
 
     m_moreButton = new IconButton(MinimalTheme::Icon::More, tr("More"), header);
     connect(m_moreButton, &QAbstractButton::clicked, this, &MinimalWindow::showMoreMenu);
@@ -668,6 +669,8 @@ QWidget *MinimalWindow::createMainArea()
 
     // left: notice, the card with the list or the table, or an empty state
     auto *column = new QWidget(m_splitter);
+    m_listColumn = column;
+    column->installEventFilter(this);
     auto *columnLayout = new QVBoxLayout(column);
     columnLayout->setContentsMargins(0, 0, 0, 0);
     columnLayout->setSpacing(12);
@@ -687,14 +690,12 @@ QWidget *MinimalWindow::createMainArea()
     cardLayout->addWidget(m_listView);
     cardLayout->addWidget(m_tableView);
     columnLayout->addWidget(m_card);
+    m_card->installEventFilter(this);
 
+    // The "+" button is the only call to action of the empty list.
     m_noTorrentsState = new EmptyState(MinimalTheme::Icon::Download, tr("No torrents yet")
-            , tr("To download, paste a magnet link in the search box or drop .torrent files in this window. To share your own files, drop them here or choose Share files.")
+            , tr("Click + to add a torrent or share your own files. You can also paste a magnet link in the search box, or drop .torrent files here.")
             , column);
-    m_noTorrentsState->setPrimaryAction(tr("Add torrent"), MinimalTheme::Icon::Plus);
-    m_noTorrentsState->setSecondaryAction(tr("Share files"), MinimalTheme::Icon::Upload);
-    connect(m_noTorrentsState, &EmptyState::primaryActionTriggered, this, [this]() { m_adder->showAddDialog(); });
-    connect(m_noTorrentsState, &EmptyState::secondaryActionTriggered, this, [this]() { showShareMenu(QCursor::pos()); });
     m_noTorrentsState->hide();
     columnLayout->addWidget(m_noTorrentsState);
 
@@ -730,6 +731,23 @@ QWidget *MinimalWindow::createMainArea()
     });
 
     return area;
+}
+
+void MinimalWindow::createFloatingButton()
+{
+    m_addButton = new FloatingActionButton(tr("Add or share"), this);
+    m_addButton->setAnchor(m_listColumn, FLOATING_BUTTON_MARGIN);
+
+    // From the top down; "Add torrent", the main action, is next to the button.
+    m_speedDial = new SpeedDial(m_addButton, this);
+    connect(m_speedDial->addAction(tr("Share a folder"), MinimalTheme::Icon::Folder), &QAbstractButton::clicked
+            , this, &MinimalWindow::shareFolder);
+    connect(m_speedDial->addAction(tr("Share a file"), MinimalTheme::Icon::File), &QAbstractButton::clicked
+            , this, &MinimalWindow::shareFile);
+    connect(m_speedDial->addAction(tr("Add torrent"), MinimalTheme::Icon::Plus, true), &QAbstractButton::clicked
+            , this, [this]() { m_adder->showAddDialog(); });
+
+    m_addButton->raise();
 }
 
 void MinimalWindow::createShortcuts()
@@ -1020,8 +1038,11 @@ void MinimalWindow::refresh()
     m_tableView->setVisible(isTable);
     m_noTorrentsState->setVisible(total == 0);
     m_noMatchState->setVisible((total > 0) && (shown == 0));
+    // With no torrents at all the button says what it does.
+    m_addButton->setExtended(total == 0);
 
     arrangeRows();
+    updateListPadding();
 }
 
 void MinimalWindow::refreshSpeedLine()
@@ -1057,8 +1078,7 @@ void MinimalWindow::arrangeRows()
     // --- header: the search box moves to a second row when the window is narrow.
     const int headerSpacing = m_headerTopRow->spacing();
     const int buttonsWidth = m_titleLabel->sizeHint().width() + m_viewSwitch->sizeHint().width()
-            + m_shareButton->sizeHint().width() + m_addButton->sizeHint().width()
-            + m_moreButton->sizeHint().width() + (4 * headerSpacing);
+            + m_moreButton->sizeHint().width() + (2 * headerSpacing);
     const bool headerIsNarrow = (available < (buttonsWidth + headerSpacing + SEARCH_MIN_WIDTH));
 
     if ((headerIsNarrow != m_headerIsNarrow) || (m_headerTopRow->count() == 0))
@@ -1083,8 +1103,6 @@ void MinimalWindow::arrangeRows()
             m_headerTopRow->addStretch(1);
         }
         m_headerTopRow->addWidget(m_viewSwitch);
-        m_headerTopRow->addWidget(m_shareButton);
-        m_headerTopRow->addWidget(m_addButton);
         m_headerTopRow->addWidget(m_moreButton);
         m_headerSecondRow->parentWidget()->setVisible(headerIsNarrow);
 
@@ -1096,9 +1114,7 @@ void MinimalWindow::arrangeRows()
         else
         {
             setTabOrder(m_searchField, m_viewSwitch);
-            setTabOrder(m_viewSwitch, m_shareButton);
-            setTabOrder(m_shareButton, m_addButton);
-            setTabOrder(m_addButton, m_moreButton);
+            setTabOrder(m_viewSwitch, m_moreButton);
         }
 
         if (searchHadFocus)
@@ -1140,6 +1156,23 @@ void MinimalWindow::arrangeRows()
         }
         m_filterSecondRow->parentWidget()->setVisible(filterIsNarrow);
     }
+}
+
+void MinimalWindow::updateListPadding()
+{
+    if (!m_listColumn || !m_card)
+        return;
+
+    // The "+" button floats over the bottom of the list column. When the card reaches down there, the
+    // card gets room under the list, so that the button never covers the last row.
+    const int cardBorder = 1;
+    const QWidget *view = (m_view == VIEW_TABLE) ? static_cast<QWidget *>(m_tableView) : static_cast<QWidget *>(m_listView);
+    const int available = m_listColumn->height() - m_card->y();
+    const bool reachesButton = ((view->sizeHint().height() + (2 * cardBorder) + LIST_BOTTOM_PADDING) > available);
+    const int bottom = cardBorder + (reachesButton ? LIST_BOTTOM_PADDING : 0);
+    QLayout *cardLayout = m_card->layout();
+    if (cardLayout->contentsMargins().bottom() != bottom)
+        cardLayout->setContentsMargins(cardBorder, cardBorder, cardBorder, bottom);
 }
 
 void MinimalWindow::setView(const QString &view)
@@ -1482,7 +1515,7 @@ void MinimalWindow::showMoreMenu()
 
     connect(menu->addItem(tr("Settings"), MinimalTheme::Icon::Settings, QKeySequence(Qt::CTRL | Qt::Key_Comma).toString(QKeySequence::NativeText))
             , &QAction::triggered, this, &MinimalWindow::showSettings);
-    connect(menu->addItem(tr("Mini view"), MinimalTheme::Icon::Maximize, QKeySequence(Qt::CTRL | Qt::Key_M).toString(QKeySequence::NativeText))
+    connect(menu->addItem(tr("Mini view"), MinimalTheme::Icon::MiniView, QKeySequence(Qt::CTRL | Qt::Key_M).toString(QKeySequence::NativeText))
             , &QAction::triggered, this, &MinimalWindow::showMiniView);
     menu->addSeparator();
     connect(menu->addItem(tr("Add trackers to all torrents"), MinimalTheme::Icon::Plus), &QAction::triggered, this
@@ -1490,7 +1523,7 @@ void MinimalWindow::showMoreMenu()
     connect(menu->addItem(tr("Open default download folder"), MinimalTheme::Icon::Folder), &QAction::triggered, this
             , &MinimalWindow::openDefaultFolder);
     menu->addSeparator();
-    connect(menu->addItem(tr("About sTorrent"), MinimalTheme::Icon::Help), &QAction::triggered, this, &MinimalWindow::showAbout);
+    connect(menu->addItem(tr("About sTorrent"), MinimalTheme::Icon::Info), &QAction::triggered, this, &MinimalWindow::showAbout);
     connect(menu->addItem(tr("Exit"), MinimalTheme::Icon::Exit), &QAction::triggered, this, &MinimalWindow::exitApplication);
 
     const QPoint bottomRight = m_moreButton->mapToGlobal(QPoint(m_moreButton->width(), (m_moreButton->height() + 4)));
@@ -1505,19 +1538,14 @@ void MinimalWindow::showSettings()
     dialog->open();
 }
 
-void MinimalWindow::showShareMenu(const QPoint &globalPos)
+void MinimalWindow::shareFile()
 {
-    auto *menu = new MinimalMenu(this);
-    menu->setAttribute(Qt::WA_DeleteOnClose);
-    connect(menu->addItem(tr("Share a file"), MinimalTheme::Icon::File), &QAction::triggered, this, [this]()
-    {
-        shareSource(MinimalShareDialog::chooseFile(this));
-    });
-    connect(menu->addItem(tr("Share a folder"), MinimalTheme::Icon::Folder), &QAction::triggered, this, [this]()
-    {
-        shareSource(MinimalShareDialog::chooseFolder(this));
-    });
-    menu->popup(globalPos);
+    shareSource(MinimalShareDialog::chooseFile(this));
+}
+
+void MinimalWindow::shareFolder()
+{
+    shareSource(MinimalShareDialog::chooseFolder(this));
 }
 
 void MinimalWindow::shareSource(const Path &path)
@@ -1600,7 +1628,9 @@ void MinimalWindow::pasteFromClipboard()
 
 void MinimalWindow::handleEscape()
 {
-    if (!m_detailsHolder->isHidden())
+    if (m_speedDial->isOpen())
+        m_speedDial->dismiss();
+    else if (!m_detailsHolder->isHidden())
         closeDetails();
     else if (!m_searchField->text().isEmpty())
         m_searchField->clear();

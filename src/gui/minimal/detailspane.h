@@ -55,6 +55,7 @@ class DetailsFileList;
 class DetailsRowList;
 class DetailsWrapLabel;
 class KeyValueList;
+class IconButton;
 class PillButton;
 class SegmentedControl;
 class SpeedChart;
@@ -132,8 +133,8 @@ private:
     DetailsWrapLabel *m_statusLabel = nullptr;
     Banner *m_banner = nullptr;
     DetailsWrapLabel *m_errorDetailLabel = nullptr;
-    PillButton *m_openFolderButton = nullptr;
-    PillButton *m_toggleButton = nullptr;
+    IconButton *m_openFolderButton = nullptr;
+    IconButton *m_toggleButton = nullptr;
     PillButton *m_recheckButton = nullptr;
     SegmentedControl *m_tabs = nullptr;
     QList<QWidget *> m_pages;

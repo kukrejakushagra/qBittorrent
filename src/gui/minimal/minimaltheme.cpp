@@ -45,6 +45,7 @@
 #include <QTemporaryDir>
 #include <QTransform>
 #include <QWidget>
+#include <QtMath>
 
 #include "base/global.h"
 #include "base/settingvalue.h"
@@ -61,19 +62,19 @@ namespace
     // Keep the order of MinimalTheme::Token.
     constexpr TokenValue TOKEN_VALUES[MinimalTheme::TokenCount] =
     {
-        {0xffffffff, 0xff09090b, 0xfff5ecd9},  // Background
-        {0xff09090b, 0xfffafafa, 0xff33261a},  // Foreground
-        {0xff18181b, 0xfffafafa, 0xff3d2e1f},  // Primary
-        {0xfffafafa, 0xff18181b, 0xfffbf4e4},  // PrimaryForeground
-        {0xfff4f4f5, 0xff27272a, 0xffebdfc6},  // Secondary
-        {0xff62626a, 0xffa1a1aa, 0xff6b5840},  // MutedForeground
-        {0xfff4f4f5, 0xff27272a, 0xffebdfc6},  // Accent
-        {0xffe4e4e7, 0xff27272a, 0xffdccdb0},  // Border
-        {0xff18181b, 0xffd4d4d8, 0xff3d2e1f},  // Ring
-        {0xff0b7a6f, 0xff2bd4bd, 0xff0a6a60},  // Brand
-        {0xffffffff, 0xff0b1414, 0xfffffaf0},  // BrandForeground
-        {0xffe2f9f5, 0xff12302e, 0xffd6e8da},  // BrandSoft
-        {0xff047756, 0xff36d399, 0xff0a6648},  // Success
+        {0xffffffff, 0xff0b0a10, 0xfff5ecd9},  // Background
+        {0xff0c0a12, 0xfffaf9fc, 0xff33261a},  // Foreground
+        {0xff1a1625, 0xfffaf9fc, 0xff3d2e1f},  // Primary
+        {0xfffaf9fc, 0xff1a1625, 0xfffbf4e4},  // PrimaryForeground
+        {0xfff4f2f8, 0xff24212d, 0xffebdfc6},  // Secondary
+        {0xff625d70, 0xffa7a2b4, 0xff6b5840},  // MutedForeground
+        {0xfff4f2f8, 0xff24212d, 0xffebdfc6},  // Accent
+        {0xffe6e3ee, 0xff2a2734, 0xffdccdb0},  // Border
+        {0xff6d28d9, 0xffb197fc, 0xff5f2e91},  // Ring
+        {0xff6d28d9, 0xffb197fc, 0xff5f2e91},  // Brand
+        {0xffffffff, 0xff160d2b, 0xfffffaf0},  // BrandForeground
+        {0xfff1ebfd, 0xff2a1f47, 0xffe6dbe6},  // BrandSoft
+        {0xff15803d, 0xff4ade80, 0xff2d6a3e},  // Success
         {0xffaa5409, 0xfff6ae31, 0xff8f4406},  // Warning
         {0xfffef3dc, 0xff342514, 0xfff6e0ae},  // WarningSoft
         {0xffca2121, 0xffbb2b2b, 0xffb3261e},  // Destructive
@@ -149,20 +150,35 @@ namespace
             poly({{14, 3}, {14, 8}, {19, 8}});
             break;
         case Icon::Settings:
-            line(4, 6, 7, 6);
-            circle(9.5, 6, 2.2);
-            line(12, 6, 20, 6);
-            line(4, 12, 12, 12);
-            circle(14.5, 12, 2.2);
-            line(17, 12, 20, 12);
-            line(4, 18, 6, 18);
-            circle(8.5, 18, 2.2);
-            line(11, 18, 20, 18);
+            {
+                // a gear: eight teeth around a hole
+                const int teeth = 8;
+                const auto at = [](const qreal radius, const qreal degrees)
+                {
+                    const qreal radians = qDegreesToRadians(degrees);
+                    return QPointF((12 + (radius * std::cos(radians))), (12 + (radius * std::sin(radians))));
+                };
+                for (int i = 0; i < teeth; ++i)
+                {
+                    const qreal middle = (360.0 * i) / teeth;
+                    const QPointF start = at(7, (middle - 22.5));
+                    if (i == 0)
+                        s.moveTo(start);
+                    else
+                        s.lineTo(start);
+                    s.lineTo(at(7, (middle - 13)));
+                    s.lineTo(at(9.5, (middle - 8)));
+                    s.lineTo(at(9.5, (middle + 8)));
+                    s.lineTo(at(7, (middle + 13)));
+                }
+                s.closeSubpath();
+                circle(12, 12, 3);
+            }
             break;
         case Icon::More:
-            dot(5, 12, 1.5);
-            dot(12, 12, 1.5);
-            dot(19, 12, 1.5);
+            dot(5, 12, 2);
+            dot(12, 12, 2);
+            dot(19, 12, 2);
             break;
         case Icon::Pause:
             s.addRoundedRect(QRectF(6.5, 5, 3.5, 14), 1, 1);
@@ -282,6 +298,10 @@ namespace
         case Icon::Clock:
             circle(12, 12, 9);
             poly({{12, 7}, {12, 12}, {15.5, 14}});
+            break;
+        case Icon::MiniView:
+            s.addRoundedRect(QRectF(3, 4.5, 18, 15), 2, 2);
+            s.addRoundedRect(QRectF(12, 12, 6, 4.5), 1, 1);
             break;
         }
     }
@@ -669,6 +689,28 @@ void MinimalTheme::paintFocusRing(QPainter *painter, const QRectF &rect, const q
     painter->setPen(QPen(color(Ring), 2));
     const QRectF ring = rect.adjusted(1, 1, -1, -1);
     painter->drawRoundedRect(ring, std::max<qreal>((radius - 1), 0), std::max<qreal>((radius - 1), 0));
+    painter->restore();
+}
+
+void MinimalTheme::paintShadow(QPainter *painter, const QRectF &rect, const qreal radius)
+{
+    // Layers that grow and fade give a soft edge without a blur filter. Where all of them
+    // overlap, the shadow has about the full strength.
+    const int layers = 8;
+    const qreal strength = isDark() ? 0.45 : 0.14;
+    QColor shade {12, 8, 24};
+    shade.setAlphaF(static_cast<float>(strength / layers));
+
+    painter->save();
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(shade);
+    for (int i = layers; i >= 1; --i)
+    {
+        const qreal spread = (static_cast<qreal>(SHADOW_SPREAD) * i) / layers;
+        const QRectF layer = rect.adjusted(-spread, (SHADOW_OFFSET - spread), spread, (SHADOW_OFFSET + spread));
+        painter->drawRoundedRect(layer, (radius + spread), (radius + spread));
+    }
     painter->restore();
 }
 

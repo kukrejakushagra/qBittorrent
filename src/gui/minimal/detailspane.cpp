@@ -78,6 +78,8 @@ namespace
     // the text above. So the pane has 8 px less padding at the sides, and everything else has 8 px more.
     const int SIDE_PADDING = 12;
     const int SIDE_INSET = 8;
+    // the round buttons next to the name: open folder, pause or resume, close
+    const int HEADER_BUTTON_SIZE = 36;
     const int MAX_SHOWN_PEERS = 50;
     const int STALLED_SECONDS_BEFORE_BANNER = 5;
 
@@ -323,11 +325,20 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     setAccessibleName(tr("Torrent details"));
 
-    // the name and the close button
+    // the name, and the buttons for the whole torrent
     m_nameLabel = new DetailsWrapLabel(MinimalTheme::FontRole::Title, MinimalTheme::Foreground, this);
     m_nameLabel->setMaxLines(3);
 
+    m_openFolderButton = new IconButton(MinimalTheme::Icon::Folder, tr("Open folder"), this);
+    m_openFolderButton->setDiameter(HEADER_BUTTON_SIZE);
+    connect(m_openFolderButton, &QAbstractButton::clicked, this, &DetailsPane::openFolder);
+
+    m_toggleButton = new IconButton(MinimalTheme::Icon::Pause, tr("Pause"), this);
+    m_toggleButton->setDiameter(HEADER_BUTTON_SIZE);
+    connect(m_toggleButton, &QAbstractButton::clicked, this, &DetailsPane::toggleRunning);
+
     auto *closeButton = new IconButton(MinimalTheme::Icon::Close, tr("Close details"), this);
+    closeButton->setDiameter(HEADER_BUTTON_SIZE);
     connect(closeButton, &QAbstractButton::clicked, this, &DetailsPane::closeRequested);
 
     m_stateBadge = new Badge({}, Badge::Tone::Secondary, this);
@@ -340,19 +351,28 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
     statusLayout->addWidget(m_stateBadge, 0, Qt::AlignTop);
     statusLayout->addWidget(m_statusLabel, 1, Qt::AlignVCenter);
 
-    auto *titleLayout = new QVBoxLayout;
-    titleLayout->setContentsMargins(0, 0, 0, 0);
-    titleLayout->setSpacing(4);
-    titleLayout->addWidget(m_nameLabel);
-    titleLayout->addLayout(statusLayout);
+    auto *headerButtonLayout = new QHBoxLayout;
+    headerButtonLayout->setContentsMargins(0, 0, 0, 0);
+    headerButtonLayout->setSpacing(2);
+    headerButtonLayout->addWidget(m_openFolderButton);
+    headerButtonLayout->addWidget(m_toggleButton);
+    headerButtonLayout->addWidget(closeButton);
 
-    auto *headerLayout = new QHBoxLayout;
+    // The name shares its row with the buttons; the state and the status line get the full width.
+    auto *nameLayout = new QHBoxLayout;
+    nameLayout->setContentsMargins(0, 0, 0, 0);
+    nameLayout->setSpacing(8);
+    nameLayout->addWidget(m_nameLabel, 1, Qt::AlignVCenter);
+    nameLayout->addLayout(headerButtonLayout);
+    nameLayout->setAlignment(headerButtonLayout, Qt::AlignTop);
+
+    auto *headerLayout = new QVBoxLayout;
     headerLayout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
-    headerLayout->setSpacing(8);
-    headerLayout->addLayout(titleLayout, 1);
-    headerLayout->addWidget(closeButton, 0, Qt::AlignTop);
+    headerLayout->setSpacing(4);
+    headerLayout->addLayout(nameLayout);
+    headerLayout->addLayout(statusLayout);
 
-    // a problem, when there is one
+    // a problem, when there is one, and what to do about it
     m_banner = new Banner(Banner::Tone::Warning, Banner::Variant::Soft, this);
     m_banner->setCompact(true);
     m_banner->hide();
@@ -360,28 +380,16 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
     m_errorDetailLabel->setMaxLines(2);
     m_errorDetailLabel->hide();
 
-    // buttons
-    m_openFolderButton = new PillButton(tr("Open folder"), PillButton::Variant::Outline, this);
-    m_openFolderButton->setSize(PillButton::Size::Small);
-    m_openFolderButton->setLeadingIcon(MinimalTheme::Icon::Folder);
-    connect(m_openFolderButton, &QAbstractButton::clicked, this, &DetailsPane::openFolder);
-
-    m_toggleButton = new PillButton(tr("Pause"), PillButton::Variant::Outline, this);
-    m_toggleButton->setSize(PillButton::Size::Small);
-    m_toggleButton->setLeadingIcon(MinimalTheme::Icon::Pause);
-    connect(m_toggleButton, &QAbstractButton::clicked, this, &DetailsPane::toggleRunning);
-
     m_recheckButton = new PillButton(tr("Check files again"), PillButton::Variant::Outline, this);
     m_recheckButton->setSize(PillButton::Size::Small);
     m_recheckButton->setLeadingIcon(MinimalTheme::Icon::Refresh);
     m_recheckButton->hide();
     connect(m_recheckButton, &QAbstractButton::clicked, this, &DetailsPane::checkFilesAgain);
 
-    auto *buttonLayout = new FlowLayout(8);
-    buttonLayout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
-    buttonLayout->addWidget(m_openFolderButton);
-    buttonLayout->addWidget(m_toggleButton);
-    buttonLayout->addWidget(m_recheckButton);
+    auto *recheckLayout = new QHBoxLayout;
+    recheckLayout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
+    recheckLayout->addWidget(m_recheckButton);
+    recheckLayout->addStretch(1);
 
     // tabs
     m_tabs = new SegmentedControl(SegmentedControl::Variant::Tabs, this);
@@ -409,7 +417,7 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
     layout->addLayout(headerLayout);
     layout->addLayout(inset(m_banner));
     layout->addLayout(inset(m_errorDetailLabel));
-    layout->addLayout(buttonLayout);
+    layout->addLayout(recheckLayout);
     layout->addLayout(inset(m_tabs));
     for (QWidget *page : asConst(m_pages))
         layout->addWidget(page, 1);
@@ -736,10 +744,12 @@ void DetailsPane::refreshHeader(const MinimalUtils::TorrentSummary &summary)
     switch (summary.state)
     {
     case SimpleState::Downloading:
-    case SimpleState::Seeding:
     case SimpleState::Checking:
     case SimpleState::FetchingMetadata:
         tone = Badge::Tone::Soft;
+        break;
+    case SimpleState::Seeding:
+        tone = Badge::Tone::Success;
         break;
     case SimpleState::Stalled:
         tone = Badge::Tone::Warning;
@@ -802,11 +812,10 @@ void DetailsPane::refreshHeader(const MinimalUtils::TorrentSummary &summary)
     // buttons
     const bool isRunning = MinimalUtils::isRunning(summary.state);
     const QString toggleText = isRunning ? tr("Pause") : tr("Resume");
-    if (m_toggleButton->text() != toggleText)
+    if (m_toggleButton->accessibleName() != toggleText)
     {
-        m_toggleButton->setText(toggleText);
-        m_toggleButton->setLeadingIcon(isRunning ? MinimalTheme::Icon::Pause : MinimalTheme::Icon::Play);
-        m_toggleButton->updateGeometry();
+        m_toggleButton->setLabel(toggleText);
+        m_toggleButton->setIconType(isRunning ? MinimalTheme::Icon::Pause : MinimalTheme::Icon::Play);
     }
 }
 
