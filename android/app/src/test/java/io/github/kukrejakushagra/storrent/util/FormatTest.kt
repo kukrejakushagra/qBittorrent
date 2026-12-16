@@ -123,12 +123,12 @@ class FormatTest {
     fun statusLine() {
         val downloading = torrent(SimpleState.Downloading, 0.64f, 5939 * mb)
             .copy(downloadSpeed = (3.2 * mb).toLong(), etaSeconds = 16 * 60)
-        assertEquals("64% of 5.8 GB · 3.2 MB/s · 16 min left", Format.statusLine(downloading))
-        assertEquals("64% of 5.8 GB · 3.2 MB/s", Format.statusLine(downloading.copy(etaSeconds = -1)))
+        assertEquals("64% of 5.8 GB · \u21933.2 MB/s · 16 min left", Format.statusLine(downloading))
+        assertEquals("64% of 5.8 GB · \u21933.2 MB/s", Format.statusLine(downloading.copy(etaSeconds = -1)))
         assertEquals("Waiting for a connection · 64% of 5.8 GB", Format.statusLine(downloading, offline = true))
 
         val seeding = torrent(SimpleState.Seeding, 1f, 702 * mb).copy(ratio = 1.42f, uploadSpeed = 420 * kb, isFinished = true)
-        assertEquals("Seeding, 702 MB · ratio 1.42 · 420 KB/s up", Format.statusLine(seeding))
+        assertEquals("Seeding, 702 MB · ratio 1.42 · \u2191420 KB/s", Format.statusLine(seeding))
         assertEquals("Waiting for a connection · 100% of 702 MB", Format.statusLine(seeding, offline = true))
 
         val paused = torrent(SimpleState.Paused, 0.3f, 1331 * mb)
@@ -155,7 +155,7 @@ class FormatTest {
     @Test
     fun detailsStatusLine() {
         val seeding = torrent(SimpleState.Seeding, 1f, 702 * mb).copy(ratio = 1.42f, uploadSpeed = 420 * kb)
-        assertEquals("702 MB · ratio 1.42 · 420 KB/s up", Format.detailsStatusLine(seeding))
+        assertEquals("702 MB · ratio 1.42 · \u2191420 KB/s", Format.detailsStatusLine(seeding))
         val error = torrent(SimpleState.Error, 1f, 545 * mb).copy(errorText = "files are missing from /sdcard")
         assertEquals("Files are missing from /sdcard", Format.detailsStatusLine(error))
         val paused = torrent(SimpleState.Paused, 0.3f, 1331 * mb)
@@ -247,8 +247,8 @@ class FormatTest {
 
     @Test
     fun totals() {
-        assertEquals("5.3 MB/s down · 672 KB/s up", Format.speedLine((5.3 * mb).toLong(), 672 * kb))
-        assertEquals("0 KB/s down · 0 KB/s up", Format.speedLine(0, 0))
+        assertEquals("\u21935.3 MB/s · \u2191672 KB/s", Format.speedLine((5.3 * mb).toLong(), 672 * kb))
+        assertEquals("\u21930 KB/s · \u21910 KB/s", Format.speedLine(0, 0))
         assertEquals("Offline", Format.speedLine(5 * mb, kb, offline = true))
 
         assertEquals("1 torrent selected", Format.selectionLabel(1))
@@ -512,8 +512,8 @@ class FormatTest {
         assertEquals("4 connected", Format.swarmText(4, 4))
         assertEquals("0 connected", Format.swarmText(0, 0))
 
-        assertEquals("1.2 MB/s down · 64 KB/s up", Format.peerSpeedText((1.2 * mb).toLong(), 64 * kb))
-        assertEquals("64 KB/s up", Format.peerSpeedText(0, 64 * kb))
+        assertEquals("\u21931.2 MB/s · \u219164 KB/s", Format.peerSpeedText((1.2 * mb).toLong(), 64 * kb))
+        assertEquals("\u219164 KB/s", Format.peerSpeedText(0, 64 * kb))
         assertEquals("Idle", Format.peerSpeedText(0, 0))
 
         assertEquals("Showing 3 of 14 connected peers.", Format.peerNote(3, 14, running = true))
@@ -524,5 +524,37 @@ class FormatTest {
         assertEquals("Download/sTorrent", Format.friendlyPath("/storage/emulated/0/Download/sTorrent"))
         assertEquals("/storage/emulated/0/", Format.friendlyPath("/storage/emulated/0/"))
         assertEquals("/storage/1234-5678/Films", Format.friendlyPath("/storage/1234-5678/Films"))
+    }
+
+    @Test
+    fun askForPeers() {
+        assertTrue(Format.canAskForPeers(SimpleState.Downloading))
+        assertTrue(Format.canAskForPeers(SimpleState.Seeding))
+        assertTrue(Format.canAskForPeers(SimpleState.Stalled))
+        assertFalse(Format.canAskForPeers(SimpleState.Paused))
+        assertFalse(Format.canAskForPeers(SimpleState.Error))
+        assertFalse(Format.canAskForPeers(SimpleState.Checking))
+        assertFalse(Format.canAskForPeers(SimpleState.Queued))
+
+        assertEquals("Asked 3 trackers for more peers", Format.askedForPeersToastTitle(3))
+        assertEquals("Asked 1 tracker for more peers", Format.askedForPeersToastTitle(1))
+        assertEquals("Asked the network for more peers", Format.askedForPeersToastTitle(0))
+    }
+
+    @Test
+    fun fileKindsAndTheThinBar() {
+        assertEquals(FileKind.Video, Format.fileKind("Extras/Making of.MP4"))
+        assertEquals(FileKind.Document, Format.fileKind("Big Buck Bunny.en.srt"))
+        assertEquals(FileKind.Image, Format.fileKind("poster.jpg"))
+        assertEquals(FileKind.Audio, Format.fileKind("a.flac"))
+        assertEquals(FileKind.Archive, Format.fileKind("ubuntu.iso"))
+        assertEquals(FileKind.Code, Format.fileKind("run.sh"))
+        assertEquals(FileKind.Other, Format.fileKind("README"))
+        assertEquals(FileKind.Other, Format.fileKind("folder.mp4/notes"))
+
+        assertTrue(Format.showsFileProgress(0.28f, skipped = false))
+        assertFalse(Format.showsFileProgress(0f, skipped = false))
+        assertFalse(Format.showsFileProgress(1f, skipped = false))
+        assertFalse(Format.showsFileProgress(0.28f, skipped = true))
     }
 }

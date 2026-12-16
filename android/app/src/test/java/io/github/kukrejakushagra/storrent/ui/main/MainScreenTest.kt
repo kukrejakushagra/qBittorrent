@@ -37,6 +37,8 @@ import io.github.kukrejakushagra.storrent.engine.NetworkBlock
 import io.github.kukrejakushagra.storrent.engine.SimpleState
 import io.github.kukrejakushagra.storrent.ui.Screen
 import io.github.kukrejakushagra.storrent.ui.share.ShareStart
+import io.github.kukrejakushagra.storrent.util.SortField
+import io.github.kukrejakushagra.storrent.util.SortOrder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -200,7 +202,8 @@ class MainScreenTest {
     fun pauseAndResumeButtonChangesTheRow() {
         installFakes()
         compose.showApp()
-        compose.onNodeWithText("64% of 5.8 GB · 3.2 MB/s · 16 min left").assertExists()
+        // Screen readers hear "Download speed" in place of the blue arrow.
+        compose.onNodeWithText("64% of 5.8 GB · Download speed 3.2 MB/s · 16 min left").assertExists()
         compose.onNode(inCard(DemoIds.ubuntu, "Pause")).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Paused at 64% of 5.8 GB").assertExists()
@@ -293,6 +296,43 @@ class MainScreenTest {
         assertEquals(Screen.Share(ShareStart.Existing(DemoIds.bunny)), state.screen)
         assertTrue(state.back())
         assertEquals(Screen.Main, state.screen)
+    }
+
+    @Test
+    fun torrentMenuAsksTrackersForPeersWhileRunning() {
+        val engine = installFakes()
+        val state = compose.showApp()
+        compose.onNode(inCard(DemoIds.sintel, "Torrent menu")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Ask trackers for peers now").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(DemoIds.sintel), engine.reannounced)
+        assertEquals("Asked 3 trackers for more peers", state.toast.current?.title)
+        assertEquals("Sintel (2010) open movie", state.toast.current?.text)
+
+        // A paused torrent does not offer it.
+        compose.onNode(inCard(DemoIds.debian, "Torrent menu")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Add trackers").assertExists()
+        compose.onNodeWithText("Ask trackers for peers now").assertDoesNotExist()
+    }
+
+    @Test
+    fun sortMenuChangesTheFieldAndTheOrder() {
+        installFakes()
+        val state = compose.showApp()
+        compose.onNode(hasText("Date added") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Name").performClick()
+        compose.waitForIdle()
+        assertEquals(SortField.Name, state.list.sortField)
+        assertEquals(SortOrder.Ascending, state.list.sortOrder)
+        compose.onNode(hasText("Name") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        compose.onNode(hasText("Z to A") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(SortField.Name, state.list.sortField)
+        assertEquals(SortOrder.Descending, state.list.sortOrder)
     }
 
     @Test

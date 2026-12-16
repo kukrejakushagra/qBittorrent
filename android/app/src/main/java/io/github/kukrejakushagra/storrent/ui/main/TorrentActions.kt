@@ -21,6 +21,7 @@ package io.github.kukrejakushagra.storrent.ui.main
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import io.github.kukrejakushagra.storrent.AppGraph
 import io.github.kukrejakushagra.storrent.engine.Engine
 import io.github.kukrejakushagra.storrent.engine.TorrentSnapshot
@@ -31,10 +32,17 @@ import io.github.kukrejakushagra.storrent.ui.Screen
 import io.github.kukrejakushagra.storrent.ui.TrackersRequest
 import io.github.kukrejakushagra.storrent.ui.share.ShareStart
 import io.github.kukrejakushagra.storrent.util.Format
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import java.io.File
 
 /** The actions of a torrent's menu and of the details, with their toasts. The list and the details share them. */
-class TorrentActions(private val engine: Engine, private val platform: AppPlatform, private val state: AppState) {
+class TorrentActions(
+    private val engine: Engine,
+    private val platform: AppPlatform,
+    private val state: AppState,
+    private val scope: CoroutineScope,
+) {
     private val toast = state.toast
 
     /** The pause or resume button of a card or of the details. */
@@ -110,6 +118,14 @@ class TorrentActions(private val engine: Engine, private val platform: AppPlatfo
         state.trackersRequest = TrackersRequest(emptyList(), "", toAllTorrents = true)
     }
 
+    /** "Ask trackers for peers now": announces to every tracker and to DHT at once, without waiting for the next turn. */
+    fun askForPeers(torrent: TorrentSnapshot) {
+        scope.launch {
+            val trackers = engine.reannounce(torrent.id)
+            toast.show(Format.askedForPeersToastTitle(trackers), torrent.name)
+        }
+    }
+
     fun checkFilesAgain(torrent: TorrentSnapshot) {
         engine.recheck(listOf(torrent.id))
         toast.show("Checking files again", torrent.name)
@@ -124,5 +140,6 @@ class TorrentActions(private val engine: Engine, private val platform: AppPlatfo
 fun rememberTorrentActions(state: AppState): TorrentActions {
     val platform = LocalPlatform.current
     val engine = AppGraph.engine
-    return remember(state, platform, engine) { TorrentActions(engine, platform, state) }
+    val scope = rememberCoroutineScope()
+    return remember(state, platform, engine, scope) { TorrentActions(engine, platform, state, scope) }
 }

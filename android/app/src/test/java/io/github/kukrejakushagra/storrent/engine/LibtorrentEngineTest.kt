@@ -123,6 +123,10 @@ class LibtorrentEngineTest {
         assertEquals(listOf("udp://tracker.example.org:1337/announce"), details.trackers.map { it.url })
         assertEquals(result.magnetLink, details.magnetLink)
 
+        // "Ask trackers for peers now" asks its one tracker; an unknown torrent asks none.
+        assertEquals(1, engine.reannounce(result.id))
+        assertEquals(0, engine.reannounce("0".repeat(40)))
+
         // Errors are plain sentences.
         assertEquals(
             InspectResult.Failed("bad.torrent is damaged or is not a torrent file."),

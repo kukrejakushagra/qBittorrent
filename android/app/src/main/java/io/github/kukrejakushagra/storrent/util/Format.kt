@@ -59,6 +59,17 @@ enum class SortOrder {
     Descending,
 }
 
+/** The kind of a file, for the coloured tile in front of its name. */
+enum class FileKind {
+    Video,
+    Image,
+    Audio,
+    Document,
+    Code,
+    Archive,
+    Other,
+}
+
 data class FilterChip(val group: FilterGroup, val label: String, val count: Int, val selected: Boolean)
 
 data class StateCounts(val downloading: Int = 0, val seeding: Int = 0, val paused: Int = 0, val errors: Int = 0)
@@ -81,6 +92,21 @@ data class SearchMatch(
 
 object Format {
     const val SEPARATOR = " · "
+
+    /**
+     * Marks a download speed: "↓3.2 MB/s". The screens draw a small blue arrow icon in its place
+     * (SpeedText); plain text, such as the notification, shows the character.
+     */
+    const val DOWN = '\u2193'
+
+    /** Marks an upload speed: "↑420 KB/s". The screens draw a small orange arrow icon in its place. */
+    const val UP = '\u2191'
+
+    /** "↓3.2 MB/s" */
+    fun downSpeed(bytesPerSecond: Long): String = DOWN + speed(bytesPerSecond)
+
+    /** "↑420 KB/s" */
+    fun upSpeed(bytesPerSecond: Long): String = UP + speed(bytesPerSecond)
 
     private const val KIBI = 1024L
     private const val MEBI = KIBI * 1024
@@ -154,7 +180,7 @@ object Format {
     private fun waitsForConnection(state: SimpleState): Boolean =
         (state == SimpleState.Downloading) || (state == SimpleState.Seeding) || (state == SimpleState.Stalled)
 
-    /** The second line of a row, for example "64% of 5.8 GB · 3.2 MB/s · 16 min left". */
+    /** The second line of a row, for example "64% of 5.8 GB · ↓3.2 MB/s · 16 min left". */
     fun statusLine(torrent: TorrentSnapshot, offline: Boolean = false): String {
         val percent = percent(torrent.progress)
         val size = size(torrent.wantedSize)
@@ -164,10 +190,10 @@ object Format {
         return when (torrent.state) {
             SimpleState.Downloading -> {
                 val timeLeft = timeLeft(torrent.etaSeconds)
-                val line = "$percent of $size · ${speed(torrent.downloadSpeed)}"
+                val line = "$percent of $size · ${downSpeed(torrent.downloadSpeed)}"
                 if (timeLeft.isEmpty()) line else line + SEPARATOR + timeLeft
             }
-            SimpleState.Seeding -> "Seeding, $size · ratio ${ratio(torrent.ratio)} · ${speed(torrent.uploadSpeed)} up"
+            SimpleState.Seeding -> "Seeding, $size · ratio ${ratio(torrent.ratio)} · ${upSpeed(torrent.uploadSpeed)}"
             SimpleState.Stalled -> "Stalled at $percent of $size · no seeds right now"
             SimpleState.Error -> "Error: ${torrent.errorText.ifEmpty { "something went wrong" }}"
             SimpleState.Checking -> "Checking files · $percent"
@@ -192,9 +218,20 @@ object Format {
     /** True for the states that keep running until the owner pauses them. */
     fun isRunning(state: SimpleState): Boolean = (state != SimpleState.Paused) && (state != SimpleState.Error)
 
-    /** "5.3 MB/s down · 672 KB/s up", or "Offline". */
+    /** "Ask trackers for peers now" shows only while the torrent is downloading, seeding or stalled. */
+    fun canAskForPeers(state: SimpleState): Boolean =
+        (state == SimpleState.Downloading) || (state == SimpleState.Seeding) || (state == SimpleState.Stalled)
+
+    /** The toast after "Ask trackers for peers now". Without trackers only DHT is asked. */
+    fun askedForPeersToastTitle(trackers: Int): String = when {
+        trackers <= 0 -> "Asked the network for more peers"
+        trackers == 1 -> "Asked 1 tracker for more peers"
+        else -> "Asked $trackers trackers for more peers"
+    }
+
+    /** "↓5.3 MB/s · ↑672 KB/s", or "Offline". */
     fun speedLine(downloadSpeed: Long, uploadSpeed: Long, offline: Boolean = false): String =
-        if (offline) "Offline" else "${speed(downloadSpeed)} down · ${speed(uploadSpeed)} up"
+        if (offline) "Offline" else downSpeed(downloadSpeed) + SEPARATOR + upSpeed(uploadSpeed)
 
     /** "Waiting", "3.2 MB/s", "Seeding", "Paused", ...: the short state of a compact row. */
     fun miniStateText(torrent: TorrentSnapshot, offline: Boolean = false): String = when {
@@ -218,6 +255,24 @@ object Format {
         val line = sizeText + SEPARATOR + percent(progress)
         return if (showSpeed) line + SEPARATOR + speed(speed) else line
     }
+
+    private val fileKinds = listOf(
+        FileKind.Video to setOf("mp4", "mkv", "avi", "mov", "webm"),
+        FileKind.Image to setOf("jpg", "jpeg", "png", "gif", "webp", "heic"),
+        FileKind.Audio to setOf("flac", "mp3", "wav", "ogg", "m4a"),
+        FileKind.Document to setOf("pdf", "doc", "docx", "txt", "md", "srt", "epub"),
+        FileKind.Code to setOf("py", "js", "c", "cpp", "h", "json", "sh"),
+        FileKind.Archive to setOf("zip", "7z", "rar", "iso", "tar", "gz"),
+    )
+
+    /** The kind of a file from the extension of its name: "Big Buck Bunny.mp4" is a video. */
+    fun fileKind(name: String): FileKind {
+        val extension = name.substringAfterLast('/').substringAfterLast('.', "").lowercase()
+        return fileKinds.firstOrNull { (_, extensions) -> extension in extensions }?.first ?: FileKind.Other
+    }
+
+    /** The thin bar under a file shows only while the file is partly downloaded. */
+    fun showsFileProgress(progress: Float, skipped: Boolean): Boolean = !skipped && (progress > 0f) && (progress < 0.999f)
 
     // --- Filter chips ---------------------------------------------------------------------
 
@@ -577,11 +632,11 @@ object Format {
     fun swarmText(connected: Int, total: Int): String =
         if (total > connected) "$connected connected of $total" else "$connected connected"
 
-    /** The speeds of a peer: "1.2 MB/s down · 64 KB/s up", or "Idle". */
+    /** The speeds of a peer: "↓1.2 MB/s · ↑64 KB/s", or "Idle". */
     fun peerSpeedText(downloadSpeed: Long, uploadSpeed: Long): String {
         val parts = buildList {
-            if (downloadSpeed > 0) add("${speed(downloadSpeed)} down")
-            if (uploadSpeed > 0) add("${speed(uploadSpeed)} up")
+            if (downloadSpeed > 0) add(downSpeed(downloadSpeed))
+            if (uploadSpeed > 0) add(upSpeed(uploadSpeed))
         }
         return if (parts.isEmpty()) "Idle" else parts.joinToString(SEPARATOR)
     }

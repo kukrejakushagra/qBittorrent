@@ -23,6 +23,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -33,12 +34,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,8 +56,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -67,6 +77,7 @@ import io.github.kukrejakushagra.storrent.ui.common.ProgressBar
 import io.github.kukrejakushagra.storrent.ui.common.ProgressTone
 import io.github.kukrejakushagra.storrent.ui.common.SegmentedControl
 import io.github.kukrejakushagra.storrent.ui.common.SpeedChart
+import io.github.kukrejakushagra.storrent.ui.common.SpeedText
 import io.github.kukrejakushagra.storrent.ui.common.StorrentCheckbox
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
 import io.github.kukrejakushagra.storrent.ui.common.progressTone
@@ -75,6 +86,7 @@ import io.github.kukrejakushagra.storrent.ui.main.tabular
 import io.github.kukrejakushagra.storrent.ui.theme.Radius
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
+import io.github.kukrejakushagra.storrent.util.FileKind
 import io.github.kukrejakushagra.storrent.util.Format
 import java.io.File
 
@@ -194,23 +206,38 @@ private fun FileRow(
             .background(if (isOpen) colors.accent else colors.background)
             .border(1.dp, colors.border, shape),
     ) {
+        // The checkbox, the file-type tile, the name with its line and a thin bar. Nothing at the end:
+        // tapping the row opens the folder and priority of the file under it.
         Row(verticalAlignment = Alignment.CenterVertically) {
             StorrentCheckbox(checked = !skipped, onCheckedChange = onTick)
-            Column(
+            Row(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
                     .clickable(onClickLabel = if (isOpen) "Close" else "Show folder and priority", role = Role.Button, onClick = onToggleOpen)
                     .semantics { stateDescription = if (isOpen) "Open" else "Closed" }
                     .padding(top = Spacing.sm, bottom = Spacing.sm, end = Spacing.md),
-                verticalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(file.path, style = StorrentTheme.type.body, color = colors.foreground, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(
-                    Format.fileLine(file.size, file.progress, skipped),
-                    style = StorrentTheme.type.small.tabular(),
-                    color = colors.mutedForeground,
-                )
+                FileTile(Format.fileKind(file.path), Modifier.alpha(if (skipped) SKIPPED_ALPHA else 1f))
+                Column(Modifier.weight(1f).padding(start = Spacing.md)) {
+                    Text(
+                        file.path,
+                        style = StorrentTheme.type.body,
+                        color = colors.foreground,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.alpha(if (skipped) SKIPPED_ALPHA else 1f),
+                    )
+                    Text(
+                        Format.fileLine(file.size, file.progress, skipped),
+                        style = StorrentTheme.type.small.tabular(),
+                        color = colors.mutedForeground,
+                    )
+                    if (Format.showsFileProgress(file.progress, skipped)) {
+                        ProgressBar(progress = file.progress, tone = tone, height = 3.dp, modifier = Modifier.padding(top = 5.dp))
+                    }
+                }
             }
         }
         if (isOpen) {
@@ -218,7 +245,6 @@ private fun FileRow(
                 Modifier.padding(start = Spacing.md, end = Spacing.md, bottom = Spacing.md),
                 verticalArrangement = Arrangement.spacedBy(Spacing.sm),
             ) {
-                ProgressBar(progress = file.progress, tone = if (skipped) ProgressTone.Muted else tone, height = 4.dp)
                 Text(file.absolutePath, style = StorrentTheme.type.small, color = colors.mutedForeground)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Priority", style = StorrentTheme.type.small, color = colors.mutedForeground, modifier = Modifier.width(64.dp))
@@ -253,6 +279,32 @@ private fun FileRow(
     }
 }
 
+private const val SKIPPED_ALPHA = 0.45f
+
+/** A rounded square with the icon of the kind of file, in the colour of that kind. */
+@Composable
+private fun FileTile(kind: FileKind, modifier: Modifier = Modifier) {
+    val colors = StorrentTheme.colors
+    val (icon, fill, ink) = when (kind) {
+        FileKind.Video -> Triple(StorrentIcons.FileVideo, colors.warningSoft, colors.warning)
+        FileKind.Image -> Triple(StorrentIcons.FileImage, colors.secondary, colors.success)
+        FileKind.Audio -> Triple(StorrentIcons.FileAudio, colors.brandSoft, colors.brand)
+        FileKind.Document -> Triple(StorrentIcons.FileDoc, colors.destructiveSoft, colors.destructiveText)
+        FileKind.Code -> Triple(StorrentIcons.FileCode, colors.secondary, colors.mutedForeground)
+        FileKind.Archive -> Triple(StorrentIcons.FileArchive, colors.secondary, colors.mutedForeground)
+        FileKind.Other -> Triple(StorrentIcons.File, colors.secondary, colors.mutedForeground)
+    }
+    Box(
+        modifier
+            .size(34.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(fill),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = ink, modifier = Modifier.size(17.dp))
+    }
+}
+
 // --- Peers -----------------------------------------------------------------------------------
 
 @Composable
@@ -265,7 +317,7 @@ fun PeersTab(details: TorrentDetails) {
                     Text(peer.address, style = StorrentTheme.type.body, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(peer.client.ifBlank { "Unknown program" }, style = StorrentTheme.type.small, color = colors.mutedForeground, maxLines = 1)
                 }
-                Text(
+                SpeedText(
                     Format.peerSpeedText(peer.downloadSpeed, peer.uploadSpeed),
                     style = StorrentTheme.type.small.tabular(),
                     color = colors.foreground,
@@ -285,6 +337,13 @@ fun PeersTab(details: TorrentDetails) {
 fun TrackersTab(details: TorrentDetails, actions: TorrentActions) {
     val colors = StorrentTheme.colors
     TabList {
+        if (Format.canAskForPeers(details.torrent.state)) {
+            item(key = "ask") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                    AskForPeersButton(onClick = { actions.askForPeers(details.torrent) })
+                }
+            }
+        }
         items(details.trackers, key = { it.url }) { tracker ->
             DetailsRow {
                 Column(Modifier.weight(1f)) {
@@ -313,6 +372,33 @@ fun TrackersTab(details: TorrentDetails, actions: TorrentActions) {
         }
     }
 }
+
+/** "Ask for peers now", with a tooltip (touch and hold) that says sTorrent also asks on its own. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AskForPeersButton(onClick: () -> Unit) {
+    val colors = StorrentTheme.colors
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = {
+            PlainTooltip(containerColor = colors.primary, contentColor = colors.primaryForeground) {
+                Text(ASK_FOR_PEERS_TIP, style = StorrentTheme.type.small)
+            }
+        },
+        state = rememberTooltipState(),
+    ) {
+        PillButton(
+            "Ask for peers now",
+            onClick = onClick,
+            style = PillStyle.Outline,
+            small = true,
+            icon = StorrentIcons.Wifi,
+            modifier = Modifier.semantics { contentDescription = "Ask for peers now. $ASK_FOR_PEERS_TIP" },
+        )
+    }
+}
+
+private const val ASK_FOR_PEERS_TIP = "Normally sTorrent asks on its own every few minutes"
 
 private fun trackerTone(status: TrackerStatus): ProgressTone = when (status) {
     TrackerStatus.Working -> ProgressTone.Success

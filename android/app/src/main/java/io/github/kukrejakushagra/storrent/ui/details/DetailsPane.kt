@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,6 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.AppGraph
 import io.github.kukrejakushagra.storrent.engine.SimpleState
@@ -48,9 +50,11 @@ import io.github.kukrejakushagra.storrent.ui.common.Banner
 import io.github.kukrejakushagra.storrent.ui.common.BannerTone
 import io.github.kukrejakushagra.storrent.ui.common.PillButton
 import io.github.kukrejakushagra.storrent.ui.common.PillStyle
+import io.github.kukrejakushagra.storrent.ui.common.ProgressBar
 import io.github.kukrejakushagra.storrent.ui.common.ProgressTone
 import io.github.kukrejakushagra.storrent.ui.common.RoundIconButton
 import io.github.kukrejakushagra.storrent.ui.common.SegmentedControl
+import io.github.kukrejakushagra.storrent.ui.common.SpeedText
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
 import io.github.kukrejakushagra.storrent.ui.common.progressTone
 import io.github.kukrejakushagra.storrent.ui.main.TorrentActions
@@ -117,52 +121,54 @@ private fun DetailsContent(
     modifier: Modifier,
 ) {
     val torrent = details.torrent
-    val colors = StorrentTheme.colors
     Column(modifier.fillMaxSize()) {
-        Column(
-            Modifier.padding(
-                start = if (asScreen) Spacing.xs else Spacing.xl,
-                end = if (asScreen) Spacing.xl else Spacing.xs,
-                top = Spacing.xs,
-            ),
-        ) {
-            Row(verticalAlignment = Alignment.Top) {
-                if (asScreen) {
-                    RoundIconButton(StorrentIcons.Back, "Back", onClick = { state.closeDetails() })
-                }
-                Text(
-                    torrent.name,
-                    style = StorrentTheme.type.title,
-                    color = colors.foreground,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(top = 12.dp, start = if (asScreen) Spacing.xs else 0.dp)
-                        .semantics { heading() },
-                )
-                // The two everyday actions sit at the top right, next to the name.
-                val running = Format.isRunning(torrent.state)
-                RoundIconButton(StorrentIcons.Folder, "Open folder", onClick = { actions.openFolder(torrent) })
-                RoundIconButton(
-                    if (running) StorrentIcons.Pause else StorrentIcons.Play,
-                    if (running) "Pause" else "Resume",
-                    onClick = { actions.toggle(torrent) },
-                )
-                if (!asScreen) {
-                    RoundIconButton(StorrentIcons.Close, "Close details", onClick = { state.closeDetails() })
-                }
+        if (asScreen) {
+            // Phones: the back button on the left and the two everyday actions on the right,
+            // then the name at full width under them.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.xs)
+                    .padding(top = Spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RoundIconButton(StorrentIcons.Back, "Back", onClick = { state.closeDetails() })
+                Spacer(Modifier.weight(1f))
+                HeaderActions(torrent, actions)
+            }
+            DetailsTitle(torrent.name, Modifier.padding(horizontal = Spacing.xl))
+        } else {
+            // Panes: the name with the actions and the close button on its right.
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = Spacing.xl, end = Spacing.xs, top = Spacing.xs),
+                verticalAlignment = Alignment.Top,
+            ) {
+                DetailsTitle(torrent.name, Modifier.weight(1f).padding(top = 12.dp))
+                HeaderActions(torrent, actions)
+                RoundIconButton(StorrentIcons.Close, "Close details", onClick = { state.closeDetails() })
             }
         }
         Column(
             Modifier.padding(horizontal = Spacing.xl).padding(top = Spacing.sm),
             verticalArrangement = Arrangement.spacedBy(Spacing.md),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Badge(Format.stateWord(torrent.state), badgeTone(torrent.state))
-                Text(
-                    Format.detailsStatusLine(torrent, offline),
-                    style = StorrentTheme.type.small.tabular(),
-                    color = colors.mutedForeground,
-                    modifier = Modifier.weight(1f).padding(start = Spacing.sm),
+            // The status line and the progress bar use the full width, like the tabs under them.
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Badge(Format.stateWord(torrent.state), badgeTone(torrent.state))
+                    SpeedText(
+                        Format.detailsStatusLine(torrent, offline),
+                        style = StorrentTheme.type.small.tabular(),
+                        color = StorrentTheme.colors.mutedForeground,
+                        modifier = Modifier.weight(1f).padding(start = Spacing.sm),
+                    )
+                }
+                ProgressBar(
+                    progress = if (torrent.state == SimpleState.FetchingMetadata) null else torrent.progress,
+                    tone = progressTone(torrent.state),
+                    height = 4.dp,
                 )
             }
             val hasProblem = ProblemBanner(torrent, actions)
@@ -186,6 +192,31 @@ private fun DetailsContent(
             }
         }
     }
+}
+
+/** The name of the torrent, at most two lines. */
+@Composable
+private fun DetailsTitle(name: String, modifier: Modifier = Modifier) {
+    Text(
+        name,
+        style = StorrentTheme.type.title,
+        color = StorrentTheme.colors.foreground,
+        maxLines = 2,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+/** "Open folder" and "Pause" or "Resume": the two everyday actions at the top right. */
+@Composable
+private fun HeaderActions(torrent: TorrentSnapshot, actions: TorrentActions) {
+    val running = Format.isRunning(torrent.state)
+    RoundIconButton(StorrentIcons.Folder, "Open folder", onClick = { actions.openFolder(torrent) })
+    RoundIconButton(
+        if (running) StorrentIcons.Pause else StorrentIcons.Play,
+        if (running) "Pause" else "Resume",
+        onClick = { actions.toggle(torrent) },
+    )
 }
 
 private fun badgeTone(state: SimpleState): ProgressTone = when (state) {

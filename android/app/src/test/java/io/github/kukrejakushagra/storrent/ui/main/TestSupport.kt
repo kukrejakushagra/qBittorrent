@@ -115,6 +115,14 @@ class RecordingEngine(val fake: FakeEngine) : Engine by fake {
         lastTrackers = ids.toList() to urls
         fake.addTrackers(ids, urls)
     }
+
+    /** The torrents asked "Ask trackers for peers now", in order. */
+    val reannounced = mutableListOf<String>()
+
+    override suspend fun reannounce(id: String): Int {
+        reannounced += id
+        return fake.reannounce(id)
+    }
 }
 
 /** The ids of the demo torrents, in the order of FakeEngine.demoTorrents(). */

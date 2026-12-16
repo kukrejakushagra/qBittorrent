@@ -32,13 +32,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -56,7 +61,7 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 
 // The "Speed, last minute" graph of the details, drawn like src/gui/minimal/speedchart.cpp:
-// a legend with the values, a scale with three grid lines, "1 min ago" and "now" under it,
+// a legend with an arrow icon and the value of each line, a scale with three grid lines, "1 min ago" and "now" under it,
 // the download line in the brand colour with a soft fill and the upload line in the warning colour.
 // Touching the graph shows the values of that second.
 
@@ -86,7 +91,9 @@ fun SpeedChart(samples: List<SpeedSample>, modifier: Modifier = Modifier, height
     val measurer = rememberTextMeasurer()
     var touched by remember { mutableIntStateOf(-1) }
     val last = samples.lastOrNull()
-    val description = "Download ${Format.speed(last?.downloadSpeed ?: 0)}, upload ${Format.speed(last?.uploadSpeed ?: 0)}"
+    val description = "$DOWNLOAD_SPEED ${Format.speed(last?.downloadSpeed ?: 0)}, ${UPLOAD_SPEED.lowercase()} ${Format.speed(last?.uploadSpeed ?: 0)}"
+    val downIcon = rememberVectorPainter(StorrentIcons.SpeedDown)
+    val upIcon = rememberVectorPainter(StorrentIcons.SpeedUp)
 
     Canvas(
         modifier
@@ -118,9 +125,11 @@ fun SpeedChart(samples: List<SpeedSample>, modifier: Modifier = Modifier, height
             grid = colors.border,
             background = colors.background,
         )
-        drawChart(samples, touched, measurer, small, palette)
+        drawChart(samples, touched, measurer, small, palette, LegendIcons(downIcon, upIcon))
     }
 }
+
+private class LegendIcons(val download: Painter, val upload: Painter)
 
 private data class ChartPalette(
     val download: Color,
@@ -158,29 +167,35 @@ private fun sampleAt(x: Float, width: Float, count: Int, left: Float): Int {
     return ((x - left) / step).roundToInt().coerceIn(0, count - 1)
 }
 
-private fun DrawScope.drawChart(samples: List<SpeedSample>, touched: Int, measurer: TextMeasurer, small: TextStyle, palette: ChartPalette) {
+private fun DrawScope.drawChart(
+    samples: List<SpeedSample>,
+    touched: Int,
+    measurer: TextMeasurer,
+    small: TextStyle,
+    palette: ChartPalette,
+    icons: LegendIcons,
+) {
     val hasTouch = touched in samples.indices
     val shown = if (hasTouch) touched else samples.lastIndex
     val downloadValue = samples.getOrNull(shown)?.downloadSpeed ?: 0
     val uploadValue = samples.getOrNull(shown)?.uploadSpeed ?: 0
     val legendHeight = LEGEND_HEIGHT.dp.toPx()
-    val valueStyle = small.copy(fontWeight = FontWeight.Medium)
+    val valueStyle = small.copy(fontWeight = FontWeight.SemiBold)
 
-    // legend: a dot, the name and the value of each line
+    // legend: an arrow in the colour of the line, then its value in bold
     var x = 0f
-    fun legendItem(color: Color, name: String, value: Long) {
-        val dot = 8.dp.toPx()
-        drawCircle(color, radius = dot / 2, center = Offset(x + dot / 2, legendHeight / 2))
-        x += dot + 6.dp.toPx()
-        val nameLayout = measurer.measure(name, small.copy(color = palette.muted))
-        drawText(nameLayout, topLeft = Offset(x, (legendHeight - nameLayout.size.height) / 2))
-        x += nameLayout.size.width + 6.dp.toPx()
+    fun legendItem(icon: Painter, color: Color, value: Long) {
+        val iconSize = 14.dp.toPx()
+        translate(left = x, top = (legendHeight - iconSize) / 2) {
+            with(icon) { draw(Size(iconSize, iconSize), colorFilter = ColorFilter.tint(color)) }
+        }
+        x += iconSize + 4.dp.toPx()
         val valueLayout = measurer.measure(Format.speed(value), valueStyle.copy(color = palette.text))
         drawText(valueLayout, topLeft = Offset(x, (legendHeight - valueLayout.size.height) / 2))
-        x += valueLayout.size.width + 14.dp.toPx()
+        x += valueLayout.size.width + 16.dp.toPx()
     }
-    legendItem(palette.download, "Download", downloadValue)
-    legendItem(palette.upload, "Upload", uploadValue)
+    legendItem(icons.download, palette.download, downloadValue)
+    legendItem(icons.upload, palette.upload, uploadValue)
     if (hasTouch) {
         val secondsAgo = samples.lastIndex - touched
         val whenText = if (secondsAgo == 0) "now" else "$secondsAgo s ago"

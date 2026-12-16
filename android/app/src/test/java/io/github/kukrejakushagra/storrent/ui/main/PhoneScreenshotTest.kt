@@ -21,7 +21,9 @@ package io.github.kukrejakushagra.storrent.ui.main
 
 import android.app.Application
 import android.os.Looper
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
@@ -82,6 +84,20 @@ class PhoneScreenshotTest(private val theme: ThemeChoice) {
     fun mainList() {
         start()
         shot("main_list")
+    }
+
+    @Test
+    fun mainSortMenu() {
+        start()
+        compose.onNode(hasText("Date added") and hasClickAction()).performClick()
+        screenShot("main_sort_menu")
+    }
+
+    @Test
+    fun mainTorrentMenu() {
+        start()
+        compose.onNode(inCard(DemoIds.ubuntu, "Torrent menu")).performClick()
+        screenShot("main_torrent_menu")
     }
 
     @Test

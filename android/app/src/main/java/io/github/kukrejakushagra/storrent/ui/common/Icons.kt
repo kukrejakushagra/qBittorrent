@@ -30,15 +30,19 @@ import androidx.compose.ui.unit.dp
 /**
  * Simple line icons on a 24 unit grid with a 1.5 unit stroke, like the desktop icons in MinimalTheme.
  * They are drawn in the current content colour (Icon tints them). Add new icons here with the same style.
+ * Icons shown very small (the filter chips, the speed arrows) use a thicker stroke, so they stay readable.
  */
 object StorrentIcons {
-    private fun lineIcon(name: String, vararg paths: String): ImageVector {
+    private const val CHIP_STROKE = 2.2f
+    private const val SPEED_STROKE = 2.6f
+
+    private fun lineIcon(name: String, vararg paths: String, stroke: Float = 1.5f): ImageVector {
         val builder = ImageVector.Builder(name = name, defaultWidth = 24.dp, defaultHeight = 24.dp, viewportWidth = 24f, viewportHeight = 24f)
         paths.forEach { data ->
             builder.addPath(
                 pathData = addPathNodes(data),
                 stroke = SolidColor(Color.Black),
-                strokeLineWidth = 1.5f,
+                strokeLineWidth = stroke,
                 strokeLineCap = StrokeCap.Round,
                 strokeLineJoin = StrokeJoin.Round,
             )
@@ -90,4 +94,51 @@ object StorrentIcons {
     val Send = lineIcon("Send", "M20.5 3.5L10 14", "M20.5 3.5l-6.5 17-4-6.5-6.5-4z")
     val Exit = lineIcon("Exit", "M12 3.5V11", "M7 6.2a7.5 7.5 0 1 0 10 0")
     val Info = lineIcon("Info", "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17z", "M12 11v5", "M12 8h.01")
+
+    // The sort menu: one icon per sort field and one per order.
+    val Calendar = lineIcon("Calendar", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M16 2v4", "M8 2v4", "M3 10h18")
+    val TextType = lineIcon("TextType", "M4 7V4h16v3", "M9 20h6", "M12 4v16")
+    val Disk = lineIcon(
+        "Disk",
+        "M22 12H2",
+        "M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z",
+        "M6 16h.01",
+        "M10 16h.01",
+    )
+    val Pie = lineIcon("Pie", "M21.21 15.89A10 10 0 1 1 8 2.83", "M22 12A10 10 0 0 0 12 2v10z")
+    val Activity = lineIcon("Activity", "M22 12h-4l-3 9L9 3l-3 9H2")
+    val Ratio = lineIcon("Ratio", "M12 4a2 2 0 1 0 0 4a2 2 0 1 0 0-4z", "M5 12h14", "M12 16a2 2 0 1 0 0 4a2 2 0 1 0 0-4z")
+    val ArrowDown = lineIcon("ArrowDown", "M12 5v14", "M19 12l-7 7-7-7")
+    val ArrowUp = lineIcon("ArrowUp", "M12 19V5", "M5 12l7-7 7 7")
+    val DownloadLine = lineIcon("DownloadLine", "M12 4v11", "M7 10l5 5 5-5", "M5 20h14")
+    val UploadLine = lineIcon("UploadLine", "M12 20V9", "M7 14l5-5 5 5", "M5 4h14")
+
+    // The tiles of the file list, one per kind of file.
+    val FileVideo = lineIcon("FileVideo", "M4 5h10a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z", "M16 10l6-3.5v11L16 14")
+    val FileImage = lineIcon(
+        "FileImage",
+        "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+        "M9 7a2 2 0 1 0 0 4a2 2 0 1 0 0-4z",
+        "M21 15l-5-5L5 21",
+    )
+    val FileAudio = lineIcon("FileAudio", "M9 18V5l12-2v13", "M6 15a3 3 0 1 0 0 6a3 3 0 1 0 0-6z", "M18 13a3 3 0 1 0 0 6a3 3 0 1 0 0-6z")
+    val FileDoc = lineIcon("FileDoc", "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M8 13h8", "M8 17h5")
+    val FileCode = lineIcon("FileCode", "M16 18l6-6-6-6", "M8 6l-6 6 6 6")
+    val FileArchive = lineIcon(
+        "FileArchive",
+        "M4 3h16a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z",
+        "M5 8v11a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8",
+        "M10 12h4",
+    )
+
+    // The filter chips: small icons with a thicker stroke.
+    val ChipAll = lineIcon("ChipAll", "M8 6h13", "M8 12h13", "M8 18h13", "M3 6h.01", "M3 12h.01", "M3 18h.01", stroke = CHIP_STROKE)
+    val ChipDownloading = lineIcon("ChipDownloading", "M12 4v11", "M7 10l5 5 5-5", "M5 20h14", stroke = CHIP_STROKE)
+    val ChipSeeding = lineIcon("ChipSeeding", "M12 20V9", "M7 14l5-5 5 5", "M5 4h14", stroke = CHIP_STROKE)
+    val ChipPaused = lineIcon("ChipPaused", "M9 5v14", "M15 5v14", stroke = CHIP_STROKE)
+    val ChipErrors = lineIcon("ChipErrors", "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M12 8v4", "M12 16h.01", stroke = CHIP_STROKE)
+
+    // The direction of a speed, right before the number: down in the brand colour, up in the warning colour.
+    val SpeedDown = lineIcon("SpeedDown", "M12 5v14", "M19 12l-7 7-7-7", stroke = SPEED_STROKE)
+    val SpeedUp = lineIcon("SpeedUp", "M12 19V5", "M5 12l7-7 7 7", stroke = SPEED_STROKE)
 }

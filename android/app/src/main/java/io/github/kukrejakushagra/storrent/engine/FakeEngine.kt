@@ -115,6 +115,9 @@ class FakeEngine(
         torrent.copy(state = SimpleState.Checking, errorText = "", engineErrorText = "")
     }
 
+    override suspend fun reannounce(id: String): Int =
+        list.value.firstOrNull { it.id == id }?.let { demoDetails(it).trackers.size } ?: 0
+
     override suspend fun remove(ids: Collection<String>, deleteFiles: Boolean) {
         publish(list.value.filterNot { it.id in ids })
     }

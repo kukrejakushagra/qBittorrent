@@ -886,6 +886,19 @@ class LibtorrentEngine(
         }
     }
 
+    override suspend fun reannounce(id: String): Int {
+        if (!started.value) {
+            return 0
+        }
+        return withContext(engine) {
+            val handle = handles[id] ?: return@withContext 0
+            val trackers = handle.trackers().size
+            handle.forceReannounce()
+            handle.forceDHTAnnounce()
+            trackers
+        }
+    }
+
     override suspend fun remove(ids: Collection<String>, deleteFiles: Boolean) {
         if (!started.value) {
             return

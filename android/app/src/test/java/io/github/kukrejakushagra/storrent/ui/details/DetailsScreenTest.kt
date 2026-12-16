@@ -170,6 +170,24 @@ class DetailsScreenTest {
     }
 
     @Test
+    fun askForPeersFromTheTrackersTab() {
+        val engine = installFakes()
+        val state = compose.showApp()
+        state.openDetails(DemoIds.bunny)
+        state.detailsTab = DetailsTab.Trackers
+        compose.waitForIdle()
+        compose.onNode(hasText("Ask for peers now") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(DemoIds.bunny), engine.reannounced)
+        assertEquals("Asked 3 trackers for more peers", state.toast.current?.title)
+
+        // Not while the torrent is paused.
+        state.openDetails(DemoIds.debian)
+        compose.waitForIdle()
+        compose.onNodeWithText("Ask for peers now").assertDoesNotExist()
+    }
+
+    @Test
     fun aRemovedTorrentClosesItsDetails() {
         val engine = installFakes()
         val state = compose.showApp()

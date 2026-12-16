@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
@@ -65,7 +66,7 @@ fun StorrentMenu(
     )
 }
 
-/** One menu entry. `destructive` paints it in the error colour, for "Remove". `checked` shows a tick. */
+/** One menu entry. `destructive` paints it in the error colour, for "Remove". `checked` shows a tick and semibold text. */
 @Composable
 fun StorrentMenuItem(
     text: String,
@@ -78,7 +79,10 @@ fun StorrentMenuItem(
     val colors = StorrentTheme.colors
     val ink = if (destructive) colors.destructiveText else colors.foreground
     DropdownMenuItem(
-        text = { Text(text, style = StorrentTheme.type.body) },
+        text = {
+            val style = StorrentTheme.type.body
+            Text(text, style = if (checked) style.copy(fontWeight = FontWeight.SemiBold) else style)
+        },
         onClick = onClick,
         enabled = enabled,
         leadingIcon = icon?.let { { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)) } },

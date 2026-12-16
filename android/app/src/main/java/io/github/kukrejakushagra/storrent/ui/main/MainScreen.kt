@@ -20,6 +20,7 @@
 package io.github.kukrejakushagra.storrent.ui.main
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -74,6 +84,7 @@ import io.github.kukrejakushagra.storrent.ui.common.PillButton
 import io.github.kukrejakushagra.storrent.ui.common.PillStyle
 import io.github.kukrejakushagra.storrent.ui.common.PillTextField
 import io.github.kukrejakushagra.storrent.ui.common.RoundIconButton
+import io.github.kukrejakushagra.storrent.ui.common.SpeedText
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
 import io.github.kukrejakushagra.storrent.ui.common.StorrentMenu
 import io.github.kukrejakushagra.storrent.ui.common.StorrentMenuDivider
@@ -82,7 +93,9 @@ import io.github.kukrejakushagra.storrent.ui.common.StorrentMenuItem
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
 import io.github.kukrejakushagra.storrent.util.FilterChip
+import io.github.kukrejakushagra.storrent.util.FilterGroup
 import io.github.kukrejakushagra.storrent.util.Format
+import io.github.kukrejakushagra.storrent.util.SortField
 import io.github.kukrejakushagra.storrent.util.SortOrder
 
 // The main screen (spec 3.1): the top bar, search, filter chips, speed and sort, the network banner and the list.
@@ -294,19 +307,57 @@ private fun SearchBox(state: AppState) {
     }
 }
 
-/** The chips "All", "Downloading", "Seeding", "Paused", "Errors" with counts. They scroll sideways. */
+/**
+ * The chips "All", "Downloading", "Seeding", "Paused", "Errors" with counts, on one line.
+ * When they do not fit they scroll sideways, and a soft fade shows the side where more chips are hidden.
+ */
 @Composable
 private fun FilterChips(chips: List<FilterChip>, onSelect: (FilterChip) -> Unit) {
+    val scroll = rememberScrollState()
     Row(
         Modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
+            .edgeFade(scroll)
+            .horizontalScroll(scroll)
             .padding(horizontal = Spacing.xl, vertical = Spacing.xs),
         horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         chips.forEach { chip -> FilterChipButton(chip, onClick = { onSelect(chip) }) }
     }
+}
+
+private val EDGE_FADE = 28.dp
+
+/** Fades the content out at the left and the right edge while it can scroll that way. */
+private fun Modifier.edgeFade(scroll: ScrollState): Modifier = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val fade = EDGE_FADE.toPx().coerceAtMost(size.width / 2)
+        if (scroll.canScrollBackward) {
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Transparent, Color.Black), startX = 0f, endX = fade),
+                size = Size(fade, size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+        if (scroll.canScrollForward) {
+            drawRect(
+                Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), startX = size.width - fade, endX = size.width),
+                topLeft = Offset(size.width - fade, 0f),
+                size = Size(fade, size.height),
+                blendMode = BlendMode.DstIn,
+            )
+        }
+    }
+
+private fun chipIcon(group: FilterGroup): ImageVector = when (group) {
+    FilterGroup.All -> StorrentIcons.ChipAll
+    FilterGroup.Downloading -> StorrentIcons.ChipDownloading
+    FilterGroup.Seeding -> StorrentIcons.ChipSeeding
+    FilterGroup.Paused -> StorrentIcons.ChipPaused
+    FilterGroup.Errors -> StorrentIcons.ChipErrors
 }
 
 @Composable
@@ -333,7 +384,13 @@ private fun FilterChipButton(chip: FilterChip, onClick: () -> Unit) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(chip.label, style = StorrentTheme.type.small, color = ink)
+            Icon(
+                chipIcon(chip.group),
+                contentDescription = null,
+                tint = if (chip.selected) ink else colors.mutedForeground,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(chip.label, style = StorrentTheme.type.small, color = ink, maxLines = 1)
             Text(
                 chip.count.toString(),
                 style = StorrentTheme.type.small.tabular(),
@@ -343,7 +400,7 @@ private fun FilterChipButton(chip: FilterChip, onClick: () -> Unit) {
     }
 }
 
-/** "5.3 MB/s down · 672 KB/s up" and "Sort by" with the field menu and the order button. */
+/** "↓5.3 MB/s · ↑672 KB/s" (with arrow icons) and "Sort by" with the field menu and the order button. */
 @Composable
 private fun SpeedAndSort(speedLine: String, showSort: Boolean, list: MainListState) {
     FlowRow(
@@ -353,7 +410,7 @@ private fun SpeedAndSort(speedLine: String, showSort: Boolean, list: MainListSta
         horizontalArrangement = Arrangement.SpaceBetween,
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
+        SpeedText(
             speedLine,
             style = StorrentTheme.type.small.tabular(),
             color = StorrentTheme.colors.mutedForeground,
@@ -385,7 +442,19 @@ private fun SortControls(list: MainListState) {
                     StorrentMenuItem(Format.fieldLabel(field), {
                         open = false
                         list.sortBy(field)
-                    }, checked = field == list.sortField)
+                    }, checked = field == list.sortField, icon = sortFieldIcon(field))
+                }
+                StorrentMenuDivider()
+                listOf(SortOrder.Descending, SortOrder.Ascending).forEach { order ->
+                    StorrentMenuItem(
+                        Format.orderButtonText(list.sortField, order),
+                        {
+                            open = false
+                            list.sortOrder = order
+                        },
+                        checked = order == list.sortOrder,
+                        icon = if (order == SortOrder.Descending) StorrentIcons.ArrowDown else StorrentIcons.ArrowUp,
+                    )
                 }
             }
         }
@@ -401,6 +470,17 @@ private fun SortControls(list: MainListState) {
             Text(Format.orderButtonText(list.sortField, list.sortOrder), style = StorrentTheme.type.small)
         }
     }
+}
+
+private fun sortFieldIcon(field: SortField): ImageVector = when (field) {
+    SortField.DateAdded -> StorrentIcons.Calendar
+    SortField.Name -> StorrentIcons.TextType
+    SortField.Size -> StorrentIcons.Disk
+    SortField.Progress -> StorrentIcons.Pie
+    SortField.Status -> StorrentIcons.Activity
+    SortField.DownloadSpeed -> StorrentIcons.DownloadLine
+    SortField.UploadSpeed -> StorrentIcons.UploadLine
+    SortField.Ratio -> StorrentIcons.Ratio
 }
 
 /** The empty list. It has no buttons: the floating "Add or share" button is the one thing to tap. */

@@ -240,6 +240,12 @@ interface Engine {
     /** "Check files again". */
     fun recheck(ids: Collection<String>)
 
+    /**
+     * "Ask trackers for peers now": announces the torrent to all its trackers and to DHT at once.
+     * Returns the number of trackers asked (0 when the torrent has none or is not in the list).
+     */
+    suspend fun reannounce(id: String): Int
+
     suspend fun remove(ids: Collection<String>, deleteFiles: Boolean)
 
     /** Moves the files of the torrents into `dir`. */

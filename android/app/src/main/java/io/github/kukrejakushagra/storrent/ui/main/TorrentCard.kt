@@ -51,6 +51,7 @@ import io.github.kukrejakushagra.storrent.engine.SimpleState
 import io.github.kukrejakushagra.storrent.engine.TorrentSnapshot
 import io.github.kukrejakushagra.storrent.ui.common.ProgressBar
 import io.github.kukrejakushagra.storrent.ui.common.RoundIconButton
+import io.github.kukrejakushagra.storrent.ui.common.SpeedText
 import io.github.kukrejakushagra.storrent.ui.common.StorrentCheckbox
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
 import io.github.kukrejakushagra.storrent.ui.common.StorrentMenu
@@ -113,7 +114,7 @@ fun TorrentCard(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
+            SpeedText(
                 Format.statusLine(torrent, offline),
                 style = StorrentTheme.type.small.tabular(),
                 color = if (torrent.state == SimpleState.Error) colors.destructiveText else colors.mutedForeground,
@@ -166,6 +167,9 @@ fun TorrentMenu(torrent: TorrentSnapshot, actions: TorrentActions, expanded: Boo
         StorrentMenuItem("Copy name", run { actions.copyName(torrent) }, icon = StorrentIcons.Copy)
         StorrentMenuDivider()
         StorrentMenuItem("Add trackers", run { actions.addTrackers(torrent) }, icon = StorrentIcons.Add)
+        if (Format.canAskForPeers(torrent.state)) {
+            StorrentMenuItem("Ask trackers for peers now", run { actions.askForPeers(torrent) }, icon = StorrentIcons.Wifi)
+        }
         StorrentMenuItem("Check files again", run { actions.checkFilesAgain(torrent) }, icon = StorrentIcons.Refresh)
         StorrentMenuDivider()
         StorrentMenuItem("Remove", run { actions.remove(listOf(torrent.id)) }, destructive = true, icon = StorrentIcons.Trash)
