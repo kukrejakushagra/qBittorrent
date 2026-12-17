@@ -33,10 +33,13 @@ import io.github.kukrejakushagra.storrent.SettingsStore
 import io.github.kukrejakushagra.storrent.ThemeChoice
 import io.github.kukrejakushagra.storrent.engine.Engine
 import io.github.kukrejakushagra.storrent.engine.FakeEngine
+import io.github.kukrejakushagra.storrent.engine.InspectResult
 import io.github.kukrejakushagra.storrent.engine.TorrentSnapshot
+import io.github.kukrejakushagra.storrent.engine.TorrentSource
 import io.github.kukrejakushagra.storrent.ui.AppPlatform
 import io.github.kukrejakushagra.storrent.ui.AppState
 import io.github.kukrejakushagra.storrent.ui.StorrentRoot
+import kotlinx.coroutines.CompletableDeferred
 import java.io.File
 import java.time.ZoneId
 import java.time.ZoneOffset
@@ -114,6 +117,14 @@ class RecordingEngine(val fake: FakeEngine) : Engine by fake {
     override fun addTrackers(ids: Collection<String>, urls: List<String>) {
         lastTrackers = ids.toList() to urls
         fake.addTrackers(ids, urls)
+    }
+
+    /** When set, inspect() waits for it: the Add screen keeps showing that it is getting the file list. */
+    var inspectGate: CompletableDeferred<Unit>? = null
+
+    override suspend fun inspect(source: TorrentSource, timeoutSeconds: Int): InspectResult {
+        inspectGate?.await()
+        return fake.inspect(source, timeoutSeconds)
     }
 
     /** The torrents asked "Ask trackers for peers now", in order. */

@@ -45,6 +45,7 @@ class SettingsStoreTest {
         assertEquals(ThemeChoice.System, settings.theme)
         assertEquals("", settings.downloadDir)
         assertEquals(true, settings.wifiOnly)
+        assertEquals(true, settings.showAddScreen)
         assertEquals(500, settings.maxConnections)
         assertEquals(100, settings.maxConnectionsPerTorrent)
         assertEquals(WhenFinished.KeepSeeding, settings.whenFinished)
@@ -57,6 +58,7 @@ class SettingsStoreTest {
             theme = ThemeChoice.Sepia,
             downloadDir = "/storage/emulated/0/Download/Films",
             wifiOnly = false,
+            showAddScreen = false,
             maxConnections = 300,
             maxConnectionsPerTorrent = 40,
             whenFinished = WhenFinished.StopApp,

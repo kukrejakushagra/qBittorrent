@@ -28,6 +28,7 @@ import io.github.kukrejakushagra.storrent.engine.AddResult
 import io.github.kukrejakushagra.storrent.engine.Engine
 import io.github.kukrejakushagra.storrent.engine.TorrentSource
 import io.github.kukrejakushagra.storrent.ui.add.AddSheetState
+import io.github.kukrejakushagra.storrent.ui.common.SpeedRange
 import io.github.kukrejakushagra.storrent.ui.common.ToastState
 import io.github.kukrejakushagra.storrent.ui.details.DetailsTab
 import io.github.kukrejakushagra.storrent.ui.details.FilesMemory
@@ -110,6 +111,9 @@ class AppState {
 
     /** The open tab of the details. It stays when another torrent opens, as on the desktop. */
     var detailsTab by mutableStateOf(DetailsTab.Overview)
+
+    /** The time span of the speed graph in the details: "Last minute", "Last hour" or "Since added". */
+    var speedRange by mutableStateOf(SpeedRange.LastMinute)
 
     var addSheet by mutableStateOf<AddSheetState?>(null)
         private set
@@ -203,6 +207,34 @@ class AppState {
                 addAll(files, engine, platform, settingsPath)
             }
         }
+    }
+
+    /**
+     * Adds the source of `sheet` at once, with all files, to `dir`: "Show the Add torrent screen" is off, or the
+     * owner chose "Add now". Closes the sheet when it worked; otherwise the sheet shows the problem.
+     */
+    suspend fun addRightAway(sheet: AddSheetState, source: TorrentSource, dir: File, engine: Engine, platform: AppPlatform) {
+        sheet.isAdding = true
+        when (val result = engine.add(source, dir, null)) {
+            is AddResult.Added -> {
+                toast.show(Format.addedRightAwayTitle(result.name), Format.addedRightAwayText(source is TorrentSource.Magnet, dir.absolutePath))
+                platform.ensureServiceRunning()
+                if (addSheet === sheet) {
+                    closeAdd()
+                }
+            }
+            is AddResult.AlreadyAdded -> {
+                toast.show(Format.ALREADY_ADDED_TITLE, result.name)
+                if (addSheet === sheet) {
+                    closeAdd()
+                }
+            }
+            is AddResult.Failed -> {
+                sheet.problem = result.message
+                sheet.rightAwayFailed = true
+            }
+        }
+        sheet.isAdding = false
     }
 
     private suspend fun addAll(files: List<TorrentSource.TorrentFile>, engine: Engine, platform: AppPlatform, settingsPath: String) {

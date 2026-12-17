@@ -437,6 +437,9 @@ object Format {
     /** "1 torrent selected", "3 torrents selected" */
     fun selectionLabel(count: Int): String = if (count == 1) "1 torrent selected" else "$count torrents selected"
 
+    /** "3 selected": the shorter label for the top bar of a phone, which also has four buttons. */
+    fun shortSelectionLabel(count: Int): String = "$count selected"
+
     // --- Magnet links ---------------------------------------------------------------------
 
     private val fullMagnet = Regex("""^magnet:\?(?:\S*&)?xt=urn:bt(?:ih|mh):[a-z0-9]{8,}""", RegexOption.IGNORE_CASE)
@@ -622,10 +625,10 @@ object Format {
 
     // --- Add, remove, pause and resume texts --------------------------------------------------
 
-    /** "Paste a link to start", "Select something", "Download 1 file, 702 MB", "Download 3 files, 6.1 GB" */
+    /** "Paste a link or choose files", "Tick at least one file", "Download 1 file, 702 MB", "Download 3 files, 6.1 GB" */
     fun addConfirmText(sourceReady: Boolean, selectedFiles: Int, selectedBytes: Long): String = when {
-        !sourceReady -> "Paste a link to start"
-        selectedFiles <= 0 -> "Select something"
+        !sourceReady -> "Paste a link or choose files"
+        selectedFiles <= 0 -> "Tick at least one file"
         selectedFiles == 1 -> "Download 1 file, ${size(selectedBytes)}"
         else -> "Download $selectedFiles files, ${size(selectedBytes)}"
     }
@@ -634,10 +637,19 @@ object Format {
     fun isAddConfirmEnabled(sourceReady: Boolean, selectedFiles: Int): Boolean = sourceReady && (selectedFiles > 0)
 
     /** For a magnet link whose file list has not arrived yet. */
-    const val ADD_ALL_FILES_TEXT = "Download all files"
+    const val ADD_ALL_FILES_TEXT = "Add now"
 
     /** "Torrent added", "3 torrents added" */
     fun addedToastTitle(count: Int): String = if (count == 1) "Torrent added" else "$count torrents added"
+
+    /** "Added Big Buck Bunny": the toast after a torrent was added without the Add torrent screen. */
+    fun addedRightAwayTitle(name: String): String = "Added $name"
+
+    /** "All files, to Download/sTorrent. It starts when the file list arrives." */
+    fun addedRightAwayText(waitsForFileList: Boolean, savePath: String): String =
+        "All files, to ${friendlyPath(savePath)}." + if (waitsForFileList) " It starts when the file list arrives." else ""
+
+    const val ALREADY_ADDED_TITLE = "This torrent is already in the list"
 
     /** "Saving to Download/sTorrent" */
     fun addedToastText(savePath: String): String = "Saving to ${friendlyPath(savePath)}"
@@ -663,13 +675,13 @@ object Format {
     /** "Remove this torrent?", "Remove 3 torrents?" */
     fun removeTitle(count: Int): String = if (count == 1) "Remove this torrent?" else "Remove $count torrents?"
 
-    /** "<name> leaves the list. The downloaded files stay on your disk." and the other three forms. */
+    /** "<name> leaves the list. The downloaded files stay on your phone." and the other three forms. */
     fun removeDescription(count: Int, firstName: String, deleteFiles: Boolean): String {
         val lead = if (count == 1) "$firstName leaves the list." else "They leave the list."
         val rest = if (deleteFiles) {
-            "The downloaded files are deleted from your disk. This cannot be undone."
+            "The downloaded files are deleted from your phone. This cannot be undone."
         } else {
-            "The downloaded files stay on your disk."
+            "The downloaded files stay on your phone."
         }
         return "$lead $rest"
     }
@@ -680,8 +692,8 @@ object Format {
     /** "Torrent removed", "3 torrents removed" */
     fun removedToastTitle(count: Int): String = if (count == 1) "Torrent removed" else "$count torrents removed"
 
-    /** "Files kept on disk", "Files deleted" */
-    fun removedToastText(filesDeleted: Boolean): String = if (filesDeleted) "Files deleted" else "Files kept on disk"
+    /** "Files kept on your phone", "Files deleted" */
+    fun removedToastText(filesDeleted: Boolean): String = if (filesDeleted) "Files deleted" else "Files kept on your phone"
 
     /** "3 paused" */
     fun pausedToastTitle(count: Int): String = "$count paused"
@@ -728,6 +740,24 @@ object Format {
     }
 
     /** "4 connected of 96" when the swarm is known to be larger than what is connected, else "4 connected". */
+    /** "12 of 48", or "12" when the total is not more. */
+    fun countOf(connected: Int, total: Int): String = if (total > connected) "$connected of $total" else "$connected"
+
+    /** "5.8 GB of 6.1 GB" */
+    fun ofText(part: String, whole: String): String = "$part of $whole"
+
+    /** "1 min ago", "40 s ago", "25 min ago", "1 hour ago", "3 hours ago", "2 days ago" for a time span in milliseconds. */
+    fun agoText(millis: Long): String {
+        val seconds = (millis / 1000).coerceAtLeast(0)
+        return when {
+            seconds < 60 -> "$seconds s ago"
+            seconds < 3600 -> "${seconds / 60} min ago"
+            seconds < 2 * 3600 -> "1 hour ago"
+            seconds < 2 * 86_400 -> "${seconds / 3600} hours ago"
+            else -> "${seconds / 86_400} days ago"
+        }
+    }
+
     fun swarmText(connected: Int, total: Int): String =
         if (total > connected) "$connected connected of $total" else "$connected connected"
 

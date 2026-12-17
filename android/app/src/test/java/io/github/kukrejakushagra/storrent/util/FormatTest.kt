@@ -254,6 +254,7 @@ class FormatTest {
 
         assertEquals("1 torrent selected", Format.selectionLabel(1))
         assertEquals("3 torrents selected", Format.selectionLabel(3))
+        assertEquals("3 selected", Format.shortSelectionLabel(3))
 
         val counts = Format.countStates(
             listOf(SimpleState.Downloading, SimpleState.Stalled, SimpleState.Seeding, SimpleState.Seeding, SimpleState.Error),
@@ -443,15 +444,15 @@ class FormatTest {
 
     @Test
     fun addTexts() {
-        assertEquals("Paste a link to start", Format.addConfirmText(false, 0, 0))
-        assertEquals("Paste a link to start", Format.addConfirmText(false, 3, gb))
-        assertEquals("Select something", Format.addConfirmText(true, 0, 0))
+        assertEquals("Paste a link or choose files", Format.addConfirmText(false, 0, 0))
+        assertEquals("Paste a link or choose files", Format.addConfirmText(false, 3, gb))
+        assertEquals("Tick at least one file", Format.addConfirmText(true, 0, 0))
         assertEquals("Download 1 file, 702 MB", Format.addConfirmText(true, 1, 702 * mb))
         assertEquals("Download 3 files, 6.1 GB", Format.addConfirmText(true, 3, (6.1 * gb).toLong()))
         assertFalse(Format.isAddConfirmEnabled(false, 3))
         assertFalse(Format.isAddConfirmEnabled(true, 0))
         assertTrue(Format.isAddConfirmEnabled(true, 1))
-        assertEquals("Download all files", Format.ADD_ALL_FILES_TEXT)
+        assertEquals("Add now", Format.ADD_ALL_FILES_TEXT)
         assertEquals("Torrent added", Format.addedToastTitle(1))
         assertEquals("3 torrents added", Format.addedToastTitle(3))
         assertEquals("Saving to Download/sTorrent", Format.addedToastText("/storage/emulated/0/Download/sTorrent"))
@@ -472,21 +473,21 @@ class FormatTest {
     fun removeTexts() {
         assertEquals("Remove this torrent?", Format.removeTitle(1))
         assertEquals("Remove 3 torrents?", Format.removeTitle(3))
-        assertEquals("debian.iso leaves the list. The downloaded files stay on your disk.", Format.removeDescription(1, "debian.iso", false))
+        assertEquals("debian.iso leaves the list. The downloaded files stay on your phone.", Format.removeDescription(1, "debian.iso", false))
         assertEquals(
-            "debian.iso leaves the list. The downloaded files are deleted from your disk. This cannot be undone.",
+            "debian.iso leaves the list. The downloaded files are deleted from your phone. This cannot be undone.",
             Format.removeDescription(1, "debian.iso", true),
         )
-        assertEquals("They leave the list. The downloaded files stay on your disk.", Format.removeDescription(3, "debian.iso", false))
+        assertEquals("They leave the list. The downloaded files stay on your phone.", Format.removeDescription(3, "debian.iso", false))
         assertEquals(
-            "They leave the list. The downloaded files are deleted from your disk. This cannot be undone.",
+            "They leave the list. The downloaded files are deleted from your phone. This cannot be undone.",
             Format.removeDescription(3, "debian.iso", true),
         )
         assertEquals("Remove", Format.removeConfirmText(false))
         assertEquals("Remove and delete files", Format.removeConfirmText(true))
         assertEquals("Torrent removed", Format.removedToastTitle(1))
         assertEquals("3 torrents removed", Format.removedToastTitle(3))
-        assertEquals("Files kept on disk", Format.removedToastText(false))
+        assertEquals("Files kept on your phone", Format.removedToastText(false))
         assertEquals("Files deleted", Format.removedToastText(true))
     }
 

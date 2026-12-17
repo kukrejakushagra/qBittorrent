@@ -112,7 +112,7 @@ fun RemoveDialog(count: Int, firstName: String, onDismiss: () -> Unit, onConfirm
             checked = deleteFiles,
             onCheckedChange = { deleteFiles = it },
             label = "Also delete the downloaded files",
-            hint = "Leave this off to keep the files on your disk.",
+            tip = "Leave this off to keep the files on your phone.",
         )
     }
 }
@@ -153,7 +153,7 @@ fun AddTrackersDialog(request: TrackersRequest, onDismiss: () -> Unit, onConfirm
                 checked = toAll,
                 onCheckedChange = { toAll = it },
                 label = "Add to every torrent",
-                hint = "Also added to each torrent you add later.",
+                tip = "Also added to each torrent you add later.",
             )
         }
     }

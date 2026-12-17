@@ -74,6 +74,12 @@ class AddSheetState(initialLink: String = "", initialFile: TorrentSource.Torrent
 
     var isAdding by mutableStateOf(false)
 
+    /**
+     * True when "Show the Add torrent screen" is off but adding right away failed: the sheet then shows, with the
+     * problem under the link.
+     */
+    var rightAwayFailed by mutableStateOf(false)
+
     /** The folder the one-folder view of the files shows, "" for the top. */
     var folder by mutableStateOf("")
 

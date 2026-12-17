@@ -60,10 +60,10 @@ import io.github.kukrejakushagra.storrent.util.Format
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
-// The "Speed, last minute" graph of the details, drawn like src/gui/minimal/speedchart.cpp:
-// a legend with an arrow icon and the value of each line, a scale with three grid lines, "1 min ago" and "now" under it,
+// The speed graph of the details, drawn like src/gui/minimal/speedchart.cpp: a legend with an arrow icon and the
+// value of each line (" avg" after it for the longer ranges), a scale with three grid lines, the start and "now" under it,
 // the download line in the brand colour with a soft fill and the upload line in the warning colour.
-// Touching the graph shows the values of that second.
+// Touching the graph shows the values of that point.
 
 /** The top of the scale: the smallest round speed that is not below the fastest sample. */
 fun niceMaximum(value: Long): Long {
@@ -84,14 +84,35 @@ fun niceMaximum(value: Long): Long {
     return 1024 * unit
 }
 
+/** The time spans of the speed graph. */
+enum class SpeedRange(val label: String) {
+    LastMinute("Last minute"),
+    LastHour("Last hour"),
+    SinceAdded("Since added"),
+}
+
+/**
+ * The speed graph. `samples` are oldest first. `average` true: the legend shows the average of all points with
+ * " avg" after it (Last hour, Since added); false: the newest point. `startLabel` is under the left end, for example
+ * "1 min ago", and `pointAgo` names a touched point by how many points it is before the newest.
+ */
 @Composable
-fun SpeedChart(samples: List<SpeedSample>, modifier: Modifier = Modifier, height: Dp = 140.dp) {
+fun SpeedChart(
+    samples: List<SpeedSample>,
+    modifier: Modifier = Modifier,
+    height: Dp = 140.dp,
+    average: Boolean = false,
+    startLabel: String = "1 min ago",
+    pointAgo: (Int) -> String = { if (it == 0) "now" else "$it s ago" },
+) {
     val colors = StorrentTheme.colors
     val small = StorrentTheme.type.small
     val measurer = rememberTextMeasurer()
     var touched by remember { mutableIntStateOf(-1) }
-    val last = samples.lastOrNull()
-    val description = "$DOWNLOAD_SPEED ${Format.speed(last?.downloadSpeed ?: 0)}, ${UPLOAD_SPEED.lowercase()} ${Format.speed(last?.uploadSpeed ?: 0)}"
+    val shown = legendValues(samples, average)
+    val what = if (average) "Average download and upload speed" else "Download and upload speed"
+    val description = "$what from $startLabel to now: ${DOWNLOAD_SPEED.lowercase()} ${Format.speed(shown.downloadSpeed)}, " +
+        "${UPLOAD_SPEED.lowercase()} ${Format.speed(shown.uploadSpeed)}"
     val downIcon = rememberVectorPainter(StorrentIcons.SpeedDown)
     val upIcon = rememberVectorPainter(StorrentIcons.SpeedUp)
 
@@ -99,7 +120,7 @@ fun SpeedChart(samples: List<SpeedSample>, modifier: Modifier = Modifier, height
         modifier
             .fillMaxWidth()
             .height(height)
-            .semantics { contentDescription = "Download and upload speed over the last minute. $description" }
+            .semantics { contentDescription = description }
             .pointerInput(samples.size) {
                 val left = scaleWidth(measurer, small) + SCALE_GAP.dp.toPx()
                 awaitEachGesture {
@@ -125,9 +146,19 @@ fun SpeedChart(samples: List<SpeedSample>, modifier: Modifier = Modifier, height
             grid = colors.border,
             background = colors.background,
         )
-        drawChart(samples, touched, measurer, small, palette, LegendIcons(downIcon, upIcon))
+        val labels = ChartLabels(startLabel, average, pointAgo)
+        drawChart(samples, touched, measurer, small, palette, LegendIcons(downIcon, upIcon), labels)
     }
 }
+
+/** The newest point, or the average of all points. */
+private fun legendValues(samples: List<SpeedSample>, average: Boolean): SpeedSample = when {
+    samples.isEmpty() -> SpeedSample(0, 0)
+    average -> SpeedSample(samples.sumOf { it.downloadSpeed } / samples.size, samples.sumOf { it.uploadSpeed } / samples.size)
+    else -> samples.last()
+}
+
+private class ChartLabels(val start: String, val average: Boolean, val pointAgo: (Int) -> String)
 
 private class LegendIcons(val download: Painter, val upload: Painter)
 
@@ -174,11 +205,13 @@ private fun DrawScope.drawChart(
     small: TextStyle,
     palette: ChartPalette,
     icons: LegendIcons,
+    labels: ChartLabels,
 ) {
     val hasTouch = touched in samples.indices
-    val shown = if (hasTouch) touched else samples.lastIndex
-    val downloadValue = samples.getOrNull(shown)?.downloadSpeed ?: 0
-    val uploadValue = samples.getOrNull(shown)?.uploadSpeed ?: 0
+    val shownSample = if (hasTouch) samples[touched] else legendValues(samples, labels.average)
+    val downloadValue = shownSample.downloadSpeed
+    val uploadValue = shownSample.uploadSpeed
+    val showAverage = labels.average && !hasTouch
     val legendHeight = LEGEND_HEIGHT.dp.toPx()
     val valueStyle = small.copy(fontWeight = FontWeight.SemiBold)
 
@@ -192,13 +225,18 @@ private fun DrawScope.drawChart(
         x += iconSize + 4.dp.toPx()
         val valueLayout = measurer.measure(Format.speed(value), valueStyle.copy(color = palette.text))
         drawText(valueLayout, topLeft = Offset(x, (legendHeight - valueLayout.size.height) / 2))
-        x += valueLayout.size.width + 16.dp.toPx()
+        x += valueLayout.size.width
+        if (showAverage) {
+            val avgLayout = measurer.measure(" avg", small.copy(color = palette.muted))
+            drawText(avgLayout, topLeft = Offset(x, (legendHeight - avgLayout.size.height) / 2))
+            x += avgLayout.size.width
+        }
+        x += 16.dp.toPx()
     }
     legendItem(icons.download, palette.download, downloadValue)
     legendItem(icons.upload, palette.upload, uploadValue)
     if (hasTouch) {
-        val secondsAgo = samples.lastIndex - touched
-        val whenText = if (secondsAgo == 0) "now" else "$secondsAgo s ago"
+        val whenText = labels.pointAgo(samples.lastIndex - touched)
         val layout = measurer.measure(whenText, small.copy(color = palette.muted))
         if (x + layout.size.width <= size.width) {
             drawText(layout, topLeft = Offset(size.width - layout.size.width, (legendHeight - layout.size.height) / 2))
@@ -219,7 +257,7 @@ private fun DrawScope.drawChart(
 
     // time axis
     val axisTop = plot.bottom + AXIS_GAP.dp.toPx()
-    val start = measurer.measure("1 min ago", small.copy(color = palette.muted))
+    val start = measurer.measure(labels.start, small.copy(color = palette.muted))
     drawText(start, topLeft = Offset(plot.left, axisTop))
     val end = measurer.measure("now", small.copy(color = palette.muted))
     drawText(end, topLeft = Offset(plot.right - end.size.width, axisTop))

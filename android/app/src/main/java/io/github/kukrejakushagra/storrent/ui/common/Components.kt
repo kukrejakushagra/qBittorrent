@@ -55,6 +55,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -281,9 +283,19 @@ fun Badge(text: String, tone: ProgressTone, modifier: Modifier = Modifier) {
     )
 }
 
-/** A row of choices where one is selected, for example the theme "System, Light, Dark, Sepia". */
+/**
+ * A row of choices where one is selected, for example the theme "System, Light, Dark, Sepia".
+ * `compact` makes it lower and only as wide as its words, for a control beside a label.
+ */
 @Composable
-fun <T> SegmentedControl(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+fun <T> SegmentedControl(
+    options: List<T>,
+    selected: T,
+    label: (T) -> String,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
     val colors = StorrentTheme.colors
     Row(
         modifier
@@ -296,12 +308,14 @@ fun <T> SegmentedControl(options: List<T>, selected: T, label: (T) -> String, on
             val isSelected = option == selected
             Box(
                 Modifier
-                    .weight(1f)
-                    .heightIn(min = 36.dp)
+                    .then(if (compact) Modifier else Modifier.weight(1f))
+                    .heightIn(min = if (compact) 30.dp else 36.dp)
                     .clip(CircleShape)
                     .background(if (isSelected) colors.background else Color.Transparent)
                     .then(if (isSelected) Modifier.border(1.dp, colors.border, CircleShape) else Modifier)
-                    .clickable(role = Role.RadioButton) { onSelect(option) },
+                    .semantics { this.selected = isSelected }
+                    .clickable(role = Role.RadioButton) { onSelect(option) }
+                    .then(if (compact) Modifier.padding(horizontal = 10.dp) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

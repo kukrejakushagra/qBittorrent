@@ -18,6 +18,8 @@
     <string name="settings_folder_phone">Phone storage</string>
     <string name="settings_wifi">Wi-Fi only</string>
     <string name="settings_wifi_hint">Pauses on mobile data and on metered Wi-Fi.</string>
+    <string name="settings_show_add">Show the Add torrent screen</string>
+    <string name="settings_show_add_hint">When this is off, links and .torrent files are added right away, with all files, to the download folder.</string>
     <string name="settings_connections">Connections, all torrents</string>
     <string name="settings_connections_hint">The most peers sTorrent talks to at once.</string>
     <string name="settings_per_torrent">Connections per torrent</string>
@@ -27,17 +29,17 @@
     <string name="settings_finish">When downloads finish</string>
     <string name="settings_finish_keep">Keep seeding</string>
     <string name="settings_finish_stop">Stop sTorrent</string>
-    <string name="settings_finish_keep_hint">sTorrent keeps sharing what it downloaded.</string>
-    <string name="settings_finish_stop_hint">sTorrent stops when nothing is downloading.</string>
+    <string name="settings_finish_hint">Keep seeding shares what you downloaded with other people. Stop sTorrent stops it when nothing is downloading.</string>
     <string name="settings_files_access">All files access</string>
     <string name="settings_files_access_hint">Lets sTorrent save anywhere and share files without copying them.</string>
     <string name="settings_files_access_allow">Allow</string>
     <string name="settings_files_access_allowed">Allowed</string>
+    <string name="settings_files_access_not_allowed">Not allowed</string>
     <string name="settings_battery">Run with the screen off</string>
-    <string name="settings_battery_hint">Android may slow sTorrent down to save battery.</string>
-    <string name="settings_battery_open">Open battery settings</string>
+    <string name="settings_battery_hint">Android may slow sTorrent down to save battery. Opens the Android battery settings.</string>
+    <string name="settings_battery_open">Battery</string>
     <string name="settings_about">About sTorrent</string>
-    <string name="settings_about_hint">Version, engine and licences</string>
+    <string name="settings_about_hint">Version %1$s</string>
     <string name="settings_no_app_title">Android has no screen for this</string>
     <string name="settings_no_app_text">Open the system Settings app and find sTorrent under Apps.</string>
 

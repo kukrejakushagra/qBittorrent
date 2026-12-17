@@ -20,6 +20,7 @@
 package io.github.kukrejakushagra.storrent.ui.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,21 +31,24 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,6 +57,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -61,6 +66,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import io.github.kukrejakushagra.storrent.ui.common.InfoTip
 import io.github.kukrejakushagra.storrent.ui.common.RoundIconButton
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
@@ -141,39 +147,43 @@ internal fun ScreenText(text: String, modifier: Modifier = Modifier) {
 }
 
 /**
- * One setting: a label and a hint on the left and a control on the right, or the control under them
- * when it needs the whole width (`wideControl`).
+ * One setting on one line: the label on the left and the control on the right, as in the prototype.
+ * `tip` is a longer explanation behind an (i) after the label. `hint` shows under the label and is only for
+ * text that tells the current state, for example the folder and its free space, or a typing mistake.
  */
 @Composable
 internal fun SettingRow(
     label: String,
-    hint: String,
     modifier: Modifier = Modifier,
+    hint: String = "",
+    tip: String = "",
     hintIsWarning: Boolean = false,
-    wideControl: (@Composable () -> Unit)? = null,
     control: (@Composable () -> Unit)? = null,
 ) {
     val colors = StorrentTheme.colors
-    Column(
+    Row(
         modifier
             .fillMaxWidth()
-            .padding(vertical = Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm),
+            .heightIn(min = 56.dp)
+            .padding(vertical = Spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(label, style = StorrentTheme.type.bodyMedium, color = colors.foreground)
-                if (hint.isNotEmpty()) {
-                    Text(hint, style = StorrentTheme.type.small, color = if (hintIsWarning) colors.warning else colors.mutedForeground)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(label, style = StorrentTheme.type.bodyMedium, color = colors.foreground, modifier = Modifier.weight(1f, fill = false))
+                if (tip.isNotEmpty()) {
+                    InfoTip(label, tip)
                 }
             }
-            if (control != null) {
-                Box(Modifier.padding(start = Spacing.md)) {
-                    control()
-                }
+            if (hint.isNotEmpty()) {
+                Text(hint, style = StorrentTheme.type.small, color = if (hintIsWarning) colors.warning else colors.mutedForeground)
             }
         }
-        wideControl?.invoke()
+        if (control != null) {
+            Box(Modifier.padding(start = Spacing.md)) {
+                control()
+            }
+        }
     }
 }
 
@@ -197,19 +207,28 @@ internal fun NumberField(
 ) {
     val colors = StorrentTheme.colors
     val focusManager = LocalFocusManager.current
-    var text by remember(value) { mutableStateOf(value.toString()) }
+    val field = rememberTextFieldState(value.toString())
     var hadFocus by remember { mutableStateOf(false) }
-    val latestText by rememberUpdatedState(text)
+    var focused by remember { mutableStateOf(false) }
     val latestValue by rememberUpdatedState(value)
     val latestCommit by rememberUpdatedState(onCommit)
+    val maxDigits = range.last.toString().length + 1
+
+    // A new value from elsewhere replaces the text, as long as the owner is not typing.
+    LaunchedEffect(value) {
+        if (!focused && field.text.toString() != value.toString()) {
+            field.setTextAndPlaceCursorAtEnd(value.toString())
+        }
+    }
 
     fun commit() {
-        if (latestText == latestValue.toString()) {
+        val typed = field.text.toString()
+        if (typed == latestValue.toString()) {
             return
         }
-        val number = latestText.toIntOrNull()?.takeIf { it in range }
+        val number = typed.toIntOrNull()?.takeIf { it in range }
         if (number == null) {
-            text = latestValue.toString()
+            field.setTextAndPlaceCursorAtEnd(latestValue.toString())
         }
         latestCommit(number)
     }
@@ -218,30 +237,43 @@ internal fun NumberField(
         onDispose { commit() }
     }
 
-    OutlinedTextField(
-        value = text,
-        onValueChange = { typed -> text = typed.filter { it.isDigit() }.take(range.last.toString().length + 1) },
-        singleLine = true,
+    // A small pill, as wide as four digits, so it fits on the line of its label.
+    BasicTextField(
+        state = field,
+        inputTransformation = {
+            val digits = asCharSequence().filter { it.isDigit() }.take(maxDigits)
+            if (!digits.contentEquals(asCharSequence())) {
+                replace(0, length, digits)
+            }
+        },
+        lineLimits = TextFieldLineLimits.SingleLine,
         textStyle = StorrentTheme.type.body.copy(textAlign = TextAlign.End, color = colors.foreground),
+        cursorBrush = SolidColor(colors.foreground),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = {
+        onKeyboardAction = {
             commit()
             focusManager.clearFocus()
-        }),
-        shape = CircleShape,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = colors.ring,
-            unfocusedBorderColor = colors.border,
-            cursorColor = colors.foreground,
-        ),
+        },
         modifier = modifier
-            .width(104.dp)
+            .width(80.dp)
             .semantics { contentDescription = description }
             .onFocusChanged { state ->
                 if (hadFocus && !state.isFocused) {
                     commit()
                 }
                 hadFocus = state.isFocused
+                focused = state.isFocused
             },
+        decorator = { inner ->
+            Box(
+                Modifier
+                    .heightIn(min = 36.dp)
+                    .border(1.dp, if (focused) colors.ring else colors.border, CircleShape)
+                    .padding(horizontal = Spacing.md),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                inner()
+            }
+        },
     )
 }

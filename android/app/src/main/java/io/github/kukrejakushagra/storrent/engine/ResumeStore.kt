@@ -25,7 +25,7 @@ import java.io.IOException
 /**
  * What the engine keeps between runs, in one folder (filesDir/engine on the phone):
  * "<id>.resume" (libtorrent resume data with the info dictionary), "<id>.torrent" (the .torrent file when
- * sTorrent has it), "shared.txt" (ids of torrents made by Share) and "session.dat" (DHT state).
+ * sTorrent has it), "<id>.speed" (the speed history, see SpeedHistory.kt), "shared.txt" (ids of torrents made by Share) and "session.dat" (DHT state).
  * Plain file operations only, so it has unit tests without the native library.
  */
 class ResumeStore(val dir: File) {
@@ -38,6 +38,8 @@ class ResumeStore(val dir: File) {
     fun resumeFile(id: String) = File(dir, "$id$RESUME_SUFFIX")
 
     fun torrentFile(id: String) = File(dir, "$id$TORRENT_SUFFIX")
+
+    fun speedFile(id: String) = File(dir, "$id$SPEED_SUFFIX")
 
     /** Ids of all saved torrents. */
     fun savedIds(): List<String> = dir.listFiles().orEmpty()
@@ -53,6 +55,10 @@ class ResumeStore(val dir: File) {
     fun readTorrent(id: String): ByteArray? = readOrNull(torrentFile(id))
 
     fun writeTorrent(id: String, data: ByteArray) = writeAtomically(torrentFile(id), data)
+
+    fun readSpeed(id: String): TorrentSpeedHistory? = readOrNull(speedFile(id))?.let { TorrentSpeedHistory.decode(it) }
+
+    fun writeSpeed(id: String, data: ByteArray) = writeAtomically(speedFile(id), data)
 
     fun readSession(): ByteArray? = readOrNull(sessionFile)
 
@@ -72,6 +78,7 @@ class ResumeStore(val dir: File) {
     fun forget(id: String) {
         resumeFile(id).delete()
         torrentFile(id).delete()
+        speedFile(id).delete()
         val shared = sharedIds()
         if (id in shared) {
             writeSharedIds(shared - id)
@@ -102,6 +109,7 @@ class ResumeStore(val dir: File) {
     companion object {
         private const val RESUME_SUFFIX = ".resume"
         private const val TORRENT_SUFFIX = ".torrent"
+        private const val SPEED_SUFFIX = ".speed"
 
         /** A v1 (40 characters) or v2 (64 characters) info-hash in lower-case hex. */
         fun isValidId(id: String): Boolean =

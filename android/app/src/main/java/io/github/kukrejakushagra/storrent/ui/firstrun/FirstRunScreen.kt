@@ -120,7 +120,7 @@ fun FirstRunScreen(onDone: () -> Unit) {
             RowDivider()
             SettingRow(
                 label = stringResource(R.string.settings_wifi),
-                hint = stringResource(R.string.settings_wifi_hint),
+                tip = stringResource(R.string.settings_wifi_hint),
                 control = {
                     StorrentSwitch(
                         checked = settings.wifiOnly,

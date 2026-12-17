@@ -22,6 +22,7 @@ package io.github.kukrejakushagra.storrent.ui.main
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -74,9 +75,10 @@ import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
 /**
  * Draws the floating button over the list. `extended` shows the label "Add or share" (used while the list is
  * empty, where the button is the only call to action). `visible` is false while torrents are selected.
+ * `small` makes it smaller while the list scrolls down, so it covers less of the cards.
  */
 @Composable
-fun BoxScope.AddShareButton(state: AppState, extended: Boolean, visible: Boolean) {
+fun BoxScope.AddShareButton(state: AppState, extended: Boolean, visible: Boolean, small: Boolean = false) {
     val platform = LocalPlatform.current
     var open by rememberSaveable { mutableStateOf(false) }
     val isOpen = open && visible
@@ -123,13 +125,14 @@ fun BoxScope.AddShareButton(state: AppState, extended: Boolean, visible: Boolean
                 }
             }
         }
-        MainFab(extended = extended && !isOpen, isOpen = isOpen, onClick = { open = !open })
+        MainFab(extended = extended && !isOpen, isOpen = isOpen, small = small && !isOpen, onClick = { open = !open })
     }
 }
 
 @Composable
-private fun MainFab(extended: Boolean, isOpen: Boolean, onClick: () -> Unit) {
+private fun MainFab(extended: Boolean, isOpen: Boolean, small: Boolean, onClick: () -> Unit) {
     val colors = StorrentTheme.colors
+    val size by animateDpAsState(if (small) 44.dp else 56.dp, label = "fab size")
     Surface(
         onClick = onClick,
         shape = CircleShape,
@@ -138,18 +141,23 @@ private fun MainFab(extended: Boolean, isOpen: Boolean, onClick: () -> Unit) {
         // Flat, without a shadow, as in the prototype.
         shadowElevation = 0.dp,
         modifier = Modifier
-            .heightIn(min = 56.dp)
+            .heightIn(min = size)
             .semantics { contentDescription = if (isOpen) "Close" else "Add or share" }
             .testTag("fab"),
     ) {
         Row(
             Modifier
-                .height(56.dp)
-                .padding(horizontal = if (extended) 20.dp else 16.dp),
+                .height(size)
+                .then(if (extended) Modifier.padding(horizontal = 20.dp) else Modifier.width(size)),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
             Crossfade(targetState = isOpen, label = "fab icon") { showClose ->
-                Icon(if (showClose) StorrentIcons.Close else StorrentIcons.Add, contentDescription = null, modifier = Modifier.size(24.dp))
+                Icon(
+                    if (showClose) StorrentIcons.Close else StorrentIcons.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(if (small) 20.dp else 24.dp),
+                )
             }
             if (extended) {
                 Spacer(Modifier.width(Spacing.sm))

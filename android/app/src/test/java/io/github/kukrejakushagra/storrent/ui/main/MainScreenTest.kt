@@ -108,7 +108,7 @@ class MainScreenTest {
         compose.onNode(hasContentDescription("Search or paste a magnet link")).performTextInput("zzz")
         compose.waitForIdle()
         compose.onNodeWithText("Nothing matches").assertExists()
-        compose.onNodeWithText("Clear search and filters").performClick()
+        compose.onNodeWithText("Show all torrents").performClick()
         compose.waitForIdle()
         assertEquals("", state.list.query)
         card(DemoIds.ubuntu).assertExists()
@@ -141,10 +141,10 @@ class MainScreenTest {
         val state = compose.showApp()
         card(DemoIds.ubuntu).performTouchInput { longClick() }
         compose.waitForIdle()
-        compose.onNodeWithText("1 torrent selected").assertExists()
+        compose.onNodeWithText("1 selected").assertExists()
         card(DemoIds.bunny).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("2 torrents selected").assertExists()
+        compose.onNodeWithText("2 selected").assertExists()
 
         compose.onNode(inSelectionBar("Pause")).performClick()
         compose.waitForIdle()
@@ -153,11 +153,16 @@ class MainScreenTest {
         assertEquals(SimpleState.Paused, states[DemoIds.bunny])
         assertEquals(SimpleState.Stalled, states[DemoIds.sintel])
 
+        // "Select all" takes every torrent the list shows.
+        compose.onNode(inSelectionBar("Select all")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("6 selected").assertExists()
+
         // back clears the selection
         assertTrue(state.back())
         compose.waitForIdle()
         assertTrue(state.list.selection.isEmpty())
-        compose.onNodeWithText("2 torrents selected").assertDoesNotExist()
+        compose.onNodeWithText("6 selected").assertDoesNotExist()
     }
 
     @Test
@@ -169,7 +174,7 @@ class MainScreenTest {
         compose.onNodeWithText("Remove").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Remove this torrent?").assertExists()
-        compose.onNodeWithText("Debian 13 netinst leaves the list. The downloaded files stay on your disk.").assertExists()
+        compose.onNodeWithText("Debian 13 netinst leaves the list. The downloaded files stay on your phone.").assertExists()
         compose.onNode(hasText("Remove") and hasClickAction()).performClick()
         compose.waitForIdle()
         assertEquals(listOf(DemoIds.debian) to false, engine.lastRemove)
@@ -189,7 +194,7 @@ class MainScreenTest {
         compose.onNodeWithText("Remove 2 torrents?").assertExists()
         compose.onNodeWithText("Also delete the downloaded files").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("They leave the list. The downloaded files are deleted from your disk. This cannot be undone.").assertExists()
+        compose.onNodeWithText("They leave the list. The downloaded files are deleted from your phone. This cannot be undone.").assertExists()
         compose.onNodeWithText("Remove and delete files").performClick()
         compose.waitForIdle()
         val (ids, deleteFiles) = checkNotNull(engine.lastRemove)
@@ -321,13 +326,13 @@ class MainScreenTest {
     fun sortMenuChangesTheFieldAndTheOrder() {
         installFakes()
         val state = compose.showApp()
-        compose.onNode(hasText("Date added") and hasClickAction()).performClick()
+        compose.onNode(hasContentDescription("Sort: Date added, newest first")).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Name").performClick()
         compose.waitForIdle()
         assertEquals(SortField.Name, state.list.sortField)
         assertEquals(SortOrder.Ascending, state.list.sortOrder)
-        compose.onNode(hasText("Name") and hasClickAction()).performClick()
+        compose.onNode(hasContentDescription("Sort: Name, a to z")).performClick()
         compose.waitForIdle()
         compose.onNode(hasText("Z to A") and hasClickAction()).performClick()
         compose.waitForIdle()

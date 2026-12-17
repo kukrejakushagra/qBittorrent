@@ -221,12 +221,13 @@ class EngineMappingTest {
     @Test
     fun speedHistoryKeepsTheLastMinute() {
         val history = SpeedHistory()
-        repeat(75) { history.add("a", SpeedSample(it.toLong(), 0)) }
-        val samples = history.samplesOf("a")
+        val start = 1_797_415_200_000L
+        repeat(75) { history.add("a", SpeedSample(it.toLong(), 0), start + it * 1000L) }
+        val samples = history.graphsOf("a", start + 74_000L).lastMinute
         assertEquals(60, samples.size)
         assertEquals(15L, samples.first().downloadSpeed)
         assertEquals(74L, samples.last().downloadSpeed)
         history.retainOnly(setOf("b"))
-        assertTrue(history.samplesOf("a").isEmpty())
+        assertTrue(history.graphsOf("a", start + 74_000L).lastMinute.isEmpty())
     }
 }

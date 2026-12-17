@@ -20,7 +20,6 @@
 package io.github.kukrejakushagra.storrent.ui.common
 
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -58,6 +58,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.ui.theme.Radius
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
@@ -104,6 +106,8 @@ fun PillTextField(
     isError: Boolean = false,
     keyboardType: KeyboardType = KeyboardType.Text,
     imeAction: ImeAction = ImeAction.Done,
+    placeholder: String = label,
+    minHeight: Dp = 48.dp,
 ) {
     val colors = StorrentTheme.colors
     BasicTextField(
@@ -118,9 +122,9 @@ fun PillTextField(
         decorator = { inner ->
             Row(
                 Modifier
-                    .heightIn(min = 48.dp)
+                    .heightIn(min = minHeight)
                     .border(1.dp, if (isError) colors.destructive else colors.border, CircleShape)
-                    .padding(start = Spacing.lg, end = if (onClear != null && value.isNotEmpty()) Spacing.xs else Spacing.lg),
+                    .padding(start = if (minHeight < 48.dp) Spacing.md else Spacing.lg, end = if (onClear != null && value.isNotEmpty()) Spacing.xs else Spacing.lg),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (leadingIcon != null) {
@@ -129,7 +133,7 @@ fun PillTextField(
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                     if (value.isEmpty()) {
-                        Text(label, style = StorrentTheme.type.body, color = colors.mutedForeground, maxLines = 1)
+                        Text(placeholder, style = StorrentTheme.type.body, color = colors.mutedForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     inner()
                 }
@@ -217,19 +221,36 @@ fun StorrentTriStateCheckbox(state: ToggleableState, onClick: (() -> Unit)?, mod
     )
 }
 
-/** A check box with a label and an optional hint under it. The whole row toggles it. */
+/**
+ * A check box with a label, an optional hint under it and an optional help text behind an (i) after the label.
+ * The whole row toggles it.
+ */
 @Composable
-fun CheckboxRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit, label: String, modifier: Modifier = Modifier, hint: String? = null) {
+fun CheckboxRow(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    hint: String? = null,
+    tip: String? = null,
+) {
     Row(
         modifier
             .fillMaxWidth()
-            .clickable(role = Role.Checkbox) { onCheckedChange(!checked) },
+            .toggleable(value = checked, role = Role.Checkbox, onValueChange = onCheckedChange),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
         StorrentCheckbox(checked = checked, onCheckedChange = null, modifier = Modifier.size(48.dp))
         Column(Modifier.weight(1f).padding(vertical = Spacing.xs)) {
-            Text(label, style = StorrentTheme.type.body, color = StorrentTheme.colors.foreground)
+            if (tip.isNullOrEmpty()) {
+                Text(label, style = StorrentTheme.type.body, color = StorrentTheme.colors.foreground)
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(label, style = StorrentTheme.type.body, color = StorrentTheme.colors.foreground, modifier = Modifier.weight(1f, fill = false))
+                    InfoTip(label, tip)
+                }
+            }
             if (!hint.isNullOrEmpty()) {
                 Text(hint, style = StorrentTheme.type.small, color = StorrentTheme.colors.mutedForeground)
             }

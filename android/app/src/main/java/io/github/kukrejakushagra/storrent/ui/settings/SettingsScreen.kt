@@ -21,29 +21,24 @@ package io.github.kukrejakushagra.storrent.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.AppGraph
+import io.github.kukrejakushagra.storrent.BuildConfig
 import io.github.kukrejakushagra.storrent.R
 import io.github.kukrejakushagra.storrent.ThemeChoice
 import io.github.kukrejakushagra.storrent.WhenFinished
@@ -53,10 +48,12 @@ import io.github.kukrejakushagra.storrent.ui.common.PillButton
 import io.github.kukrejakushagra.storrent.ui.common.PillStyle
 import io.github.kukrejakushagra.storrent.ui.common.SegmentedControl
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
-import io.github.kukrejakushagra.storrent.ui.theme.Spacing
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
 
-/** Settings: theme, download folder, Wi-Fi only, two connection limits, when downloads finish, about. */
+/**
+ * Settings: theme, download folder, Wi-Fi only, the Add torrent screen, two connection limits, when downloads finish,
+ * Android access, about. Each setting is one line; longer explanations are behind an (i).
+ */
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
     val store = AppGraph.settings
@@ -85,15 +82,15 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
         )
         SettingRow(
             label = stringResource(R.string.settings_theme),
-            hint = stringResource(R.string.settings_theme_hint),
-            wideControl = {
+            tip = stringResource(R.string.settings_theme_hint),
+            control = {
                 // The root theme follows the settings, so the new theme shows at once.
                 SegmentedControl(
                     options = ThemeChoice.entries,
                     selected = settings.theme,
                     label = { themeLabels.getValue(it) },
                     onSelect = { choice -> store.update { it.copy(theme = choice) } },
-                    modifier = Modifier.fillMaxWidth(),
+                    compact = true,
                 )
             },
         )
@@ -107,7 +104,7 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
 
         SettingRow(
             label = stringResource(R.string.settings_wifi),
-            hint = stringResource(R.string.settings_wifi_hint),
+            tip = stringResource(R.string.settings_wifi_hint),
             control = {
                 StorrentSwitch(
                     checked = settings.wifiOnly,
@@ -119,8 +116,22 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
         RowDivider()
 
         SettingRow(
+            label = stringResource(R.string.settings_show_add),
+            tip = stringResource(R.string.settings_show_add_hint),
+            control = {
+                StorrentSwitch(
+                    checked = settings.showAddScreen,
+                    onCheckedChange = { checked -> store.update { it.copy(showAddScreen = checked) } },
+                    description = stringResource(R.string.settings_show_add),
+                )
+            },
+        )
+        RowDivider()
+
+        SettingRow(
             label = stringResource(R.string.settings_connections),
-            hint = stringResource(if (connectionsInvalid) R.string.settings_number_range else R.string.settings_connections_hint),
+            tip = stringResource(R.string.settings_connections_hint),
+            hint = if (connectionsInvalid) stringResource(R.string.settings_number_range) else "",
             hintIsWarning = connectionsInvalid,
             control = {
                 NumberField(
@@ -145,10 +156,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
         val perTorrentHint = when {
             perTorrentInvalid -> stringResource(R.string.settings_number_range)
             lowered != null -> stringResource(R.string.settings_per_torrent_lowered, lowered)
-            else -> stringResource(R.string.settings_per_torrent_hint)
+            else -> ""
         }
         SettingRow(
             label = stringResource(R.string.settings_per_torrent),
+            tip = stringResource(R.string.settings_per_torrent_hint),
             hint = perTorrentHint,
             hintIsWarning = perTorrentInvalid,
             control = {
@@ -174,16 +186,14 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
         )
         SettingRow(
             label = stringResource(R.string.settings_finish),
-            hint = stringResource(
-                if (settings.whenFinished == WhenFinished.KeepSeeding) R.string.settings_finish_keep_hint else R.string.settings_finish_stop_hint,
-            ),
-            wideControl = {
+            tip = stringResource(R.string.settings_finish_hint),
+            control = {
                 SegmentedControl(
                     options = WhenFinished.entries,
                     selected = settings.whenFinished,
                     label = { finishLabels.getValue(it) },
                     onSelect = { choice -> store.update { it.copy(whenFinished = choice) } },
-                    modifier = Modifier.fillMaxWidth(),
+                    compact = true,
                 )
             },
         )
@@ -191,13 +201,11 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
 
         SettingRow(
             label = stringResource(R.string.settings_files_access),
-            hint = stringResource(R.string.settings_files_access_hint),
+            tip = stringResource(R.string.settings_files_access_hint),
+            hint = stringResource(if (hasAllFilesAccess) R.string.settings_files_access_allowed else R.string.settings_files_access_not_allowed),
             control = {
                 if (hasAllFilesAccess) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
-                        Icon(StorrentIcons.Check, contentDescription = null, tint = StorrentTheme.colors.success, modifier = Modifier.size(16.dp))
-                        Text(stringResource(R.string.settings_files_access_allowed), style = StorrentTheme.type.small, color = StorrentTheme.colors.success)
-                    }
+                    Icon(StorrentIcons.Check, contentDescription = null, tint = StorrentTheme.colors.success, modifier = Modifier.size(20.dp))
                 } else {
                     PillButton(
                         text = stringResource(R.string.settings_files_access_allow),
@@ -212,8 +220,8 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
 
         SettingRow(
             label = stringResource(R.string.settings_battery),
-            hint = stringResource(R.string.settings_battery_hint),
-            wideControl = {
+            tip = stringResource(R.string.settings_battery_hint),
+            control = {
                 PillButton(
                     text = stringResource(R.string.settings_battery_open),
                     onClick = { noSettingsApp = !system.openBatterySettings() },
@@ -233,16 +241,14 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
 
         SettingRow(
             label = stringResource(R.string.settings_about),
-            hint = stringResource(R.string.settings_about_hint),
+            hint = stringResource(R.string.settings_about_hint, BuildConfig.VERSION_NAME),
             modifier = Modifier.clickable(role = Role.Button, onClick = onOpenAbout),
             control = {
                 Icon(
-                    StorrentIcons.ChevronDown,
+                    StorrentIcons.ChevronRight,
                     contentDescription = null,
                     tint = StorrentTheme.colors.mutedForeground,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .rotate(-90f),
+                    modifier = Modifier.size(20.dp),
                 )
             },
         )

@@ -96,6 +96,7 @@ object StorrentIcons {
     val Send = lineIcon("Send", "M20.5 3.5L10 14", "M20.5 3.5l-6.5 17-4-6.5-6.5-4z")
     val Exit = lineIcon("Exit", "M12 3.5V11", "M7 6.2a7.5 7.5 0 1 0 10 0")
     val Info = lineIcon("Info", "M12 3.5a8.5 8.5 0 1 0 0 17a8.5 8.5 0 1 0 0-17z", "M12 11v5", "M12 8h.01")
+    val SelectAll = lineIcon("SelectAll", "M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z", "M8 12l3 3 5-6")
 
     // The sort menu: one icon per sort field and one per order.
     val Calendar = lineIcon("Calendar", "M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M16 2v4", "M8 2v4", "M3 10h18")

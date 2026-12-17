@@ -114,7 +114,7 @@ class SettingsScreenTest {
         numberField("Connections per torrent").performImeAction()
         compose.waitForIdle()
         assertEquals(80, harness.store.settings.value.maxConnectionsPerTorrent)
-        compose.onNodeWithText("The most peers for a single torrent.").assertExists()
+        compose.onNodeWithText("Lowered to", substring = true).assertDoesNotExist()
     }
 
     @Test
@@ -135,7 +135,7 @@ class SettingsScreenTest {
         show(harness)
         compose.onNodeWithText("Stop sTorrent").performScrollTo().performClick()
         assertEquals(WhenFinished.StopApp, harness.store.settings.value.whenFinished)
-        compose.onNodeWithText("sTorrent stops when nothing is downloading.").assertExists()
+        compose.onNode(hasContentDescription("Stop sTorrent stops it when nothing is downloading.", substring = true)).assertExists()
     }
 
     @Test
@@ -169,7 +169,7 @@ class SettingsScreenTest {
         show(harness)
         compose.onNodeWithText("Allow").performScrollTo().performClick()
         assertEquals(1, harness.system.allFilesAccessOpened)
-        compose.onNodeWithText("Open battery settings").performScrollTo().performClick()
+        compose.onNodeWithText("Battery").performScrollTo().performClick()
         assertEquals(1, harness.system.batteryOpened)
     }
 
@@ -179,7 +179,31 @@ class SettingsScreenTest {
         harness.system.allFilesAccess = true
         show(harness)
         compose.onNodeWithText("Allowed").assertExists()
+        compose.onNodeWithText("Not allowed").assertDoesNotExist()
         compose.onNodeWithText("Allow").assertDoesNotExist()
+    }
+
+    @Test
+    fun theAddTorrentScreenCanBeSkipped() {
+        val harness = ScreenHarness()
+        show(harness)
+        val switch = compose.onNode(isToggleable() and hasContentDescription("Show the Add torrent screen"))
+        switch.performScrollTo().assertIsOn()
+        switch.performClick()
+        switch.assertIsOff()
+        assertFalse(harness.store.settings.value.showAddScreen)
+    }
+
+    @Test
+    fun longExplanationsAreBehindTheInfoIcon() {
+        val harness = ScreenHarness()
+        show(harness)
+        compose.onNodeWithText("Pauses on mobile data and on metered Wi-Fi.").assertDoesNotExist()
+        compose.onNode(hasContentDescription("About \u201cWi-Fi only\u201d: Pauses on mobile data and on metered Wi-Fi.")).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Pauses on mobile data and on metered Wi-Fi.").assertExists()
+        compose.onNodeWithText("Not allowed").assertExists()
+        compose.onNodeWithText("Version", substring = true).assertExists()
     }
 
     @Test

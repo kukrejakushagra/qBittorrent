@@ -22,6 +22,8 @@ package io.github.kukrejakushagra.storrent.ui.add
 import android.app.Application
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -29,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.kukrejakushagra.storrent.AppGraph
 import io.github.kukrejakushagra.storrent.engine.FakeEngine
 import io.github.kukrejakushagra.storrent.engine.InspectResult
 import io.github.kukrejakushagra.storrent.engine.SimpleState
@@ -39,6 +42,7 @@ import io.github.kukrejakushagra.storrent.ui.main.installFakes
 import io.github.kukrejakushagra.storrent.ui.main.showApp
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -65,7 +69,7 @@ class AddSheetTest {
         compose.onNode(hasTestTag("fab:add")).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Paste a magnet link or choose .torrent files.").assertExists()
-        compose.onNodeWithText("Paste a link to start").assertIsNotEnabled()
+        compose.onNodeWithText("Paste a link or choose files").assertIsNotEnabled()
 
         compose.onNode(hasContentDescription("Paste a magnet link")).performTextInput(magnet)
         compose.waitForIdle()
@@ -101,7 +105,7 @@ class AddSheetTest {
         compose.waitForIdle()
         compose.onNodeWithText("Select none").performClick()
         compose.waitForIdle()
-        compose.onNodeWithText("Select something").assertIsNotEnabled()
+        compose.onNodeWithText("Tick at least one file").assertIsNotEnabled()
         compose.onNodeWithText("Select all").performClick()
         compose.waitForIdle()
 
@@ -123,8 +127,55 @@ class AddSheetTest {
         state.openAdd(link = magnet)
         val sheet = checkNotNull(state.addSheet)
         sheet.onInspected(InspectState.Loading)
-        assertEquals(ConfirmButton("Download all files", enabled = true, allFiles = true), sheet.confirmButton())
+        assertEquals(ConfirmButton("Add now", enabled = true, allFiles = true), sheet.confirmButton())
         assertEquals(6, engine.torrents.value.size)
+    }
+
+    @Test
+    fun withTheAddScreenOffALinkIsAddedRightAway() {
+        val engine = installFakes()
+        AppGraph.settings.update { it.copy(showAddScreen = false) }
+        val platform = TestPlatform()
+        val state = compose.showApp(platform = platform)
+        state.openAdd(link = magnet)
+        compose.waitForIdle()
+        assertNull(state.addSheet)
+        compose.onNodeWithText("Files in this torrent").assertDoesNotExist()
+        val added = engine.torrents.value.last()
+        assertEquals("Big Buck Bunny", added.name)
+        assertEquals(FakeEngine.DEMO_ROOT, added.savePath)
+        assertEquals("Added Big Buck Bunny", state.toast.current?.title)
+        assertTrue(state.toast.current?.text.orEmpty().startsWith("All files, to "))
+        assertTrue("ensureServiceRunning" in platform.calls)
+
+        // A torrent that is in the list already: nothing new, and a toast says why.
+        engine.fake.inspectResult = { InspectResult.AlreadyAdded(DemoIds.bunny, "Big Buck Bunny 4K") }
+        state.openAdd(link = magnet)
+        compose.waitForIdle()
+        assertNull(state.addSheet)
+        assertEquals(7, engine.torrents.value.size)
+        assertEquals("This torrent is already in the list", state.toast.current?.title)
+    }
+
+    @Test
+    fun theAddScreenCanBeTurnedOffFromItself() {
+        val engine = installFakes()
+        val state = compose.showApp()
+        state.openAdd()
+        compose.waitForIdle()
+        val skip = compose.onNode(hasTestTag("add:skip"))
+        skip.assertExists().assertIsOff()
+        skip.performClick()
+        compose.waitForIdle()
+        skip.assertIsOn()
+        assertFalse(AppGraph.settings.settings.value.showAddScreen)
+        // The sheet stays open: the setting counts from the next link on.
+        assertEquals(6, engine.torrents.value.size)
+        compose.onNode(hasContentDescription("Paste a magnet link")).performTextInput(magnet)
+        compose.waitForIdle()
+        assertNull(state.addSheet)
+        assertEquals(7, engine.torrents.value.size)
+        skip.assertDoesNotExist()
     }
 
     @Test
@@ -136,7 +187,7 @@ class AddSheetTest {
         compose.onNode(hasContentDescription("Paste a magnet link")).performTextInput("magnet:?xt=urn:btih:abc&dn=x")
         compose.waitForIdle()
         compose.onNodeWithText("This is not a full magnet link. It should start with magnet:?xt=urn:btih:").assertExists()
-        compose.onNodeWithText("Paste a link to start").assertIsNotEnabled()
+        compose.onNodeWithText("Paste a link or choose files").assertIsNotEnabled()
     }
 
     @Test
@@ -161,7 +212,7 @@ class AddSheetTest {
         state.openAdd(file = TorrentSource.TorrentFile(ByteArray(3), "holiday.torrent"))
         compose.waitForIdle()
         compose.onNodeWithText("holiday.torrent is damaged or is not a torrent file.").assertExists()
-        compose.onNodeWithText("Paste a link to start").assertIsNotEnabled()
+        compose.onNodeWithText("Paste a link or choose files").assertIsNotEnabled()
     }
 
     @Test

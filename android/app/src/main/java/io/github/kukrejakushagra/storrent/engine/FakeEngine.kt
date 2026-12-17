@@ -28,6 +28,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import java.io.File
+import kotlin.math.sin
 
 /**
  * An engine with fixed demo torrents and no network. Used by unit tests, screenshot tests and previews.
@@ -231,10 +232,7 @@ class FakeEngine(
             TrackerSnapshot("udp://open.demonii.com:1337/announce", TrackerStatus.NotWorking, "Connection timed out. Next try in 14 min"),
             TrackerSnapshot("https://tracker.example.org/announce", TrackerStatus.NotContacted, "Waiting for its turn"),
         )
-        val history = if (!running) emptyList() else List(60) { second ->
-            val wave = ((second * 37) % 23).toLong()
-            SpeedSample(downloadSpeed = torrent.downloadSpeed * (80 + wave) / 100, uploadSpeed = torrent.uploadSpeed * (70 + wave) / 100)
-        }
+        val history = demoGraphs(torrent, running)
         return TorrentDetails(
             torrent = torrent,
             files = files,
@@ -275,6 +273,46 @@ class FakeEngine(
             4 -> FilePriority.High
             5 -> FilePriority.First
             else -> FilePriority.Normal
+        }
+
+        /**
+         * Fixed speed graphs: the last minute while the torrent runs, and an hour and the time since it was added
+         * with a believable shape for every state (a paused torrent ran earlier, a seeding one downloaded first).
+         */
+        fun demoGraphs(torrent: TorrentSnapshot, running: Boolean): SpeedGraphs {
+            val lastMinute = if (!running) emptyList() else List(60) { second ->
+                val wave = ((second * 37) % 23).toLong()
+                SpeedSample(downloadSpeed = torrent.downloadSpeed * (80 + wave) / 100, uploadSpeed = torrent.uploadSpeed * (70 + wave) / 100)
+            }
+            return SpeedGraphs(
+                lastMinute = lastMinute,
+                lastHour = longGraph(torrent, sinceAdded = false),
+                sinceAdded = longGraph(torrent, sinceAdded = true),
+                sinceAddedStart = torrent.addedOn,
+            )
+        }
+
+        private fun longGraph(torrent: TorrentSnapshot, sinceAdded: Boolean): List<SpeedSample> {
+            val base = if (torrent.downloadSpeed > 0) torrent.downloadSpeed else 1_468_006L
+            val baseUp = if (torrent.uploadSpeed > 0) torrent.uploadSpeed else 40_960L
+            var seed = torrent.id.hashCode().toLong().and(0xffff) + (if (sinceAdded) 17 else 3)
+            return List(60) { index ->
+                seed = (seed * 9301 + 49297) % 233280
+                val f = index / 59.0
+                val weight = (0.75 + 0.22 * sin(f * 7) + (seed / 233280.0 - 0.5) * 0.35).coerceAtLeast(0.0)
+                var on = true
+                var downloading = !torrent.isFinished
+                when (torrent.state) {
+                    SimpleState.Seeding -> downloading = sinceAdded && (f < 0.45)
+                    SimpleState.Paused, SimpleState.Error -> on = if (sinceAdded) (f < 0.55) || ((f > 0.7) && (f < 0.8)) else f < 0.3
+                    else -> Unit
+                }
+                val stall = if ((torrent.state == SimpleState.Stalled) && (f > (if (sinceAdded) 0.5 else 0.2))) 0.04 else 1.0
+                SpeedSample(
+                    downloadSpeed = if (on && downloading) (base * weight * stall).toLong() else 0,
+                    uploadSpeed = if (on) (baseUp * (0.6 + 0.4 * weight) * (if (downloading) 1.0 else 2.5)).toLong() else 0,
+                )
+            }
         }
 
         fun magnetFor(torrent: TorrentSnapshot): String =

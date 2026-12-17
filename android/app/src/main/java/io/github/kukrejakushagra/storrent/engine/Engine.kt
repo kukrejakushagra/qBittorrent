@@ -118,8 +118,23 @@ data class TrackerSnapshot(
     val note: String,
 )
 
-/** One point of the "Speed, last minute" graph. */
+/** One point of a speed graph: the speed of one second, or the average speed of a minute or an hour. */
 data class SpeedSample(val downloadSpeed: Long, val uploadSpeed: Long)
+
+/** The speed graphs of a torrent (see SpeedHistory.kt), oldest point first. */
+data class SpeedGraphs(
+    /** One sample per second, at most 60. */
+    val lastMinute: List<SpeedSample> = emptyList(),
+    /** One average per minute, at most 60. The last point is the minute so far. */
+    val lastHour: List<SpeedSample> = emptyList(),
+    /**
+     * One average per hour since the history began (one per few hours for old torrents); the last point is the hour
+     * so far. While the history is younger than the current hour, one average per minute.
+     */
+    val sinceAdded: List<SpeedSample> = emptyList(),
+    /** Milliseconds since the epoch of the first point of `sinceAdded`, 0 when there is none. */
+    val sinceAddedStart: Long = 0,
+)
 
 data class TorrentDetails(
     val torrent: TorrentSnapshot,
@@ -129,8 +144,7 @@ data class TorrentDetails(
     /** All connected peers, also those not in `peers`. */
     val connectedPeers: Int,
     val trackers: List<TrackerSnapshot>,
-    /** One sample per second, oldest first, at most 60. */
-    val speedHistory: List<SpeedSample>,
+    val speedHistory: SpeedGraphs,
     val magnetLink: String,
 )
 

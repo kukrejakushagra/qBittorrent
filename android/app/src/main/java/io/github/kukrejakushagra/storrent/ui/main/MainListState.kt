@@ -81,6 +81,15 @@ class MainListState {
         selection = if (id in selection) selection - id else selection + id
     }
 
+    /** "Select all": every torrent the list shows now. */
+    fun selectAll(ids: Collection<String>) {
+        selection = selection + ids
+    }
+
+    /** True for the first order of "Date added", newest first; the sort button shows a dot otherwise. */
+    val isDefaultSort: Boolean
+        get() = (sortField == SortField.DateAdded) && (sortOrder == Format.defaultOrder(SortField.DateAdded))
+
     fun clearSelection() {
         selection = emptySet()
     }

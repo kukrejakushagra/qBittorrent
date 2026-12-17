@@ -19,6 +19,7 @@
 
 package io.github.kukrejakushagra.storrent.ui.add
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -31,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -43,6 +45,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
@@ -55,6 +59,7 @@ import io.github.kukrejakushagra.storrent.engine.AddResult
 import io.github.kukrejakushagra.storrent.engine.FilePriority
 import io.github.kukrejakushagra.storrent.engine.InspectResult
 import io.github.kukrejakushagra.storrent.engine.TorrentMetadata
+import io.github.kukrejakushagra.storrent.engine.TorrentSource
 import io.github.kukrejakushagra.storrent.ui.AppState
 import io.github.kukrejakushagra.storrent.ui.LocalPlatform
 import io.github.kukrejakushagra.storrent.ui.isTablet
@@ -62,11 +67,10 @@ import io.github.kukrejakushagra.storrent.ui.common.Banner
 import io.github.kukrejakushagra.storrent.ui.common.FileListRow
 import io.github.kukrejakushagra.storrent.ui.common.FolderBreadcrumb
 import io.github.kukrejakushagra.storrent.ui.common.BannerTone
+import io.github.kukrejakushagra.storrent.ui.common.CheckboxRow
 import io.github.kukrejakushagra.storrent.ui.common.PillButton
 import io.github.kukrejakushagra.storrent.ui.common.PillStyle
 import io.github.kukrejakushagra.storrent.ui.common.PillTextField
-import io.github.kukrejakushagra.storrent.ui.common.ProgressBar
-import io.github.kukrejakushagra.storrent.ui.common.ProgressTone
 import io.github.kukrejakushagra.storrent.ui.common.RoundIconButton
 import io.github.kukrejakushagra.storrent.ui.common.RowTrailing
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
@@ -99,6 +103,13 @@ fun AddSheet(sheet: AddSheetState, state: AppState, wide: Boolean, modifier: Mod
     LaunchedEffect(sheet, source) {
         if (source == null) {
             sheet.onInspected(InspectState.Idle)
+            return@LaunchedEffect
+        }
+        // "Add right away next time" is on: a new link or file is added at once, without waiting for its file list.
+        val store = AppGraph.settings
+        if (!store.settings.value.showAddScreen && (sheet.problem == null)) {
+            val folder = sheet.saveDir ?: platform.downloadDir(store.settings.value.downloadDir)
+            state.addRightAway(sheet, source, folder, engine, platform)
             return@LaunchedEffect
         }
         sheet.onInspected(InspectState.Loading)
@@ -152,7 +163,7 @@ fun AddSheet(sheet: AddSheetState, state: AppState, wide: Boolean, modifier: Mod
                 RoundIconButton(StorrentIcons.Close, "Close", onClick = { state.closeAdd() })
             }
             LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().testTag("add:list"),
                 contentPadding = PaddingValues(horizontal = Spacing.xl, vertical = Spacing.lg),
                 // Small gaps between the file rows; the other parts add the rest of their gap on top.
                 verticalArrangement = Arrangement.spacedBy(ROW_GAP),
@@ -189,10 +200,7 @@ fun AddSheet(sheet: AddSheetState, state: AppState, wide: Boolean, modifier: Mod
                     }
                     when (inspect) {
                         InspectState.Loading -> item(key = "loading") {
-                            Column(Modifier.padding(top = PART_GAP), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                                Text("Getting the file list", style = StorrentTheme.type.body, color = colors.foreground)
-                                ProgressBar(progress = null, tone = ProgressTone.Brand, height = 4.dp)
-                            }
+                            LoadingFileList(isMagnet = source is TorrentSource.Magnet, modifier = Modifier.padding(top = PART_GAP))
                         }
                         is InspectState.Ready -> {
                             item(key = "filesHeader") {
@@ -206,6 +214,16 @@ fun AddSheet(sheet: AddSheetState, state: AppState, wide: Boolean, modifier: Mod
                         }
                         else -> Unit
                     }
+                }
+                item(key = "skip") {
+                    CheckboxRow(
+                        checked = !settings.showAddScreen,
+                        onCheckedChange = { skip -> AppGraph.settings.update { it.copy(showAddScreen = !skip) } },
+                        label = "Add right away next time",
+                        tip = "Skip this screen: links and files are added with all files, to " +
+                            "${Format.friendlyPath(platform.downloadDir(settings.downloadDir).absolutePath)}. You can change this in Settings.",
+                        modifier = Modifier.padding(top = PART_GAP).testTag("add:skip"),
+                    )
                 }
             }
             HorizontalDivider(color = colors.border)
@@ -246,6 +264,37 @@ private fun SourcePart(sheet: AddSheetState, onChooseFiles: () -> Unit) {
             val file = sheet.file
             if (file != null) {
                 Text(file.fileName, style = StorrentTheme.type.small, color = colors.mutedForeground, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+/** "Getting the file list from peers…" with a spinner, in a soft box. A magnet link can be added meanwhile. */
+@Composable
+private fun LoadingFileList(isMagnet: Boolean, modifier: Modifier = Modifier) {
+    val colors = StorrentTheme.colors
+    Row(
+        modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Radius.row))
+            .background(colors.brandSoft)
+            .padding(Spacing.md),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        CircularProgressIndicator(color = colors.brand, trackColor = Color.Transparent, strokeWidth = 2.dp, modifier = Modifier.padding(top = 2.dp).size(18.dp))
+        Column(Modifier.weight(1f)) {
+            Text(
+                if (isMagnet) "Getting the file list from peers\u2026" else "Reading the file list\u2026",
+                style = StorrentTheme.type.bodyMedium,
+                color = colors.foreground,
+            )
+            if (isMagnet) {
+                Text(
+                    "You can add it now. It starts by itself, with all files, when the list arrives.",
+                    style = StorrentTheme.type.small,
+                    color = colors.mutedForeground,
+                )
             }
         }
     }

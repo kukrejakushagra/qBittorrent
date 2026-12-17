@@ -313,7 +313,8 @@ class LibtorrentEngine(
             EngineLog.w(TAG, "Torrent $fileId was not restored: ${error.message()}")
             return
         }
-        register(handle)
+        val id = register(handle)
+        store.readSpeed(fileId)?.let { speedHistory.put(id, it) }
     }
 
     private fun register(handle: torrent_handle): String {
@@ -345,7 +346,7 @@ class LibtorrentEngine(
                 requestSave(id)
             }
             previous[id] = snapshot
-            speedHistory.add(id, SpeedSample(snapshot.downloadSpeed, snapshot.uploadSpeed))
+            speedHistory.add(id, SpeedSample(snapshot.downloadSpeed, snapshot.uploadSpeed), now)
             snapshots += snapshot
             down += snapshot.downloadSpeed
             up += snapshot.uploadSpeed
@@ -488,6 +489,7 @@ class LibtorrentEngine(
     }
 
     private suspend fun saveAll(onlyModified: Boolean) {
+        saveSpeedHistories()
         val requests = handles.entries
             .filter { (_, handle) -> !onlyModified || handle.needSaveResumeData() }
             .map { (id, _) -> requestSave(id) }
@@ -502,10 +504,18 @@ class LibtorrentEngine(
             return
         }
         lastPeriodicSave = now
+        saveSpeedHistories()
         for ((id, handle) in handles) {
             if (handle.needSaveResumeData()) {
                 requestSave(id)
             }
+        }
+    }
+
+    /** Writes the speed history of every torrent next to its resume data. */
+    private fun saveSpeedHistories() {
+        for (id in handles.keys) {
+            speedHistory.encode(id)?.let { store.writeSpeed(id, it) }
         }
     }
 
@@ -1047,7 +1057,7 @@ class LibtorrentEngine(
                 peers = peers.take(MAX_PEERS),
                 connectedPeers = peers.size,
                 trackers = trackersOf(id, handle, torrent.state == SimpleState.Paused),
-                speedHistory = speedHistory.samplesOf(id),
+                speedHistory = speedHistory.graphsOf(id, System.currentTimeMillis()),
                 magnetLink = magnets[id] ?: handle.makeMagnetUri(),
             )
         } catch (e: RuntimeException) {

@@ -47,6 +47,8 @@ data class AppSettings(
     /** Absolute path. Empty means the default folder (see system/Storage.kt). */
     val downloadDir: String = "",
     val wifiOnly: Boolean = true,
+    /** "Show the Add torrent screen". Off: links and .torrent files are added at once, with all files, to downloadDir. */
+    val showAddScreen: Boolean = true,
     val maxConnections: Int = 500,
     val maxConnectionsPerTorrent: Int = 100,
     val whenFinished: WhenFinished = WhenFinished.KeepSeeding,
@@ -76,6 +78,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
             theme = enumValueOrDefault(prefs.getString(KEY_THEME, null), defaults.theme),
             downloadDir = prefs.getString(KEY_DOWNLOAD_DIR, defaults.downloadDir) ?: defaults.downloadDir,
             wifiOnly = prefs.getBoolean(KEY_WIFI_ONLY, defaults.wifiOnly),
+            showAddScreen = prefs.getBoolean(KEY_SHOW_ADD_SCREEN, defaults.showAddScreen),
             maxConnections = prefs.getInt(KEY_MAX_CONNECTIONS, defaults.maxConnections),
             maxConnectionsPerTorrent = prefs.getInt(KEY_MAX_CONNECTIONS_PER_TORRENT, defaults.maxConnectionsPerTorrent),
             whenFinished = enumValueOrDefault(prefs.getString(KEY_WHEN_FINISHED, null), defaults.whenFinished),
@@ -88,6 +91,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
             .putString(KEY_THEME, settings.theme.name)
             .putString(KEY_DOWNLOAD_DIR, settings.downloadDir)
             .putBoolean(KEY_WIFI_ONLY, settings.wifiOnly)
+            .putBoolean(KEY_SHOW_ADD_SCREEN, settings.showAddScreen)
             .putInt(KEY_MAX_CONNECTIONS, settings.maxConnections)
             .putInt(KEY_MAX_CONNECTIONS_PER_TORRENT, settings.maxConnectionsPerTorrent)
             .putString(KEY_WHEN_FINISHED, settings.whenFinished.name)
@@ -102,6 +106,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
         const val KEY_THEME = "theme"
         const val KEY_DOWNLOAD_DIR = "downloadDir"
         const val KEY_WIFI_ONLY = "wifiOnly"
+        const val KEY_SHOW_ADD_SCREEN = "showAddScreen"
         const val KEY_MAX_CONNECTIONS = "maxConnections"
         const val KEY_MAX_CONNECTIONS_PER_TORRENT = "maxConnectionsPerTorrent"
         const val KEY_WHEN_FINISHED = "whenFinished"

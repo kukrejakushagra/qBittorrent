@@ -30,20 +30,26 @@ import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.github.takahirom.roborazzi.captureScreenRoboImage
+import io.github.kukrejakushagra.storrent.AppGraph
 import io.github.kukrejakushagra.storrent.ThemeChoice
 import io.github.kukrejakushagra.storrent.engine.NetworkBlock
 import io.github.kukrejakushagra.storrent.ui.AppState
+import io.github.kukrejakushagra.storrent.ui.ScreenHarness
 import io.github.kukrejakushagra.storrent.ui.TrackersRequest
+import io.github.kukrejakushagra.storrent.ui.common.SpeedRange
 import io.github.kukrejakushagra.storrent.ui.details.DetailsTab
+import io.github.kukrejakushagra.storrent.ui.settings.SettingsScreen
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.ParameterizedRobolectricTestRunner
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
@@ -90,7 +96,7 @@ class PhoneScreenshotTest(private val theme: ThemeChoice) {
     @Test
     fun mainSortMenu() {
         start()
-        compose.onNode(hasText("Date added") and hasClickAction()).performClick()
+        compose.onNode(hasContentDescription("Sort: Date added, newest first")).performClick()
         screenShot("main_sort_menu")
     }
 
@@ -216,6 +222,48 @@ class PhoneScreenshotTest(private val theme: ThemeChoice) {
     }
 
     @Test
+    fun mainSearch() {
+        val state = start()
+        state.list.query = "ubuntu"
+        shot("main_search")
+    }
+
+    @Test
+    fun mainNothingMatches() {
+        val state = start()
+        state.list.query = "holiday"
+        shot("main_nothing_matches")
+    }
+
+    @Test
+    fun detailsSpeedLastHour() {
+        val state = start()
+        state.speedRange = SpeedRange.LastHour
+        state.openDetails(DemoIds.ubuntu)
+        compose.waitForIdle()
+        compose.onNode(hasTestTag("details:overview")).performScrollToNode(hasText("Last hour"))
+        shot("details_speed_last_hour")
+    }
+
+    @Test
+    fun detailsSpeedSinceAdded() {
+        val state = start()
+        state.speedRange = SpeedRange.SinceAdded
+        state.openDetails(DemoIds.bunny)
+        compose.waitForIdle()
+        compose.onNode(hasTestTag("details:overview")).performScrollToNode(hasText("Since added"))
+        shot("details_speed_since_added")
+    }
+
+    @Test
+    fun addSheetLoading() {
+        val state = start()
+        state.engine().inspectGate = CompletableDeferred()
+        state.openAdd(link = DEMO_MAGNET)
+        shot("add_sheet_loading")
+    }
+
+    @Test
     fun removeDialog() {
         val state = start()
         state.removeIds = listOf(DemoIds.debian)
@@ -236,59 +284,146 @@ class PhoneScreenshotTest(private val theme: ThemeChoice) {
     }
 }
 
-@RunWith(RobolectricTestRunner::class)
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [37], qualifiers = "w1280dp-h800dp-xhdpi", application = Application::class)
-class TabletScreenshotTest {
+/** The engine installFakes() put in AppGraph. */
+private fun AppState.engine(): RecordingEngine = AppGraph.engine as RecordingEngine
+
+/** The screens of other sizes, in the Light and Dark themes. */
+abstract class SizeScreenshotTest(private val prefix: String, protected val theme: ThemeChoice) {
     @get:Rule
     val compose = createComposeRule()
 
+    protected fun start(): AppState {
+        installFakes(theme = theme)
+        return compose.showApp()
+    }
+
+    /** The settings, with the fake folder and free space of the other screen tests. */
+    protected fun settingsShot() {
+        val harness = ScreenHarness(theme)
+        compose.setContent { harness.Content { SettingsScreen(onBack = {}, onOpenAbout = {}) } }
+        shot("settings")
+    }
+
+    protected fun shot(name: String) {
+        compose.mainClock.advanceTimeBy(2_000)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+        compose.waitForIdle()
+        compose.onRoot().captureRoboImage("$SCREENSHOTS/${prefix}_${name}_${theme.name.lowercase()}.png")
+    }
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun themes(): List<Array<Any>> = listOf(ThemeChoice.Light, ThemeChoice.Dark).map { arrayOf(it) }
+    }
+}
+
+/** A tablet held sideways: the list and the details side by side, the overview above the tabs. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [37], qualifiers = "w1280dp-h800dp-xhdpi", application = Application::class)
+class TabletScreenshotTest(theme: ThemeChoice) : SizeScreenshotTest("tablet", theme) {
     @Test
     fun twoPane() {
-        installFakes(theme = ThemeChoice.Light)
-        val state = compose.showApp()
+        val state = start()
         state.openDetails(DemoIds.ubuntu)
-        compose.waitForIdle()
-        compose.onRoot().captureRoboImage("$SCREENSHOTS/tablet_two_pane_light.png")
+        shot("two_pane")
     }
 
     @Test
     fun twoPaneFiles() {
-        installFakes(theme = ThemeChoice.Light)
-        val state = compose.showApp()
+        val state = start()
         state.openDetails(DemoIds.bunny)
         state.detailsTab = DetailsTab.Files
-        compose.waitForIdle()
-        compose.onRoot().captureRoboImage("$SCREENSHOTS/tablet_two_pane_files_light.png")
+        shot("two_pane_files")
+    }
+
+    @Test
+    fun twoPaneSinceAdded() {
+        val state = start()
+        state.speedRange = SpeedRange.SinceAdded
+        state.openDetails(DemoIds.sintel)
+        state.detailsTab = DetailsTab.Peers
+        shot("two_pane_since_added")
     }
 
     @Test
     fun addSheet() {
-        installFakes(theme = ThemeChoice.Light)
-        val state = compose.showApp()
+        val state = start()
         state.openAdd(link = DEMO_MAGNET)
-        compose.waitForIdle()
-        compose.onRoot().captureRoboImage("$SCREENSHOTS/tablet_add_sheet_light.png")
+        shot("add_sheet")
     }
+
+    @Test
+    fun settings() = settingsShot()
 }
 
-/** A tablet held upright: the details fill the screen, and the files still show as a tree. */
-@RunWith(RobolectricTestRunner::class)
+/** A tablet held upright: still side by side, with a narrower details pane. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [37], qualifiers = "w800dp-h1280dp-xhdpi", application = Application::class)
-class TabletPortraitScreenshotTest {
-    @get:Rule
-    val compose = createComposeRule()
+class TabletPortraitScreenshotTest(theme: ThemeChoice) : SizeScreenshotTest("tablet_portrait", theme) {
+    @Test
+    fun twoPane() {
+        val state = start()
+        state.speedRange = SpeedRange.LastHour
+        state.openDetails(DemoIds.ubuntu)
+        shot("two_pane")
+    }
 
     @Test
     fun filesTree() {
-        installFakes(theme = ThemeChoice.Light)
-        val state = compose.showApp()
+        val state = start()
         state.openDetails(DemoIds.ubuntu)
         state.detailsTab = DetailsTab.Files
         compose.waitForIdle()
         compose.onNodeWithText("Interviews").performClick()
+        shot("files_tree")
+    }
+
+    @Test
+    fun settings() = settingsShot()
+}
+
+/** A small tablet: the pane is short, so the overview scrolls away and the tab row stays. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [37], qualifiers = "w960dp-h600dp-mdpi", application = Application::class)
+class SmallTabletScreenshotTest(theme: ThemeChoice) : SizeScreenshotTest("tablet_short", theme) {
+    @Test
+    fun details() {
+        val state = start()
+        state.openDetails(DemoIds.bunny)
+        state.detailsTab = DetailsTab.Files
+        shot("details")
+    }
+
+    @Test
+    fun detailsScrolled() {
+        val state = start()
+        state.openDetails(DemoIds.bunny)
+        state.detailsTab = DetailsTab.Files
         compose.waitForIdle()
-        compose.onRoot().captureRoboImage("$SCREENSHOTS/tablet_portrait_files_tree_light.png")
+        repeat(2) { compose.onNode(hasTestTag("files:list")).performTouchInput { swipeUp() } }
+        shot("details_scrolled")
+    }
+}
+
+/** A phone held sideways: still one column, and the details fill the screen. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [37], qualifiers = "w891dp-h411dp-land-xxhdpi", application = Application::class)
+class PhoneLandscapeScreenshotTest(theme: ThemeChoice) : SizeScreenshotTest("phone_landscape", theme) {
+    @Test
+    fun mainList() {
+        start()
+        shot("main_list")
+    }
+
+    @Test
+    fun details() {
+        val state = start()
+        state.openDetails(DemoIds.ubuntu)
+        shot("details")
     }
 }

@@ -21,6 +21,7 @@ package io.github.kukrejakushagra.storrent.ui.details
 
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
@@ -46,18 +48,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.engine.TorrentDetails
+import io.github.kukrejakushagra.storrent.engine.TorrentSnapshot
 import io.github.kukrejakushagra.storrent.engine.TrackerStatus
+import io.github.kukrejakushagra.storrent.ui.AppState
 import io.github.kukrejakushagra.storrent.ui.LocalPlatform
 import io.github.kukrejakushagra.storrent.ui.common.Badge
 import io.github.kukrejakushagra.storrent.ui.common.PillButton
 import io.github.kukrejakushagra.storrent.ui.common.PillStyle
 import io.github.kukrejakushagra.storrent.ui.common.ProgressTone
+import io.github.kukrejakushagra.storrent.ui.common.SegmentedControl
 import io.github.kukrejakushagra.storrent.ui.common.SpeedChart
+import io.github.kukrejakushagra.storrent.ui.common.SpeedRange
 import io.github.kukrejakushagra.storrent.ui.common.SpeedText
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
 import io.github.kukrejakushagra.storrent.ui.main.TorrentActions
@@ -67,14 +74,14 @@ import io.github.kukrejakushagra.storrent.ui.theme.Spacing
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
 import io.github.kukrejakushagra.storrent.util.Format
 
-// The four tabs of the details: Overview, Files, Peers and Trackers.
+// The tabs of the details (Overview, Files, Peers and Trackers) and the overview parts of tablets.
 
 internal val tabPadding = PaddingValues(start = Spacing.xl, end = Spacing.xl, top = Spacing.lg, bottom = Spacing.xl)
 
 @Composable
-private fun TabList(content: LazyListScope.() -> Unit) {
+private fun TabList(modifier: Modifier = Modifier, content: LazyListScope.() -> Unit) {
     LazyColumn(
-        modifier = Modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize(),
         contentPadding = tabPadding,
         verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         content = content,
@@ -89,7 +96,7 @@ internal fun Note(text: String, modifier: Modifier = Modifier) {
 // --- Overview --------------------------------------------------------------------------------
 
 @Composable
-fun OverviewTab(details: TorrentDetails) {
+fun OverviewTab(details: TorrentDetails, state: AppState) {
     val torrent = details.torrent
     val platform = LocalPlatform.current
     val facts = listOf(
@@ -100,7 +107,7 @@ fun OverviewTab(details: TorrentDetails) {
         "Seeds" to Format.swarmText(torrent.seeds, torrent.totalSeeds),
         "Peers" to Format.swarmText(torrent.peers, torrent.totalPeers),
     )
-    TabList {
+    TabList(Modifier.testTag("details:overview")) {
         items(facts, key = { it.first }) { (label, value) ->
             Row(Modifier.fillMaxWidth()) {
                 Text(label, style = StorrentTheme.type.small, color = StorrentTheme.colors.mutedForeground, modifier = Modifier.width(96.dp))
@@ -108,13 +115,130 @@ fun OverviewTab(details: TorrentDetails) {
             }
         }
         item(key = "chart") {
-            Column(Modifier.padding(top = Spacing.md), verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Text("Speed, last minute", style = StorrentTheme.type.small, color = StorrentTheme.colors.mutedForeground)
-                if (Format.isRunning(torrent.state)) {
-                    SpeedChart(details.speedHistory)
-                } else {
-                    Text("The speed graph shows while the torrent is running.", style = StorrentTheme.type.body, color = StorrentTheme.colors.foreground)
+            SpeedGraphPart(details, state, compact = false, modifier = Modifier.padding(top = Spacing.md))
+        }
+    }
+}
+
+/**
+ * The facts of the tablet overview: the speed on its own line while the torrent runs, then two columns of
+ * "Save to", "Size", "Ratio", "Seeds", "Peers" and "Added". One column when the pane is too narrow for two.
+ */
+@Composable
+internal fun OverviewFacts(torrent: TorrentSnapshot) {
+    val platform = LocalPlatform.current
+    val running = Format.isRunning(torrent.state)
+    val pairs = listOf(
+        "Save to" to Format.friendlyPath(torrent.savePath),
+        "Size" to Format.ofText(Format.size(torrent.wantedSize), Format.size(torrent.totalSize)),
+        "Ratio" to Format.ratio(torrent.ratio),
+        "Seeds" to Format.countOf(if (running) torrent.seeds else 0, torrent.totalSeeds),
+        "Peers" to Format.countOf(if (running) torrent.peers else 0, torrent.totalPeers),
+        "Added" to Format.addedText(torrent.addedOn, platform.now(), platform.zone, platform.is24HourClock),
+    )
+    BoxWithConstraints {
+        val columns = if (maxWidth >= TWO_FACT_COLUMNS_FROM) 2 else 1
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            if (running) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FactLabel("Speed")
+                    SpeedText(
+                        Format.speedLine(torrent.downloadSpeed, torrent.uploadSpeed),
+                        style = StorrentTheme.type.small.tabular(),
+                        color = StorrentTheme.colors.foreground,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
+            }
+            pairs.chunked(columns).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.md)) {
+                    row.forEach { (label, value) ->
+                        Row(Modifier.weight(1f)) {
+                            FactLabel(label)
+                            Text(value, style = StorrentTheme.type.small.tabular(), color = StorrentTheme.colors.foreground, modifier = Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Below this width "Download/sTorrent" and "5.8 GB of 5.8 GB" no longer fit in half of it. */
+private val TWO_FACT_COLUMNS_FROM = 340.dp
+
+@Composable
+private fun FactLabel(text: String) {
+    Text(text, style = StorrentTheme.type.small, color = StorrentTheme.colors.mutedForeground, maxLines = 1, modifier = Modifier.width(56.dp))
+}
+
+/**
+ * "Speed" (or "Speed graph") with the range buttons "Last minute", "Last hour" and "Since added", and the graph.
+ * `compact` is the small graph of the tablet overview.
+ */
+@Composable
+internal fun SpeedGraphPart(details: TorrentDetails, state: AppState, compact: Boolean, modifier: Modifier = Modifier) {
+    val torrent = details.torrent
+    val platform = LocalPlatform.current
+    val graphs = details.speedHistory
+    val range = state.speedRange
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(Spacing.xs),
+            itemVerticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (compact) "Speed graph" else "Speed",
+                style = StorrentTheme.type.small,
+                color = StorrentTheme.colors.mutedForeground,
+                modifier = Modifier.padding(end = Spacing.sm),
+            )
+            SegmentedControl(
+                options = SpeedRange.entries,
+                selected = range,
+                label = { it.label },
+                onSelect = { state.speedRange = it },
+                compact = true,
+            )
+        }
+        val samples = when (range) {
+            SpeedRange.LastMinute -> graphs.lastMinute
+            SpeedRange.LastHour -> graphs.lastHour
+            SpeedRange.SinceAdded -> graphs.sinceAdded
+        }
+        val quiet = samples.none { (it.downloadSpeed > 0) || (it.uploadSpeed > 0) }
+        when {
+            (range == SpeedRange.LastMinute) && (!Format.isRunning(torrent.state) || quiet) -> Text(
+                "Not running in the last minute. Pick \u201cLast hour\u201d or \u201cSince added\u201d to see earlier speeds.",
+                style = if (compact) StorrentTheme.type.small else StorrentTheme.type.body,
+                color = StorrentTheme.colors.foreground,
+            )
+            samples.size < 2 -> Text(
+                "No speeds yet. The graph fills while the torrent runs.",
+                style = if (compact) StorrentTheme.type.small else StorrentTheme.type.body,
+                color = StorrentTheme.colors.foreground,
+            )
+            else -> {
+                val now = platform.now()
+                val step = when (range) {
+                    SpeedRange.LastMinute -> 1_000L
+                    SpeedRange.LastHour -> 60_000L
+                    SpeedRange.SinceAdded -> ((now - graphs.sinceAddedStart) / samples.size).coerceAtLeast(60_000L)
+                }
+                val start = when (range) {
+                    SpeedRange.SinceAdded -> Format.addedText(torrent.addedOn, now, platform.zone, platform.is24HourClock)
+                        .ifEmpty { Format.agoText(step * samples.size) }
+                    else -> Format.agoText(step * samples.size)
+                }
+                SpeedChart(
+                    samples = samples,
+                    height = if (compact) 100.dp else 140.dp,
+                    average = range != SpeedRange.LastMinute,
+                    startLabel = start,
+                    pointAgo = { points -> if (points == 0) "now" else Format.agoText(step * points) },
+                )
             }
         }
     }
@@ -194,7 +318,7 @@ fun TrackersTab(details: TorrentDetails, actions: TorrentActions) {
 private fun AskForPeersButton(onClick: () -> Unit) {
     val colors = StorrentTheme.colors
     TooltipBox(
-        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = {
             PlainTooltip(containerColor = colors.primary, contentColor = colors.primaryForeground) {
                 Text(ASK_FOR_PEERS_TIP, style = StorrentTheme.type.small)

@@ -34,6 +34,8 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -74,8 +76,18 @@ class DetailsScreenTest {
         compose.onNodeWithText("5.8 GB of 5.8 GB selected").assertExists()
         compose.onNodeWithText("Today, 09:00").assertExists()
         compose.onNodeWithText("38 connected of 114").assertExists()
-        compose.onNodeWithText("Speed, last minute").assertExists()
+        compose.onNodeWithText("Speed").assertExists()
+        compose.onNodeWithText("Last minute").assertExists()
+        compose.onNode(hasContentDescription("Download and upload speed from 1 min ago to now", substring = true)).assertExists()
         compose.onNodeWithText("Downloading").assertExists()
+
+        // the longer ranges show averages
+        compose.onNodeWithText("Last hour").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Average download and upload speed from 1 hour ago to now", substring = true)).assertExists()
+        compose.onNodeWithText("Since added").performClick()
+        compose.waitForIdle()
+        compose.onNode(hasContentDescription("Average download and upload speed from Today, 09:00 to now", substring = true)).assertExists()
 
         compose.onNodeWithText("Files").performClick()
         compose.waitForIdle()
@@ -295,7 +307,7 @@ class DetailsScreenTest {
         compose.waitForIdle()
         assertEquals(SimpleState.Paused, engine.torrents.value.first { it.id == DemoIds.sintel }.state)
         compose.onNodeWithText("Waiting for seeds").assertDoesNotExist()
-        compose.onNodeWithText("The speed graph shows while the torrent is running.").assertExists()
+        compose.onNodeWithText("Not running in the last minute", substring = true).assertExists()
     }
 
     @Test
@@ -371,8 +383,13 @@ class FilesTreeTest {
         compose.onNodeWithText("Interviews").assertExists()
         compose.onNodeWithText("Director.mp4").assertDoesNotExist()
         compose.onNode(hasContentDescription("Up one folder")).assertDoesNotExist()
-        compose.onNodeWithText("Tap a folder to show or hide what is in it. Untick a file or a folder to skip it. Tap a file, or touch and hold a folder, for priority and more.")
-            .assertExists()
+        val help = "Tap a folder to show or hide what is in it. Untick a file or a folder to skip it. Tap a file, or touch and hold a folder, for priority and more."
+        // The overview sits above the tabs, so the help can be below the fold.
+        compose.onNode(hasTestTag("files:list"))
+            .performScrollToNode(hasText(help))
+        compose.onNodeWithText(help).assertExists()
+        compose.onNode(hasTestTag("files:list"))
+            .performScrollToIndex(0)
 
         compose.onNodeWithText("Interviews").performClick()
         compose.waitForIdle()

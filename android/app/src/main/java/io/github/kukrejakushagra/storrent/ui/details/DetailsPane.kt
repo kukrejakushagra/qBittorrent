@@ -19,26 +19,41 @@
 
 package io.github.kukrejakushagra.storrent.ui.details
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.AppGraph
 import io.github.kukrejakushagra.storrent.engine.SimpleState
@@ -64,10 +79,12 @@ import io.github.kukrejakushagra.storrent.ui.main.tabular
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
 import io.github.kukrejakushagra.storrent.util.Format
+import kotlin.math.roundToInt
 
-// The details of one torrent (desktop section 7.8): a short fixed top part and four tabs.
-// Only the list inside a tab scrolls. Phones show it as a full screen with a back button,
-// wide screens as a pane on the right of the list with a close button.
+// The details of one torrent (desktop section 7.8): a short fixed top part and the tabs.
+// Phones: Overview, Files, Peers and Trackers are tabs, and only the list inside a tab scrolls; the details are a
+// full screen with a back button. Tablets: the overview (facts and a small speed graph) is above the tabs Files,
+// Peers and Trackers; the details are a pane on the right of the list with a close button, or a full screen.
 
 enum class DetailsTab(val label: String) {
     Overview("Overview"),
@@ -151,46 +168,184 @@ private fun DetailsContent(
                 RoundIconButton(StorrentIcons.Close, "Close details", onClick = { state.closeDetails() })
             }
         }
+        // The status line and the progress bar use the full width, like the tabs under them.
         Column(
-            Modifier.padding(horizontal = Spacing.xl).padding(top = Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            Modifier.padding(horizontal = Spacing.xl).padding(top = Spacing.sm, bottom = Spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(Spacing.sm),
         ) {
-            // The status line and the progress bar use the full width, like the tabs under them.
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Badge(Format.stateWord(torrent.state), badgeTone(torrent.state))
-                    SpeedText(
-                        Format.detailsStatusLine(torrent, offline),
-                        style = StorrentTheme.type.small.tabular(),
-                        color = StorrentTheme.colors.mutedForeground,
-                        modifier = Modifier.weight(1f).padding(start = Spacing.sm),
-                    )
-                }
-                ProgressBar(
-                    progress = if (torrent.state == SimpleState.FetchingMetadata) null else torrent.progress,
-                    tone = progressTone(torrent.state),
-                    height = 4.dp,
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Badge(Format.stateWord(torrent.state), badgeTone(torrent.state))
+                SpeedText(
+                    Format.detailsStatusLine(torrent, offline),
+                    style = StorrentTheme.type.small.tabular(),
+                    color = StorrentTheme.colors.mutedForeground,
+                    modifier = Modifier.weight(1f).padding(start = Spacing.sm),
                 )
             }
-            val hasProblem = ProblemBanner(torrent, actions)
-            if (hasProblem) {
-                PillButton("Check files again", onClick = { actions.checkFilesAgain(torrent) }, style = PillStyle.Outline, small = true, icon = StorrentIcons.Refresh)
-            }
-            SegmentedControl(
-                options = DetailsTab.entries,
-                selected = state.detailsTab,
-                label = { it.label },
-                onSelect = { state.detailsTab = it },
-                modifier = Modifier.fillMaxWidth(),
+            ProgressBar(
+                progress = if (torrent.state == SimpleState.FetchingMetadata) null else torrent.progress,
+                tone = progressTone(torrent.state),
+                height = 4.dp,
             )
         }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            when (state.detailsTab) {
-                DetailsTab.Overview -> OverviewTab(details)
-                DetailsTab.Files -> FilesTab(details, actions, state, treeView = !asScreen || isTablet())
+        val tablet = isTablet()
+        // Tablets show the overview above the tabs, so it is not a tab there.
+        val tab = if (tablet && (state.detailsTab == DetailsTab.Overview)) DetailsTab.Files else state.detailsTab
+        val body: @Composable () -> Unit = {
+            when (tab) {
+                DetailsTab.Overview -> OverviewTab(details, state)
+                DetailsTab.Files -> FilesTab(details, actions, state, treeView = !asScreen || tablet)
                 DetailsTab.Peers -> PeersTab(details)
                 DetailsTab.Trackers -> TrackersTab(details, actions)
             }
+        }
+        if (tablet) {
+            OverviewAboveTabs(
+                overview = { OverviewTop(details, state, actions) },
+                tabs = { DetailsTabRow(DetailsTab.entries - DetailsTab.Overview, tab, state) },
+                body = body,
+                modifier = Modifier.weight(1f),
+            )
+        } else {
+            Column(
+                Modifier.padding(horizontal = Spacing.xl).padding(top = Spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
+            ) {
+                if (tab == DetailsTab.Overview) {
+                    ProblemPart(torrent, actions)
+                }
+                DetailsTabRow(DetailsTab.entries, tab, state)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                body()
+            }
+        }
+    }
+}
+
+/** The tabs as a segmented row. */
+@Composable
+private fun DetailsTabRow(tabs: List<DetailsTab>, selected: DetailsTab, state: AppState, modifier: Modifier = Modifier) {
+    SegmentedControl(
+        options = tabs,
+        selected = selected,
+        label = { it.label },
+        onSelect = { state.detailsTab = it },
+        modifier = modifier.fillMaxWidth(),
+    )
+}
+
+/** The problem banner and "Check files again", when there is a problem. */
+@Composable
+private fun ProblemPart(torrent: TorrentSnapshot, actions: TorrentActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(Spacing.md)) {
+        val hasProblem = ProblemBanner(torrent, actions)
+        if (hasProblem) {
+            PillButton("Check files again", onClick = { actions.checkFilesAgain(torrent) }, style = PillStyle.Outline, small = true, icon = StorrentIcons.Refresh)
+        }
+    }
+}
+
+/** Tablets: the problem, the facts in two columns and a small speed graph, always above the tabs. */
+@Composable
+private fun OverviewTop(details: TorrentDetails, state: AppState, actions: TorrentActions) {
+    Column(
+        Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(Spacing.md),
+    ) {
+        ProblemPart(details.torrent, actions)
+        OverviewFacts(details.torrent)
+        SpeedGraphPart(details, state, compact = true)
+    }
+}
+
+/**
+ * The overview above the tabs. In a tall pane (at least 620 dp) the overview stays and only the tab scrolls.
+ * In a short one the whole page scrolls: the overview goes up first, and the tab row stays at the top.
+ */
+@Composable
+private fun OverviewAboveTabs(
+    overview: @Composable () -> Unit,
+    tabs: @Composable () -> Unit,
+    body: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val border = StorrentTheme.colors.border
+    val tabRow: @Composable () -> Unit = {
+        Column(Modifier.background(StorrentTheme.colors.background)) {
+            HorizontalDivider(color = border)
+            Box(Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.md)) { tabs() }
+            HorizontalDivider(color = border)
+        }
+    }
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        if (maxHeight >= TALL_DETAILS) {
+            Column(Modifier.fillMaxSize()) {
+                overview()
+                tabRow()
+                Box(Modifier.weight(1f).fillMaxWidth()) { body() }
+            }
+        } else {
+            CollapsingTop(top = overview, pinned = tabRow, body = body, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** The height of the screen part below the title from which the overview stays put (the prototype: 620 dp screens). */
+private val TALL_DETAILS = 520.dp
+
+/**
+ * `top`, then `pinned`, then `body` filling the rest. Scrolling the body up first moves `top` out of view;
+ * `pinned` then stays at the top. Scrolling back down at the start of the body brings `top` back.
+ */
+@Composable
+private fun CollapsingTop(
+    top: @Composable () -> Unit,
+    pinned: @Composable () -> Unit,
+    body: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val topHeight = remember { IntArray(1) }
+    var hidden by remember { mutableFloatStateOf(0f) }
+    val connection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y >= 0f) {
+                    return Offset.Zero
+                }
+                val used = (-available.y).coerceAtMost(topHeight[0] - hidden).coerceAtLeast(0f)
+                hidden += used
+                return Offset(0f, -used)
+            }
+
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (available.y <= 0f) {
+                    return Offset.Zero
+                }
+                val used = available.y.coerceAtMost(hidden)
+                hidden -= used
+                return Offset(0f, used)
+            }
+        }
+    }
+    val drag = rememberDraggableState { delta -> hidden = (hidden - delta).coerceIn(0f, topHeight[0].toFloat()) }
+    Layout(
+        contents = listOf({ Box(Modifier.draggable(drag, Orientation.Vertical)) { top() } }, pinned, body),
+        modifier = modifier
+            .clipToBounds()
+            .nestedScroll(connection),
+    ) { (topParts, pinnedParts, bodyParts), constraints ->
+        val loose = constraints.copy(minHeight = 0, maxHeight = Constraints.Infinity)
+        val topPlaceable = topParts.first().measure(loose)
+        val pinnedPlaceable = pinnedParts.first().measure(loose)
+        topHeight[0] = topPlaceable.height
+        val bodyHeight = (constraints.maxHeight - pinnedPlaceable.height).coerceAtLeast(0)
+        val bodyPlaceable = bodyParts.first().measure(constraints.copy(minHeight = bodyHeight, maxHeight = bodyHeight))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val y = -hidden.coerceIn(0f, topPlaceable.height.toFloat()).roundToInt()
+            bodyPlaceable.place(0, y + topPlaceable.height + pinnedPlaceable.height)
+            topPlaceable.place(0, y)
+            pinnedPlaceable.place(0, y + topPlaceable.height)
         }
     }
 }

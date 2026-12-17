@@ -52,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.AppGraph
 import io.github.kukrejakushagra.storrent.engine.EngineEvent
@@ -76,8 +77,14 @@ import kotlinx.coroutines.launch
 // The root of the user interface: the theme, the toast, the screens and the back button.
 // Navigation is a small stack of screens in AppState; no navigation library is needed.
 
-/** Wide enough for the details pane beside the list (840 dp, as tablets and unfolded phones). */
-val TWO_PANE_WIDTH = 840.dp
+/**
+ * Wide enough for the details pane beside the list on a tablet, also upright (720 dp). Phones keep one column,
+ * also sideways: a phone on its side is too short for two panes, so the details open full screen.
+ */
+val TWO_PANE_WIDTH = 720.dp
+
+/** From this width the details pane gets its full width (PANE_WIDTH); below it the narrower UPRIGHT_PANE_WIDTH. */
+val WIDE_PANE_FROM = 840.dp
 
 /** Wide enough for "Share" with its word in the top bar. */
 val MEDIUM_WIDTH = 600.dp
@@ -88,6 +95,9 @@ fun isTablet(): Boolean = LocalConfiguration.current.smallestScreenWidthDp >= 60
 
 /** The width of the details pane beside the list. */
 val PANE_WIDTH = 400.dp
+
+/** The width of the details pane on an upright tablet, so the list keeps enough room. */
+val UPRIGHT_PANE_WIDTH = 360.dp
 
 @Composable
 fun StorrentRoot(state: AppState, platform: AppPlatform) {
@@ -134,22 +144,44 @@ private fun EngineToasts(state: AppState) {
 
 @Composable
 private fun Screens(state: AppState) {
+    val settings by AppGraph.settings.settings.collectAsState()
+    val tablet = isTablet()
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= TWO_PANE_WIDTH
+        val wide = tablet && (maxWidth >= TWO_PANE_WIDTH)
         val medium = maxWidth >= MEDIUM_WIDTH
+        val paneWidth = if (maxWidth >= WIDE_PANE_FROM) PANE_WIDTH else UPRIGHT_PANE_WIDTH
         when (val screen = state.screen) {
-            Screen.Main -> MainArea(state, wide, medium)
+            Screen.Main -> MainArea(state, wide, medium, paneWidth)
             Screen.Settings -> SettingsScreen(onBack = { state.back() }, onOpenAbout = { state.navigate(Screen.About) })
             Screen.About -> AboutScreen(onBack = { state.back() })
             is Screen.Share -> ShareScreen(screen.start, onClose = { state.back() })
         }
-        state.addSheet?.let { sheet -> AddSheetOverlay(sheet, state, wide) }
+        state.addSheet?.let { sheet ->
+            // "Show the Add torrent screen" is off: a link or a file that arrives is added at once, without the sheet.
+            val rightAway = remember(sheet) { !settings.showAddScreen && (sheet.source != null) && (sheet.problem == null) }
+            if (rightAway && !sheet.rightAwayFailed) {
+                AddRightAway(sheet, state)
+            } else {
+                AddSheetOverlay(sheet, state, wide)
+            }
+        }
         Dialogs(state)
     }
 }
 
+/** Adds the source of `sheet` with all files to the download folder; the sheet shows only when that fails. */
 @Composable
-private fun MainArea(state: AppState, wide: Boolean, medium: Boolean) {
+private fun AddRightAway(sheet: AddSheetState, state: AppState) {
+    val platform = LocalPlatform.current
+    LaunchedEffect(sheet) {
+        val source = sheet.source ?: return@LaunchedEffect
+        val dir = platform.downloadDir(AppGraph.settings.settings.value.downloadDir)
+        state.addRightAway(sheet, source, dir, AppGraph.engine, platform)
+    }
+}
+
+@Composable
+private fun MainArea(state: AppState, wide: Boolean, medium: Boolean, paneWidth: Dp) {
     val detailsId = state.detailsId
     when {
         wide -> Row(Modifier.fillMaxSize()) {
@@ -158,7 +190,7 @@ private fun MainArea(state: AppState, wide: Boolean, medium: Boolean) {
                 val shape = RoundedCornerShape(Radius.pane)
                 Box(
                     Modifier
-                        .width(PANE_WIDTH)
+                        .width(paneWidth)
                         .fillMaxHeight()
                         .padding(top = Spacing.md, end = Spacing.xl, bottom = Spacing.xl)
                         .clip(shape)
