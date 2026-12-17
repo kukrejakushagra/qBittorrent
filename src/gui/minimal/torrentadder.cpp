@@ -42,12 +42,15 @@
 #include "base/global.h"
 #include "base/path.h"
 #include "base/preferences.h"
+#include "base/settingvalue.h"
 #include "base/utils/fs.h"
 #include "gui/minimal/minimaladdtorrentdialog.h"
 #include "gui/minimal/minimalutils.h"
 
 namespace
 {
+    const QString SHOW_ADD_SCREEN_KEY = u"MinimalUI/ShowAddScreen"_s;
+
     Path toFilePath(const QString &source)
     {
         if (source.startsWith(u"file://", Qt::CaseInsensitive))
@@ -161,7 +164,9 @@ void TorrentAdder::showAddDialog(const QString &source)
 void TorrentAdder::openFiles()
 {
     const QStringList paths = pickTorrentFiles(m_dialogParent);
-    if (paths.size() == 1)
+    if (!paths.isEmpty() && !isAddScreenShown())
+        addNow(paths);
+    else if (paths.size() == 1)
         showAddDialog(paths.first());
     else if (paths.size() > 1)
         addNow(paths);
@@ -176,10 +181,22 @@ void TorrentAdder::addFromOutside(const QStringList &sources)
             usable.append(source.trimmed());
     }
 
-    if (usable.size() == 1)
+    if (!usable.isEmpty() && !isAddScreenShown())
+        addNow(usable);
+    else if (usable.size() == 1)
         showAddDialog(usable.first());
     else if (usable.size() > 1)
         addNow(usable);
+}
+
+bool TorrentAdder::isAddScreenShown()
+{
+    return SettingValue<bool> {SHOW_ADD_SCREEN_KEY}.get(true);
+}
+
+void TorrentAdder::setAddScreenShown(const bool shown)
+{
+    SettingValue<bool> {SHOW_ADD_SCREEN_KEY} = shown;
 }
 
 nonstd::expected<BitTorrent::TorrentDescriptor, QString> TorrentAdder::loadSource(const QString &source)

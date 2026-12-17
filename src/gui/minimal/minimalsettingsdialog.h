@@ -32,15 +32,16 @@
 #include "gui/minimal/minimaltheme.h"
 #include "gui/minimal/widgets/minimaldialog.h"
 
-class QComboBox;
 class QSpinBox;
 
+class ElidedLabel;
 class SegmentedControl;
 class SwitchButton;
 class ThemedLabel;
 
-// The seven settings of the minimal interface. Nothing is stored until "Save settings" is pressed.
-// Use open(); it deletes itself when closed.
+// The settings of the minimal interface, and a row that opens About. Each setting has its label on the left
+// and its control on the right; help that only explains a setting is in an (i) next to the label.
+// Nothing is stored until "Save settings" is pressed. Use open(); it deletes itself when closed.
 class MinimalSettingsDialog final : public MinimalDialog
 {
     Q_OBJECT
@@ -64,6 +65,8 @@ public:
 
 signals:
     void saved();
+    // "About sTorrent" was clicked.
+    void aboutRequested();
 
 private:
     // The values the dialog shows. They are read once, when the dialog opens.
@@ -71,6 +74,8 @@ private:
     {
         bool startWithSystem = false;
         bool keepAwake = false;
+        bool closeToTray = true;
+        bool showAddScreen = true;
         Path downloadFolder;
         int maxConnections = 500;
         int maxConnectionsPerTorrent = 100;
@@ -83,18 +88,18 @@ private:
 
     void chooseDownloadFolder();
     void limitPerTorrentConnections(bool allTorrentsLimitChanged);
-    void updateFinishHint();
     void showDownloadFolder();
 
     Values m_initial;
     Path m_downloadFolder;
     SegmentedControl *m_themeControl = nullptr;
     SwitchButton *m_startSwitch = nullptr;
+    SwitchButton *m_closeToTraySwitch = nullptr;
     SwitchButton *m_awakeSwitch = nullptr;
-    ThemedLabel *m_folderHint = nullptr;
+    SwitchButton *m_addScreenSwitch = nullptr;
+    ElidedLabel *m_folderHint = nullptr;
     QSpinBox *m_connectionsSpin = nullptr;
     QSpinBox *m_perTorrentSpin = nullptr;
     ThemedLabel *m_perTorrentHint = nullptr;
-    QComboBox *m_finishCombo = nullptr;
-    ThemedLabel *m_finishHint = nullptr;
+    SegmentedControl *m_finishControl = nullptr;
 };

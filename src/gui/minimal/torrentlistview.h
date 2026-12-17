@@ -59,7 +59,6 @@ signals:
     // A click on the name, or Enter on the focused row.
     void openRequested(BitTorrent::Torrent *torrent);
     void toggleRequested(BitTorrent::Torrent *torrent);
-    void folderRequested(BitTorrent::Torrent *torrent);
     // With alignEnd the menu ends at globalPos (three-dot button); otherwise it starts there (right-click).
     void menuRequested(BitTorrent::Torrent *torrent, const QPoint &globalPos, bool alignEnd);
     // Space and Delete act on the ticked rows, or on the focused row when nothing is ticked.

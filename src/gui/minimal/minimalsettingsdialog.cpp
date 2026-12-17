@@ -29,9 +29,11 @@
 #include "minimalsettingsdialog.h"
 
 #include <QtSystemDetection>
-#include <QComboBox>
+#include <QAbstractButton>
+#include <QFontMetrics>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QPainter>
 #include <QSignalBlocker>
 #include <QSpinBox>
@@ -49,7 +51,13 @@
 #include "base/global.h"
 #include "base/preferences.h"
 #include "base/profile.h"
+#include "base/utils/fs.h"
 #include "gui/minimal/minimaltheme.h"
+#include "gui/minimal/minimalutils.h"
+#include "gui/minimal/storrentversion.h"
+#include "gui/minimal/torrentadder.h"
+#include "gui/minimal/widgets/elidedlabel.h"
+#include "gui/minimal/widgets/infotip.h"
 #include "gui/minimal/widgets/pillbutton.h"
 #include "gui/minimal/widgets/segmentedcontrol.h"
 #include "gui/minimal/widgets/switchbutton.h"
@@ -59,29 +67,43 @@ namespace
 {
     const int MAX_CONNECTIONS = 2000;
     const int NUMBER_FIELD_WIDTH = 104;
-    const int CHOICE_FIELD_WIDTH = 200;
 
-    // One setting: a label and a hint on the left, a control on the right, and a line below.
+    // One setting: a label with an optional (i) and an optional line that shows the current state on the left,
+    // a control on the right, and a line below.
     class SettingRow final : public QWidget
     {
     public:
-        SettingRow(const QString &label, ThemedLabel *hint, QWidget *control, QWidget *parent)
+        SettingRow(const QString &label, const QString &help, QWidget *state, QWidget *control, QWidget *parent)
             : QWidget(parent)
         {
             auto *labelWidget = new ThemedLabel(label, MinimalTheme::FontRole::BodyMedium, MinimalTheme::Foreground, this);
-            hint->setParent(this);
-            hint->setWordWrap(true);
             control->setParent(this);
             control->setAccessibleName(label);
+            if (!help.isEmpty())
+                control->setAccessibleDescription(help);
+
+            auto *labelLayout = new QHBoxLayout;
+            labelLayout->setContentsMargins(0, 0, 0, 0);
+            labelLayout->setSpacing(4);
+            labelLayout->addWidget(labelWidget, 0, Qt::AlignVCenter);
+            if (!help.isEmpty())
+                labelLayout->addWidget(new InfoTip(help, this), 0, Qt::AlignVCenter);
+            labelLayout->addStretch(1);
 
             auto *textLayout = new QVBoxLayout;
             textLayout->setContentsMargins(0, 0, 0, 0);
             textLayout->setSpacing(0);
-            textLayout->addWidget(labelWidget);
-            textLayout->addWidget(hint);
+            textLayout->addLayout(labelLayout);
+            if (state)
+            {
+                state->setParent(this);
+                if (auto *stateLabel = qobject_cast<QLabel *>(state))
+                    stateLabel->setWordWrap(true);
+                textLayout->addWidget(state);
+            }
 
             auto *layout = new QHBoxLayout(this);
-            layout->setContentsMargins(0, 12, 0, 13);
+            layout->setContentsMargins(0, 10, 0, 11);
             layout->setSpacing(16);
             layout->addLayout(textLayout, 1);
             layout->addWidget(control, 0, Qt::AlignVCenter);
@@ -97,7 +119,75 @@ namespace
         }
     };
 
-    ThemedLabel *createHint(const QString &text = {})
+    // "About sTorrent" with the version: a row that opens the About dialog.
+    class AboutRow final : public QAbstractButton
+    {
+    public:
+        explicit AboutRow(QWidget *parent)
+            : QAbstractButton(parent)
+        {
+            setCursor(Qt::PointingHandCursor);
+            setFocusPolicy(Qt::StrongFocus);
+            setAccessibleName(MinimalSettingsDialog::tr("About sTorrent"));
+            setAccessibleDescription(versionText());
+            MinimalTheme::follow(this);
+        }
+
+        QSize sizeHint() const override
+        {
+            const int textHeight = QFontMetrics(MinimalTheme::font(MinimalTheme::FontRole::BodyMedium)).height()
+                    + QFontMetrics(MinimalTheme::font(MinimalTheme::FontRole::Small)).height();
+            return {320, (textHeight + 22)};
+        }
+
+    protected:
+        void paintEvent([[maybe_unused]] QPaintEvent *event) override
+        {
+            QPainter painter {this};
+            painter.setRenderHint(QPainter::Antialiasing);
+            if (underMouse() || isDown())
+                painter.fillRect(rect(), MinimalTheme::color(MinimalTheme::Accent));
+
+            const QFont titleFont = MinimalTheme::font(MinimalTheme::FontRole::BodyMedium);
+            const QFont smallFont = MinimalTheme::font(MinimalTheme::FontRole::Small);
+            const int titleHeight = QFontMetrics(titleFont).height();
+            const int smallHeight = QFontMetrics(smallFont).height();
+            const int top = (height() - titleHeight - smallHeight) / 2;
+            const QRect textRect = rect().adjusted(0, 0, -32, 0);
+
+            painter.setFont(titleFont);
+            painter.setPen(MinimalTheme::color(MinimalTheme::Foreground));
+            painter.drawText(QRect(textRect.left(), top, textRect.width(), titleHeight), (Qt::AlignLeft | Qt::AlignVCenter), MinimalSettingsDialog::tr("About sTorrent"));
+            painter.setFont(smallFont);
+            painter.setPen(MinimalTheme::color(MinimalTheme::MutedForeground));
+            painter.drawText(QRect(textRect.left(), (top + titleHeight), textRect.width(), smallHeight), (Qt::AlignLeft | Qt::AlignVCenter), versionText());
+
+            const QRectF chevron {(width() - 22.0), ((height() - 18) / 2.0), 18, 18};
+            MinimalTheme::paintIcon(&painter, MinimalTheme::Icon::ChevronRight, chevron, MinimalTheme::color(MinimalTheme::Foreground));
+            if (hasFocus())
+                MinimalTheme::paintFocusRing(&painter, QRectF(rect()).adjusted(1, 1, -1, -1), 8);
+        }
+
+        void enterEvent(QEnterEvent *event) override
+        {
+            QAbstractButton::enterEvent(event);
+            update();
+        }
+
+        void leaveEvent(QEvent *event) override
+        {
+            QAbstractButton::leaveEvent(event);
+            update();
+        }
+
+    private:
+        static QString versionText()
+        {
+            return MinimalSettingsDialog::tr("Version %1").arg(QStringLiteral(STORRENT_VERSION));
+        }
+    };
+
+    ThemedLabel *createStateLabel(const QString &text = {})
     {
         return new ThemedLabel(text, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground);
     }
@@ -112,20 +202,6 @@ namespace
         // The limits are compared when the owner has finished typing, not after each digit.
         field->setKeyboardTracking(false);
         return field;
-    }
-
-    // A long path has no spaces. This lets the label break it after each folder name.
-    QString breakable(const QString &path)
-    {
-        QString result;
-        result.reserve(path.size() + 16);
-        for (const QChar c : path)
-        {
-            result.append(c);
-            if ((c == u'\\') || (c == u'/'))
-                result.append(QChar(0x200B));
-        }
-        return result;
     }
 
 #if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
@@ -174,7 +250,7 @@ MinimalSettingsDialog::MinimalSettingsDialog(QWidget *parent)
     , m_downloadFolder {m_initial.downloadFolder}
 {
     setAttribute(Qt::WA_DeleteOnClose);
-    setDialogSize(Size::Large);
+    setDialogSize(Size::Wide);
     setConfirmText(tr("Save settings"));
     contentLayout()->setSpacing(0);
 
@@ -186,56 +262,72 @@ MinimalSettingsDialog::MinimalSettingsDialog(QWidget *parent)
     m_themeControl->addOption(static_cast<int>(MinimalTheme::Scheme::Dark), tr("Dark"));
     m_themeControl->addOption(static_cast<int>(MinimalTheme::Scheme::Sepia), tr("Sepia"));
     m_themeControl->setCurrentValue(static_cast<int>(m_initial.theme));
-    addContent(new SettingRow(tr("Theme"), createHint(tr("System follows your computer.")), m_themeControl, this));
+    addContent(new SettingRow(tr("Theme"), tr("System follows your computer."), nullptr, m_themeControl, this));
     connect(m_themeControl, &SegmentedControl::valueChanged, this, [](const QVariant &value)
     {
         MinimalTheme::setScheme(static_cast<MinimalTheme::Scheme>(value.toInt()));
     });
 
-#if defined(Q_OS_WIN)
-    m_startSwitch = new SwitchButton;
-    m_startSwitch->setChecked(m_initial.startWithSystem);
-    addContent(new SettingRow(tr("Start with Windows"), createHint(tr("sTorrent opens in the tray when you sign in.")), m_startSwitch, this));
-#elif defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
-    m_startSwitch = new SwitchButton;
-    m_startSwitch->setChecked(m_initial.startWithSystem);
-    addContent(new SettingRow(tr("Start when you sign in"), createHint(tr("sTorrent opens in the tray when you sign in.")), m_startSwitch, this));
-#endif
-
-    m_awakeSwitch = new SwitchButton;
-    m_awakeSwitch->setChecked(m_initial.keepAwake);
-    addContent(new SettingRow(tr("Keep the PC awake"), createHint(tr("No sleep while a download is running.")), m_awakeSwitch, this));
-
-    m_folderHint = createHint();
+    // The folder and its free space are a state, so they stay on the page.
+    m_folderHint = new ElidedLabel(MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground);
     auto *folderButton = new PillButton(tr("Change"), PillButton::Variant::Outline);
     folderButton->setSize(PillButton::Size::Small);
-    folderButton->setLeadingIcon(MinimalTheme::Icon::Folder);
-    addContent(new SettingRow(tr("Download folder"), m_folderHint, folderButton, this));
+    addContent(new SettingRow(tr("Download folder"), {}, m_folderHint, folderButton, this));
     folderButton->setAccessibleName(tr("Change the download folder"));
     showDownloadFolder();
 
+#if defined(Q_OS_WIN)
+    m_startSwitch = new SwitchButton;
+    m_startSwitch->setChecked(m_initial.startWithSystem);
+    addContent(new SettingRow(tr("Start with Windows"), tr("sTorrent starts in the tray when you sign in."), nullptr, m_startSwitch, this));
+#elif defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    m_startSwitch = new SwitchButton;
+    m_startSwitch->setChecked(m_initial.startWithSystem);
+    addContent(new SettingRow(tr("Start when you sign in"), tr("sTorrent starts in the tray when you sign in."), nullptr, m_startSwitch, this));
+#endif
+
+    m_closeToTraySwitch = new SwitchButton;
+    m_closeToTraySwitch->setChecked(m_initial.closeToTray);
+    addContent(new SettingRow(tr("Close to the tray"), tr("The close button hides the window. Use Exit in the More menu to quit.")
+        , nullptr, m_closeToTraySwitch, this));
+
+    m_awakeSwitch = new SwitchButton;
+    m_awakeSwitch->setChecked(m_initial.keepAwake);
+    addContent(new SettingRow(tr("Keep the PC awake"), tr("No sleep while a download is running."), nullptr, m_awakeSwitch, this));
+
+    m_addScreenSwitch = new SwitchButton;
+    m_addScreenSwitch->setChecked(m_initial.showAddScreen);
+    addContent(new SettingRow(tr("Show the Add torrent screen")
+        , tr("When this is off, links and .torrent files are added right away, with all files, to the download folder.")
+        , nullptr, m_addScreenSwitch, this));
+
     m_connectionsSpin = createNumberField(m_initial.maxConnections);
-    addContent(new SettingRow(tr("Connections, all torrents"), createHint(tr("The most peers sTorrent talks to at once.")), m_connectionsSpin, this));
+    addContent(new SettingRow(tr("Connections, all torrents"), tr("The most peers sTorrent talks to at once."), nullptr, m_connectionsSpin, this));
 
-    m_perTorrentHint = createHint(tr("The most peers for a single torrent."));
+    // Shown only when the number was lowered to the limit for all torrents.
+    m_perTorrentHint = createStateLabel();
+    m_perTorrentHint->hide();
     m_perTorrentSpin = createNumberField(m_initial.maxConnectionsPerTorrent);
-    addContent(new SettingRow(tr("Connections per torrent"), m_perTorrentHint, m_perTorrentSpin, this));
+    addContent(new SettingRow(tr("Connections per torrent"), tr("The most peers for a single torrent."), m_perTorrentHint, m_perTorrentSpin, this));
 
-    m_finishHint = createHint();
-    m_finishCombo = new QComboBox;
-    m_finishCombo->setFixedWidth(CHOICE_FIELD_WIDTH);
-    m_finishCombo->addItem(tr("Do nothing"), static_cast<int>(FinishAction::Nothing));
-    m_finishCombo->addItem(tr("Exit sTorrent"), static_cast<int>(FinishAction::Exit));
-    m_finishCombo->addItem(tr("Put the PC to sleep"), static_cast<int>(FinishAction::Sleep));
-    m_finishCombo->addItem(tr("Shut down the PC"), static_cast<int>(FinishAction::ShutDown));
-    m_finishCombo->setCurrentIndex(m_finishCombo->findData(static_cast<int>(m_initial.finishAction)));
-    addContent(new SettingRow(tr("When all downloads finish"), m_finishHint, m_finishCombo, this));
-    updateFinishHint();
+    m_finishControl = new SegmentedControl(SegmentedControl::Variant::Segments);
+    m_finishControl->setSize(SegmentedControl::Size::Small);
+    m_finishControl->addOption(static_cast<int>(FinishAction::Nothing), tr("Keep seeding"));
+    m_finishControl->addOption(static_cast<int>(FinishAction::Exit), tr("Exit sTorrent"));
+    m_finishControl->addOption(static_cast<int>(FinishAction::Sleep), tr("Sleep"));
+    m_finishControl->addOption(static_cast<int>(FinishAction::ShutDown), tr("Shut down"));
+    m_finishControl->setCurrentValue(static_cast<int>(m_initial.finishAction));
+    addContent(new SettingRow(tr("When downloads finish")
+        , tr("Keep seeding shares what you downloaded with other people. Sleep and Shut down give you 15 seconds to cancel first.")
+        , nullptr, m_finishControl, this));
+
+    auto *aboutRow = new AboutRow(this);
+    addContent(aboutRow);
 
     connect(folderButton, &QAbstractButton::clicked, this, &MinimalSettingsDialog::chooseDownloadFolder);
     connect(m_connectionsSpin, &QSpinBox::valueChanged, this, [this] { limitPerTorrentConnections(true); });
     connect(m_perTorrentSpin, &QSpinBox::valueChanged, this, [this] { limitPerTorrentConnections(false); });
-    connect(m_finishCombo, &QComboBox::currentIndexChanged, this, &MinimalSettingsDialog::updateFinishHint);
+    connect(aboutRow, &QAbstractButton::clicked, this, &MinimalSettingsDialog::aboutRequested);
 }
 
 void MinimalSettingsDialog::accept()
@@ -249,10 +341,12 @@ void MinimalSettingsDialog::accept()
     Values values;
     values.startWithSystem = m_startSwitch ? m_startSwitch->isChecked() : m_initial.startWithSystem;
     values.keepAwake = m_awakeSwitch->isChecked();
+    values.closeToTray = m_closeToTraySwitch->isChecked();
+    values.showAddScreen = m_addScreenSwitch->isChecked();
     values.downloadFolder = m_downloadFolder;
     values.maxConnections = m_connectionsSpin->value();
     values.maxConnectionsPerTorrent = m_perTorrentSpin->value();
-    values.finishAction = static_cast<FinishAction>(m_finishCombo->currentData().toInt());
+    values.finishAction = static_cast<FinishAction>(m_finishControl->currentValue().toInt());
     values.theme = static_cast<MinimalTheme::Scheme>(m_themeControl->currentValue().toInt());
     store(values);
 
@@ -270,6 +364,7 @@ MinimalSettingsDialog::Values MinimalSettingsDialog::load()
 {
     Values values;
     values.theme = MinimalTheme::scheme();
+    values.showAddScreen = TorrentAdder::isAddScreenShown();
 
     if (const Preferences *pref = Preferences::instance())
     {
@@ -279,6 +374,7 @@ MinimalSettingsDialog::Values MinimalSettingsDialog::load()
         values.startWithSystem = isAutostartEnabled();
 #endif
         values.keepAwake = pref->preventFromSuspendWhenDownloading();
+        values.closeToTray = pref->closeToTray();
 
         if (pref->shutdownWhenDownloadsComplete())
             values.finishAction = FinishAction::ShutDown;
@@ -306,6 +402,9 @@ void MinimalSettingsDialog::store(const Values &values) const
         MinimalTheme::saveScheme(values.theme);
     MinimalTheme::setScheme(values.theme);
 
+    if (values.showAddScreen != m_initial.showAddScreen)
+        TorrentAdder::setAddScreenShown(values.showAddScreen);
+
     // Only what the owner changed is written, so that values this dialog cannot show
     // (for example "no limit" for the connections) stay as they are.
     if (Preferences *pref = Preferences::instance())
@@ -321,6 +420,8 @@ void MinimalSettingsDialog::store(const Values &values) const
 
         if (values.keepAwake != m_initial.keepAwake)
             pref->setPreventFromSuspendWhenDownloading(values.keepAwake);
+        if (values.closeToTray != m_initial.closeToTray)
+            pref->setCloseToTray(values.closeToTray);
 
         if (values.finishAction != m_initial.finishAction)
         {
@@ -366,36 +467,29 @@ void MinimalSettingsDialog::limitPerTorrentConnections(const bool allTorrentsLim
         const QSignalBlocker blocker {m_perTorrentSpin};
         m_perTorrentSpin->setValue(limit);
         m_perTorrentHint->setText(tr("Lowered to %1. It cannot be higher than the limit for all torrents.").arg(limit));
+        m_perTorrentHint->show();
     }
     else if (!allTorrentsLimitChanged)
     {
-        m_perTorrentHint->setText(tr("The most peers for a single torrent."));
+        m_perTorrentHint->hide();
     }
 
     if (isVisible())
         adjustSize();
 }
 
-void MinimalSettingsDialog::updateFinishHint()
-{
-    switch (static_cast<FinishAction>(m_finishCombo->currentData().toInt()))
-    {
-    case FinishAction::Nothing:
-        m_finishHint->setText(tr("sTorrent keeps seeding."));
-        break;
-    case FinishAction::Exit:
-        m_finishHint->setText(tr("sTorrent closes itself."));
-        break;
-    case FinishAction::Sleep:
-    case FinishAction::ShutDown:
-        m_finishHint->setText(tr("You get 15 seconds to cancel first."));
-        break;
-    }
-}
-
 void MinimalSettingsDialog::showDownloadFolder()
 {
-    m_folderHint->setText(m_downloadFolder.isEmpty() ? tr("No folder chosen") : breakable(m_downloadFolder.toString()));
+    if (m_downloadFolder.isEmpty())
+    {
+        m_folderHint->setText(tr("No folder chosen"));
+    }
+    else
+    {
+        const QString freeSpace = MinimalUtils::formatFreeSpace(Utils::Fs::freeDiskSpaceOnPath(m_downloadFolder));
+        m_folderHint->setText(freeSpace.isEmpty() ? m_downloadFolder.toString()
+            : tr("%1 · %2", "folder · free space").arg(m_downloadFolder.toString(), freeSpace));
+    }
     if (isVisible())
         adjustSize();
 }

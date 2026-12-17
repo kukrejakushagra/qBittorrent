@@ -65,10 +65,17 @@ public:
     void showAddDialog(const QString &source = {});
     // Opens the system file picker for one or more .torrent files.
     // One file opens the Add torrent dialog; several files are added at once.
+    // Without the Add torrent screen, every file is added at once.
     void openFiles();
     // Sources from the command line, a second launch, the browser or a drop:
     // one source opens the dialog, several are added at once.
+    // Without the Add torrent screen, every source is added at once.
     void addFromOutside(const QStringList &sources);
+
+    // "Show the Add torrent screen" in Settings. When it is off, links and .torrent files
+    // are added right away, with all files, to the download folder. It is on at first.
+    static bool isAddScreenShown();
+    static void setAddScreenShown(bool shown);
 
     // Reads a magnet link, or a .torrent file given by its path or by a file:// address.
     // The error is the raw text of the engine; put a plain sentence in front of it.

@@ -85,6 +85,16 @@ namespace
         {
             QPainter painter {this};
             painter.setPen(MinimalTheme::color(MinimalTheme::Foreground));
+            const bool hasArrow = m_text.contains(QChar(0x2193)) || m_text.contains(QChar(0x2191));
+            if (hasArrow && (MinimalTheme::textWidth(textFont(), m_text) <= width()))
+            {
+                // a speed: the arrows become icons
+                painter.setFont(textFont());
+                MinimalTheme::paintSpeedText(&painter, QRectF(0, 0, width(), QFontMetrics(textFont()).lineSpacing())
+                        , (Qt::AlignLeft | Qt::AlignVCenter), m_text);
+                return;
+            }
+
             QTextLayout textLayout {m_text, textFont()};
             doLayout(textLayout, width());
             textLayout.draw(&painter, QPointF(0, 0));
@@ -134,27 +144,51 @@ KeyValueList::KeyValueList(QWidget *parent)
 
 void KeyValueList::setItems(const QList<std::pair<QString, QString>> &items)
 {
+    m_items = items;
     while (QLayoutItem *item = m_layout->takeAt(0))
     {
         delete item->widget();
         delete item;
     }
 
-    int row = 0;
-    for (const auto &[term, value] : items)
+    const bool twoColumns = (m_columnCount == 2);
+    m_layout->setColumnMinimumWidth(0, (twoColumns ? 0 : m_termWidth));
+    m_layout->setColumnStretch(1, 1);
+    m_layout->setColumnStretch(3, (twoColumns ? 1 : 0));
+    m_layout->setVerticalSpacing(twoColumns ? 6 : 8);
+
+    for (qsizetype i = 0; i < items.size(); ++i)
     {
+        const auto &[term, value] = items.at(i);
         auto *termLabel = new ThemedLabel(term, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, this);
-        termLabel->setFixedWidth(m_termWidth);
-        termLabel->setWordWrap(true);
+        if (!twoColumns)
+        {
+            termLabel->setFixedWidth(m_termWidth);
+            termLabel->setWordWrap(true);
+        }
         termLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 
         auto *valueLabel = new WrapText(value, this);
         valueLabel->setAccessibleName(term);
         valueLabel->setAccessibleDescription(value);
 
-        m_layout->addWidget(termLabel, row, 0, Qt::AlignTop);
-        m_layout->addWidget(valueLabel, row, 1);
-        ++row;
+        if (!twoColumns)
+        {
+            m_layout->addWidget(termLabel, static_cast<int>(i), 0, Qt::AlignTop);
+            m_layout->addWidget(valueLabel, static_cast<int>(i), 1);
+        }
+        else if (i == 0)
+        {
+            m_layout->addWidget(termLabel, 0, 0, Qt::AlignTop);
+            m_layout->addWidget(valueLabel, 0, 1, 1, 3);
+        }
+        else
+        {
+            const int row = static_cast<int>((i + 1) / 2);
+            const int column = ((i % 2) != 0) ? 0 : 2;
+            m_layout->addWidget(termLabel, row, column, Qt::AlignTop);
+            m_layout->addWidget(valueLabel, row, (column + 1));
+        }
     }
 }
 
@@ -167,4 +201,14 @@ void KeyValueList::setTermWidth(const int width)
         if (QLayoutItem *item = m_layout->itemAtPosition(row, 0); item && item->widget())
             item->widget()->setFixedWidth(width);
     }
+}
+
+void KeyValueList::setColumnCount(const int count)
+{
+    const int columns = std::clamp(count, 1, 2);
+    if (columns == m_columnCount)
+        return;
+
+    m_columnCount = columns;
+    setItems(m_items);
 }

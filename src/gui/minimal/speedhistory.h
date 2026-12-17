@@ -35,7 +35,9 @@
 #include <QObject>
 
 #include "base/bittorrent/infohash.h"
+#include "base/path.h"
 #include "speedsamples.h"
+#include "speedtimeline.h"
 
 class QTimer;
 
@@ -44,9 +46,11 @@ namespace BitTorrent
     class Torrent;
 }
 
-// Remembers the last minute of download and upload speed of every torrent,
-// and the last minute of speed of every file of ONE watched torrent.
-// It takes one sample per second. Create it after the session has been restored.
+// Remembers the download and upload speed of every torrent: every second of the last minute, one average
+// per minute of the last hour, and one average per hour since the torrent was added (see SpeedTimeline).
+// The history is saved with the torrent, one small file per torrent in the data folder of the profile,
+// so it is kept when sTorrent restarts. It also remembers the last minute of speed of every file of ONE
+// watched torrent. It takes one sample per second. Create it after the session has been restored.
 class SpeedHistory final : public QObject
 {
     Q_OBJECT
@@ -56,10 +60,17 @@ public:
     static const int LENGTH = 60;  // samples, one per second
 
     explicit SpeedHistory(QObject *parent = nullptr);
+    ~SpeedHistory() override;
 
     // LENGTH values in bytes per second, oldest first, zeros where nothing is known yet.
     QList<qint64> downloadHistory(const BitTorrent::TorrentID &id) const;
     QList<qint64> uploadHistory(const BitTorrent::TorrentID &id) const;
+    // The speed of one torrent over a range. See SpeedTimeline::series().
+    SpeedTimeline::Series series(const BitTorrent::TorrentID &id, SpeedTimeline::Range range) const;
+
+    // Writes the history of the torrents that had any speed since the last save. The window calls it before
+    // sTorrent exits; it also runs every few minutes.
+    void save();
 
     // The torrent whose files are sampled. An invalid (default) ID watches nothing.
     void setWatchedTorrent(const BitTorrent::TorrentID &id);
@@ -80,17 +91,15 @@ private slots:
     void handleTorrentAboutToBeRemoved(BitTorrent::Torrent *torrent);
 
 private:
-    struct Rates
-    {
-        SpeedSamples::Ring download {LENGTH};
-        SpeedSamples::Ring upload {LENGTH};
-    };
-
+    Path filePath(const BitTorrent::TorrentID &id) const;
+    SpeedTimeline &timelineOf(const BitTorrent::Torrent *torrent);
     void sampleWatchedTorrent();
     void resetWatchedData();
 
     QTimer *m_timer = nullptr;
-    QHash<BitTorrent::TorrentID, Rates> m_rates;
+    QTimer *m_saveTimer = nullptr;
+    Path m_folder;
+    QHash<BitTorrent::TorrentID, SpeedTimeline> m_timelines;
 
     BitTorrent::TorrentID m_watchedID;
     QElapsedTimer m_watchedClock;

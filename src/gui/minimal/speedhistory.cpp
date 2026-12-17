@@ -29,45 +29,108 @@
 #include "speedhistory.h"
 
 #include <chrono>
+#include <tuple>
 
+#include <QDateTime>
+#include <QDir>
+#include <QFile>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QTimer>
 
 #include "base/bittorrent/downloadpriority.h"
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/torrent.h"
+#include "base/global.h"
+#include "base/profile.h"
+#include "base/utils/fs.h"
+#include "base/utils/io.h"
 
 using namespace std::chrono_literals;
 
 namespace
 {
     const int SMOOTHING_WINDOW = 3;
+    // A history file is small: about 15 KB at most.
+    const qint64 MAX_FILE_SIZE = 1024 * 1024;
+
+    qint64 currentTime()
+    {
+        return QDateTime::currentSecsSinceEpoch();
+    }
 }
 
 SpeedHistory::SpeedHistory(QObject *parent)
     : QObject(parent)
     , m_timer {new QTimer(this)}
+    , m_saveTimer {new QTimer(this)}
 {
+    if (Profile::instance())
+        m_folder = specialFolderLocation(SpecialFolder::Data) / Path(u"speed-history"_s);
+
     if (const auto *session = BitTorrent::Session::instance())
     {
         connect(session, &BitTorrent::Session::torrentAboutToBeRemoved
                 , this, &SpeedHistory::handleTorrentAboutToBeRemoved);
+
+        // the history that was saved before sTorrent was closed
+        for (const BitTorrent::Torrent *torrent : asConst(session->torrents()))
+            timelineOf(torrent);
     }
 
     m_timer->setInterval(1s);
     connect(m_timer, &QTimer::timeout, this, &SpeedHistory::sample);
     m_timer->start();
+
+    m_saveTimer->setInterval(5min);
+    connect(m_saveTimer, &QTimer::timeout, this, &SpeedHistory::save);
+    m_saveTimer->start();
+}
+
+SpeedHistory::~SpeedHistory()
+{
+    save();
 }
 
 QList<qint64> SpeedHistory::downloadHistory(const BitTorrent::TorrentID &id) const
 {
-    const auto iter = m_rates.constFind(id);
-    return (iter != m_rates.cend()) ? iter->download.values() : QList<qint64>(LENGTH, 0);
+    return series(id, SpeedTimeline::Range::LastMinute).download;
 }
 
 QList<qint64> SpeedHistory::uploadHistory(const BitTorrent::TorrentID &id) const
 {
-    const auto iter = m_rates.constFind(id);
-    return (iter != m_rates.cend()) ? iter->upload.values() : QList<qint64>(LENGTH, 0);
+    return series(id, SpeedTimeline::Range::LastMinute).upload;
+}
+
+SpeedTimeline::Series SpeedHistory::series(const BitTorrent::TorrentID &id, const SpeedTimeline::Range range) const
+{
+    const auto iter = m_timelines.constFind(id);
+    return (iter != m_timelines.cend()) ? iter->series(range) : SpeedTimeline(currentTime()).series(range);
+}
+
+void SpeedHistory::save()
+{
+    if (m_folder.isEmpty())
+        return;
+
+    bool hasFolder = false;
+    for (auto iter = m_timelines.begin(); iter != m_timelines.end(); ++iter)
+    {
+        SpeedTimeline &timeline = iter.value();
+        if (!timeline.hasUnsavedSpeed())
+            continue;
+
+        // A torrent that had no speed needs no save: the time without a sample counts as 0 B/s anyway.
+        if (!hasFolder)
+        {
+            if (!Utils::Fs::mkpath(m_folder))
+                return;
+            hasFolder = true;
+        }
+        const QByteArray data = QJsonDocument(timeline.toJson()).toJson(QJsonDocument::Compact);
+        if (Utils::IO::saveToFile(filePath(iter.key()), data))
+            timeline.markSaved();
+    }
 }
 
 void SpeedHistory::setWatchedTorrent(const BitTorrent::TorrentID &id)
@@ -106,13 +169,10 @@ void SpeedHistory::sample()
     if (!session)
         return;
 
+    const qint64 now = currentTime();
     const QList<BitTorrent::Torrent *> torrents = session->torrents();
     for (const BitTorrent::Torrent *torrent : torrents)
-    {
-        Rates &rates = m_rates[torrent->id()];
-        rates.download.push(torrent->downloadPayloadRate());
-        rates.upload.push(torrent->uploadPayloadRate());
-    }
+        timelineOf(torrent).add(now, torrent->downloadPayloadRate(), torrent->uploadPayloadRate());
 
     sampleWatchedTorrent();
 
@@ -122,12 +182,37 @@ void SpeedHistory::sample()
 void SpeedHistory::handleTorrentAboutToBeRemoved(BitTorrent::Torrent *torrent)
 {
     const BitTorrent::TorrentID id = torrent->id();
-    m_rates.remove(id);
+    m_timelines.remove(id);
+    if (!m_folder.isEmpty())
+        std::ignore = Utils::Fs::removeFile(filePath(id));
     if (id == m_watchedID)
     {
         m_watchedID = {};
         resetWatchedData();
     }
+}
+
+Path SpeedHistory::filePath(const BitTorrent::TorrentID &id) const
+{
+    return m_folder / Path(id.toString() + u".json");
+}
+
+SpeedTimeline &SpeedHistory::timelineOf(const BitTorrent::Torrent *torrent)
+{
+    const BitTorrent::TorrentID id = torrent->id();
+    auto iter = m_timelines.find(id);
+    if (iter != m_timelines.end())
+        return iter.value();
+
+    const QDateTime added = torrent->addedTime();
+    const qint64 start = added.isValid() ? std::min(added.toSecsSinceEpoch(), currentTime()) : currentTime();
+    SpeedTimeline timeline {start};
+    if (!m_folder.isEmpty())
+    {
+        if (const auto data = Utils::IO::readFile(filePath(id), MAX_FILE_SIZE))
+            timeline = SpeedTimeline::fromJson(QJsonDocument::fromJson(data.value()).object(), start);
+    }
+    return m_timelines.insert(id, timeline).value();
 }
 
 void SpeedHistory::sampleWatchedTorrent()

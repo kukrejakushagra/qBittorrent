@@ -146,7 +146,8 @@ public:
         Audio,
         Document,
         Code,
-        Archive
+        Archive,
+        ChevronRight
     };
 
     // The object that emits themeChanged(). It exists for the whole run.

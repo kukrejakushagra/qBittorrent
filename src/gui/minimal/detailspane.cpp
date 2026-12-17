@@ -32,6 +32,7 @@
 #include <chrono>
 
 #include <QBoxLayout>
+#include <QCoreApplication>
 #include <QDate>
 #include <QEvent>
 #include <QFuture>
@@ -41,8 +42,10 @@
 #include <QPainter>
 #include <QPointer>
 #include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QTimer>
+#include <QWheelEvent>
 
 #include "base/bittorrent/peeraddress.h"
 #include "base/bittorrent/peerinfo.h"
@@ -176,6 +179,21 @@ namespace
             int x = rect.x();
             int y = rect.y();
             int lineHeight = 0;
+            QList<QLayoutItem *> line;
+            // items of different heights are centred on their line
+            const auto placeLine = [&]
+            {
+                if (apply)
+                {
+                    for (QLayoutItem *lineItem : asConst(line))
+                    {
+                        const QRect geometry = lineItem->geometry();
+                        const int top = y + ((lineHeight - geometry.height()) / 2);
+                        lineItem->setGeometry(QRect(QPoint(geometry.x(), top), geometry.size()));
+                    }
+                }
+                line.clear();
+            };
             for (QLayoutItem *item : m_items)
             {
                 if (item->isEmpty())
@@ -184,74 +202,173 @@ namespace
                 const QSize size = item->sizeHint();
                 if ((x > rect.x()) && ((x + size.width()) > (rect.right() + 1)))
                 {
+                    placeLine();
                     x = rect.x();
                     y += lineHeight + spacing();
                     lineHeight = 0;
                 }
                 if (apply)
                     item->setGeometry(QRect(QPoint(x, y), size));
+                line.append(item);
                 x += size.width() + spacing();
                 lineHeight = std::max(lineHeight, size.height());
             }
+            placeLine();
             return (y + lineHeight) - rect.y();
         }
 
         QList<QLayoutItem *> m_items;
     };
 
-    // The Overview tab normally fits without scrolling. In a very low window it scrolls inside itself,
-    // so that the pane as a whole still does not.
-    class FitScrollArea final : public QScrollArea
+    // What scrolls under the top part of the pane: the overview, the row of tabs and the pages of the tabs.
+    // The page of a tab is as high as the room that is left. When that is too little, the overview scrolls
+    // away instead and the page gets the whole height under the tabs, so that the tabs stop at the top.
+    class DetailsBody final : public QWidget
     {
     public:
-        explicit FitScrollArea(QWidget *content, QWidget *parent)
+        DetailsBody(QWidget *overview, QWidget *tabsRow, const QList<QWidget *> &pages, QWidget *parent)
+            : QWidget(parent)
+            , m_overview {overview}
+            , m_tabsRow {tabsRow}
+            , m_pages {pages}
+        {
+            m_overview->setParent(this);
+            m_tabsRow->setParent(this);
+            for (QWidget *page : asConst(m_pages))
+                page->setParent(this);
+            m_overview->installEventFilter(this);
+            setAutoFillBackground(false);
+
+            // When the overview scrolls away, the wheel first moves the whole body until the tabs reach the
+            // top and only then the list inside the page.
+            for (QWidget *page : asConst(m_pages))
+            {
+                for (QAbstractScrollArea *area : page->findChildren<QAbstractScrollArea *>())
+                    area->viewport()->installEventFilter(this);
+            }
+        }
+
+        // Places the parts for a view of the given size and takes the height they need.
+        void arrange(const QSize &viewSize)
+        {
+            const int width = viewSize.width();
+            const int overviewHeight = m_overview->hasHeightForWidth() ? m_overview->heightForWidth(width) : m_overview->sizeHint().height();
+            const int tabsHeight = m_tabsRow->sizeHint().height();
+            const int fixedPageHeight = viewSize.height() - overviewHeight - tabsHeight;
+            const bool overviewStays = (fixedPageHeight >= MIN_PAGE_HEIGHT);
+            const int pageHeight = overviewStays ? fixedPageHeight : std::max((viewSize.height() - tabsHeight), MIN_PAGE_HEIGHT / 2);
+
+            m_overview->setGeometry(0, 0, width, overviewHeight);
+            m_tabsRow->setGeometry(0, overviewHeight, width, tabsHeight);
+            for (QWidget *page : asConst(m_pages))
+                page->setGeometry(0, (overviewHeight + tabsHeight), width, pageHeight);
+            resize(width, (overviewHeight + tabsHeight + pageHeight));
+            m_overviewScrolls = !overviewStays;
+        }
+
+    protected:
+        bool eventFilter(QObject *watched, QEvent *event) override
+        {
+            // The overview changes its height when a banner or the graph comes or goes.
+            if ((watched == m_overview) && (event->type() == QEvent::LayoutRequest) && !m_arrangeQueued)
+            {
+                m_arrangeQueued = true;
+                QMetaObject::invokeMethod(this, [this]
+                {
+                    m_arrangeQueued = false;
+                    if (QScrollArea *view = scrollArea())
+                        arrange(view->viewport()->size());
+                }, Qt::QueuedConnection);
+            }
+            else if (m_overviewScrolls && (event->type() == QEvent::Wheel) && (watched != m_overview))
+            {
+                const auto *wheelEvent = static_cast<QWheelEvent *>(event);
+                QScrollArea *view = scrollArea();
+                if (view && (wheelEvent->angleDelta().y() < 0)
+                        && (view->verticalScrollBar()->value() < view->verticalScrollBar()->maximum()))
+                {
+                    QCoreApplication::sendEvent(view->verticalScrollBar(), event);
+                    return true;
+                }
+            }
+            return QWidget::eventFilter(watched, event);
+        }
+
+    private:
+        QScrollArea *scrollArea() const
+        {
+            return qobject_cast<QScrollArea *>(parentWidget() ? parentWidget()->parentWidget() : nullptr);
+        }
+
+        // The page of a tab gets at least this much, or the overview scrolls away.
+        static const int MIN_PAGE_HEIGHT = 200;
+
+        QWidget *m_overview = nullptr;
+        QWidget *m_tabsRow = nullptr;
+        QList<QWidget *> m_pages;
+        bool m_arrangeQueued = false;
+        bool m_overviewScrolls = false;
+    };
+
+    class BodyScrollArea final : public QScrollArea
+    {
+    public:
+        BodyScrollArea(DetailsBody *body, QWidget *parent)
             : QScrollArea(parent)
+            , m_body {body}
         {
             setFrameShape(QFrame::NoFrame);
-            setWidgetResizable(true);
+            setWidgetResizable(false);
             setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
             setFocusPolicy(Qt::NoFocus);
             viewport()->setAutoFillBackground(false);
-            content->setAutoFillBackground(false);
-            // The content is as high as its lines need at the width it gets, and never higher. Without this,
-            // the scroll area uses the minimum height of the content, which labels that wrap overestimate.
-            content->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Ignored);
-            setWidget(content);
-            content->installEventFilter(this);
-            setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
-        }
-
-        bool hasHeightForWidth() const override
-        {
-            return true;
-        }
-
-        int heightForWidth(const int width) const override
-        {
-            const QWidget *content = widget();
-            return content->hasHeightForWidth() ? content->heightForWidth(width) : content->sizeHint().height();
+            setWidget(body);
+            setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         }
 
         QSize sizeHint() const override
         {
-            const int width = std::max(this->width(), 280);
-            return {width, heightForWidth(width)};
+            return {360, 480};
         }
 
         QSize minimumSizeHint() const override
         {
-            return {200, 96};
+            return {200, 160};
         }
 
     protected:
-        bool eventFilter(QObject *object, QEvent *event) override
+        void resizeEvent(QResizeEvent *event) override
         {
-            // QScrollArea keeps a change of the size of its content to itself. The pane must learn of it,
-            // because its own height follows the content. The content lays itself out after this event,
-            // so the news goes out one step later.
-            if ((object == widget()) && (event->type() == QEvent::LayoutRequest))
-                QMetaObject::invokeMethod(this, [this] { updateGeometry(); }, Qt::QueuedConnection);
-            return QScrollArea::eventFilter(object, event);
+            QScrollArea::resizeEvent(event);
+            m_body->arrange(viewport()->size());
+        }
+
+    private:
+        DetailsBody *m_body = nullptr;
+    };
+
+    // The row of the tabs, with a line above and below it over the whole width of the pane.
+    class TabsRow final : public QWidget
+    {
+    public:
+        TabsRow(QWidget *tabs, QWidget *parent)
+            : QWidget(parent)
+        {
+            tabs->setParent(this);
+            auto *layout = new QHBoxLayout(this);
+            layout->setContentsMargins((SIDE_PADDING + SIDE_INSET), 10, (SIDE_PADDING + SIDE_INSET), 10);
+            layout->addWidget(tabs);
+            MinimalTheme::follow(this);
+        }
+
+    protected:
+        void paintEvent([[maybe_unused]] QPaintEvent *event) override
+        {
+            QPainter painter {this};
+            painter.fillRect(rect(), MinimalTheme::color(MinimalTheme::Background));
+            const QColor line = MinimalTheme::color(MinimalTheme::Border);
+            painter.fillRect(0, 0, width(), 1, line);
+            painter.fillRect(0, (height() - 1), width(), 1, line);
         }
     };
 
@@ -293,30 +410,6 @@ namespace
     DetailsWrapLabel *createNoteLabel(QWidget *parent)
     {
         return new DetailsWrapLabel(MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, parent);
-    }
-
-    QString addedText(const QDateTime &added)
-    {
-        if (!added.isValid())
-            return {};
-
-        const QDateTime local = added.toLocalTime();
-        const QLocale locale;
-        const QString time = locale.toString(local.time(), QLocale::ShortFormat);
-        const qint64 daysAgo = local.date().daysTo(QDate::currentDate());
-        if (daysAgo == 0)
-            return DetailsPane::tr("Today, %1").arg(time);
-        if (daysAgo == 1)
-            return DetailsPane::tr("Yesterday, %1").arg(time);
-        return DetailsPane::tr("%1, %2", "date, time").arg(locale.toString(local.date(), u"d MMM yyyy"_s), time);
-    }
-
-    // "4 connected of 96" when the swarm is known to be larger than what is connected.
-    QString swarmText(const int connected, const int total)
-    {
-        if (total > connected)
-            return DetailsPane::tr("%1 connected of %2").arg(connected).arg(total);
-        return DetailsPane::tr("%1 connected").arg(connected);
     }
 
     // "less than 1 min", "14 min", "3 h"
@@ -366,7 +459,7 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
 {
     setMinimumWidth(360);
     setMaximumWidth(420);
-    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
     setAccessibleName(tr("Torrent details"));
 
     // the name, and the buttons for the whole torrent
@@ -437,15 +530,9 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
     m_recheckButton->hide();
     connect(m_recheckButton, &QAbstractButton::clicked, this, &DetailsPane::checkFilesAgain);
 
-    auto *recheckLayout = new QHBoxLayout;
-    recheckLayout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
-    recheckLayout->addWidget(m_recheckButton);
-    recheckLayout->addStretch(1);
-
-    // tabs
+    // tabs: the overview is always on the page, above them
     m_tabs = new SegmentedControl(SegmentedControl::Variant::Tabs, this);
     m_tabs->setAccessibleName(tr("Details"));
-    m_tabs->addOption(static_cast<int>(Tab::Overview), tr("Overview"));
     m_tabs->addOption(static_cast<int>(Tab::Files), tr("Files"));
     m_tabs->addOption(static_cast<int>(Tab::Peers), tr("Peers"));
     m_tabs->addOption(static_cast<int>(Tab::Trackers), tr("Trackers"));
@@ -460,19 +547,22 @@ DetailsPane::DetailsPane(SpeedHistory *speedHistory, QWidget *parent)
         emit currentTabChanged(tab);
     });
 
-    m_pages = {createOverviewPage(), createFilesPage(), createPeersPage(), createTrackersPage()};
+    m_overview = createOverview();
+    m_pages = {createFilesPage(), createPeersPage(), createTrackersPage()};
+    for (QWidget *page : asConst(m_pages))
+        page->setContentsMargins(SIDE_PADDING, 12, SIDE_PADDING, 16);
+    auto *body = new DetailsBody(m_overview, new TabsRow(m_tabs, this), m_pages, this);
+    m_scrollArea = new BodyScrollArea(body, this);
 
     auto *layout = new QVBoxLayout(this);
-    layout->setContentsMargins(SIDE_PADDING, 16, SIDE_PADDING, 20);
+    // The parts under the top part reach the border of the pane: the lines around the tabs go from edge to edge.
+    layout->setContentsMargins(0, 16, 0, 1);
     layout->setSpacing(12);
-    layout->addLayout(headerLayout);
-    layout->addLayout(inset(m_banner));
-    layout->addLayout(inset(m_errorDetailLabel));
-    layout->addLayout(recheckLayout);
-    layout->addLayout(inset(m_tabs));
-    for (QWidget *page : asConst(m_pages))
-        layout->addWidget(page, 1);
-    layout->addStretch(0);
+    auto *topLayout = new QVBoxLayout;
+    topLayout->setContentsMargins(SIDE_PADDING, 0, SIDE_PADDING, 0);
+    topLayout->addLayout(headerLayout);
+    layout->addLayout(topLayout);
+    layout->addWidget(m_scrollArea, 1);
 
     m_peerTimer = new QTimer(this);
     m_peerTimer->setInterval(2s);
@@ -559,6 +649,7 @@ void DetailsPane::setTorrent(BitTorrent::Torrent *torrent)
     m_peerList->setRows({});
     m_peerList->hide();
     m_peerNote->setText({});
+    m_scrollArea->verticalScrollBar()->setValue(0);
 
     if (m_speedHistory)
         m_speedHistory->setWatchedTorrent(m_torrent ? m_torrent->id() : BitTorrent::TorrentID());
@@ -596,7 +687,7 @@ BitTorrent::Torrent *DetailsPane::torrent() const
 void DetailsPane::setCurrentTab(const Tab tab)
 {
     // the tab control calls back and shows the page
-    m_tabs->setCurrentValue(static_cast<int>(tab));
+    m_tabs->setCurrentValue(static_cast<int>((tab == Tab::Overview) ? Tab::Files : tab));
 }
 
 DetailsPane::Tab DetailsPane::currentTab() const
@@ -624,35 +715,60 @@ void DetailsPane::showEvent(QShowEvent *event)
     }
 }
 
-QWidget *DetailsPane::createOverviewPage()
+QWidget *DetailsPane::createOverview()
 {
-    auto *content = new QWidget(this);
+    auto *overview = new QWidget(this);
 
-    m_facts = new KeyValueList(content);
-    m_facts->setTermWidth(76);
+    m_facts = new KeyValueList(overview);
+    m_facts->setColumnCount(2);
 
-    m_chartBox = new QWidget(content);
-    auto *chartTitle = new ThemedLabel(tr("Speed, last minute").toUpper(), MinimalTheme::FontRole::SmallMedium, MinimalTheme::MutedForeground, m_chartBox);
-    m_chart = new SpeedChart(m_chartBox);
-    auto *chartLayout = new QVBoxLayout(m_chartBox);
-    chartLayout->setContentsMargins(0, 0, 0, 0);
-    chartLayout->setSpacing(4);
-    chartLayout->addWidget(chartTitle);
-    chartLayout->addWidget(m_chart);
+    // "Speed graph" and the range next to it, then the graph
+    auto *chartTitle = new ThemedLabel(tr("Speed graph"), MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, overview);
+    m_rangeControl = new SegmentedControl(SegmentedControl::Variant::Segments, overview);
+    m_rangeControl->setSize(SegmentedControl::Size::Small);
+    m_rangeControl->setAccessibleName(tr("Speed graph range"));
+    m_rangeControl->addOption(static_cast<int>(SpeedTimeline::Range::LastMinute), tr("Last minute"));
+    m_rangeControl->addOption(static_cast<int>(SpeedTimeline::Range::LastHour), tr("Last hour"));
+    m_rangeControl->addOption(static_cast<int>(SpeedTimeline::Range::SinceAdded), tr("Since added"));
+    m_rangeControl->setCurrentValue(static_cast<int>(m_range));
+    connect(m_rangeControl, &SegmentedControl::valueChanged, this, [this](const QVariant &value)
+    {
+        m_range = static_cast<SpeedTimeline::Range>(value.toInt());
+        refresh();
+    });
 
-    m_noChartLabel = createNoteLabel(content);
-    m_noChartLabel->setText(tr("The speed graph shows while the torrent is running."));
+    // the range goes under the title when both do not fit on one line
+    auto *chartHeader = new FlowLayout(12);
+    chartHeader->setContentsMargins(0, 0, 0, 0);
+    chartHeader->addWidget(chartTitle);
+    chartHeader->addWidget(m_rangeControl);
+
+    m_chart = new SpeedChart(overview);
+    m_chart->setCompact(true);
+
+    m_noChartLabel = createNoteLabel(overview);
+    m_noChartLabel->setText(tr("Not running in the last minute. Pick “Last hour” or “Since added” to see earlier speeds."));
     m_noChartLabel->hide();
 
-    auto *layout = new QVBoxLayout(content);
-    layout->setContentsMargins(SIDE_INSET, 0, SIDE_INSET, 0);
-    layout->setSpacing(12);
-    layout->addWidget(m_facts);
-    layout->addWidget(m_chartBox);
-    layout->addWidget(m_noChartLabel);
-    layout->addStretch();
+    m_banner->setParent(overview);
+    m_errorDetailLabel->setParent(overview);
+    m_recheckButton->setParent(overview);
+    auto *recheckLayout = new QHBoxLayout;
+    recheckLayout->setContentsMargins(0, 0, 0, 0);
+    recheckLayout->addWidget(m_recheckButton);
+    recheckLayout->addStretch(1);
 
-    return new FitScrollArea(content, this);
+    auto *layout = new QVBoxLayout(overview);
+    layout->setContentsMargins((SIDE_PADDING + SIDE_INSET), 2, (SIDE_PADDING + SIDE_INSET), 14);
+    layout->setSpacing(12);
+    layout->addWidget(m_banner);
+    layout->addWidget(m_errorDetailLabel);
+    layout->addLayout(recheckLayout);
+    layout->addWidget(m_facts);
+    layout->addLayout(chartHeader);
+    layout->addWidget(m_chart);
+    layout->addWidget(m_noChartLabel);
+    return overview;
 }
 
 QWidget *DetailsPane::createFilesPage()
@@ -809,11 +925,10 @@ void DetailsPane::refresh()
 
     const MinimalUtils::TorrentSummary summary = MinimalUtils::summarize(m_torrent);
     refreshHeader(summary);
+    refreshOverview(summary);
     switch (m_currentTab)
     {
     case Tab::Overview:
-        refreshOverview(summary);
-        break;
     case Tab::Files:
         refreshFiles();
         break;
@@ -917,31 +1032,46 @@ void DetailsPane::refreshHeader(const MinimalUtils::TorrentSummary &summary)
 
 void DetailsPane::refreshOverview(const MinimalUtils::TorrentSummary &summary)
 {
-    const QList<std::pair<QString, QString>> facts
+    // The first fact has the whole width; the others go two by two.
+    QList<std::pair<QString, QString>> facts;
+    if (MinimalUtils::isRunning(summary.state))
     {
-        {tr("Save to"), summary.savePath},
-        {tr("Size"), MinimalUtils::selectedSizeText(summary.wantedSize, summary.totalSize)},
-        {tr("Added"), addedText(summary.addedOn)},
-        {tr("Ratio"), MinimalUtils::formatRatio(summary.ratio)},
-        {tr("Seeds"), swarmText(summary.seeds, summary.totalSeeds)},
-        {tr("Peers"), swarmText(summary.peers, summary.totalPeers)}
-    };
+        facts.append({tr("Speed"), (MinimalUtils::DOWN_ARROW + MinimalUtils::formatSpeed(summary.downloadSpeed)
+                + u" · "_s + MinimalUtils::UP_ARROW + MinimalUtils::formatSpeed(summary.uploadSpeed))});
+    }
+    facts.append({tr("Save to"), summary.savePath});
+    // A magnet link has no file list yet, so its size is not known.
+    const QString sizeText = (m_torrent && !m_torrent->hasMetadata())
+            ? tr("Not known yet")
+            : tr("%1 of %2", "selected size of total size")
+                    .arg(MinimalUtils::formatSize(summary.wantedSize), MinimalUtils::formatSize(summary.totalSize));
+    facts.append({tr("Size"), sizeText});
+    facts.append({tr("Ratio"), MinimalUtils::formatRatio(summary.ratio)});
+    facts.append({tr("Seeds"), MinimalUtils::formatCount(summary.seeds, summary.totalSeeds)});
+    facts.append({tr("Peers"), MinimalUtils::formatCount(summary.peers, summary.totalPeers)});
+    facts.append({tr("Added"), MinimalUtils::formatDateTime(summary.addedOn, QDate::currentDate())});
     // The list builds its lines anew, so do it only when a value has changed.
     if (facts != m_shownFacts)
     {
         m_shownFacts = facts;
         m_facts->setItems(facts);
-        m_pages.at(static_cast<int>(Tab::Overview))->updateGeometry();
     }
 
-    const bool showChart = (summary.state == SimpleState::Downloading) || (summary.state == SimpleState::Seeding);
-    if (showChart && m_speedHistory)
-        m_chart->setSeries(m_speedHistory->downloadHistory(m_torrent->id()), m_speedHistory->uploadHistory(m_torrent->id()));
-    if (m_chartBox->isHidden() == showChart)
+    SpeedTimeline::Series series;
+    if (m_speedHistory)
+        series = m_speedHistory->series(m_torrent->id(), m_range);
+
+    // Over the last minute, a torrent that does not run, or that is stuck and never moved data, has nothing to show.
+    const bool hadSpeed = std::ranges::any_of(series.download, [](const qint64 value) { return value > 0; })
+            || std::ranges::any_of(series.upload, [](const qint64 value) { return value > 0; });
+    const bool isQuiet = !MinimalUtils::isRunning(summary.state) || ((summary.state == SimpleState::Stalled) && !hadSpeed);
+    const bool showChart = (m_range != SpeedTimeline::Range::LastMinute) || !isQuiet;
+    if (showChart)
+        m_chart->setSeries(series, m_range);
+    if (m_chart->isHidden() == showChart)
     {
-        m_chartBox->setVisible(showChart);
+        m_chart->setVisible(showChart);
         m_noChartLabel->setVisible(!showChart);
-        m_pages.at(static_cast<int>(Tab::Overview))->updateGeometry();
     }
 }
 
@@ -1170,8 +1300,9 @@ void DetailsPane::showCurrentPage()
         const QSignalBlocker blocker {m_tabs};
         m_tabs->setCurrentValue(static_cast<int>(m_currentTab));
     }
+    const qsizetype shownPage = static_cast<qsizetype>((m_currentTab == Tab::Overview) ? Tab::Files : m_currentTab) - 1;
     for (qsizetype i = 0; i < m_pages.size(); ++i)
-        m_pages.at(i)->setVisible(i == static_cast<qsizetype>(m_currentTab));
+        m_pages.at(i)->setVisible(i == shownPage);
 
     const bool showsPeers = m_torrent && (m_currentTab == Tab::Peers);
     if (showsPeers && isVisible())

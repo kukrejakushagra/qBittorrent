@@ -27,7 +27,6 @@
  */
 
 #include <QCheckBox>
-#include <QComboBox>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
@@ -45,6 +44,7 @@
 #include "base/preferences.h"
 #include "base/profile.h"
 #include "base/settingsstorage.h"
+#include "gui/minimal/detailsfilelist.h"
 #include "gui/minimal/minimaladdtorrentdialog.h"
 #include "gui/minimal/minimaladdtrackersdialog.h"
 #include "gui/minimal/minimalremovedialog.h"
@@ -55,6 +55,7 @@
 #include "gui/minimal/miniwindow.h"
 #include "gui/minimal/widgets/checkrow.h"
 #include "gui/minimal/widgets/pillbutton.h"
+#include "gui/minimal/widgets/segmentedcontrol.h"
 #include "gallery.h"
 
 // Pages for the dialogs and the mini view. There is no session in the gallery, so the dialogs show
@@ -197,11 +198,8 @@ namespace
         if (auto *list = partDialog->findChild<QListWidget *>(); list && (list->count() > 2))
             list->item(1)->setCheckState(Qt::Unchecked);
         MinimalAddTorrentDialog *noneDialog = addDialog(sampleTorrentFile());
-        if (auto *list = noneDialog->findChild<QListWidget *>())
-        {
-            for (int i = 0; i < list->count(); ++i)
-                list->item(i)->setCheckState(Qt::Unchecked);
-        }
+        if (auto *list = noneDialog->findChild<DetailsFileList *>())
+            list->selectAllOrNone();
         layout->addWidget(Gallery::row({Gallery::snapshot(addDialog(sampleTorrentFile()), page), Gallery::snapshot(partDialog, page)
             , Gallery::snapshot(noneDialog, page)}, page));
         layout->addWidget(Gallery::row({Gallery::snapshot(addDialog(damagedTorrentFile()), page)}, page));
@@ -210,6 +208,8 @@ namespace
 
     const GalleryPage DIALOGS_PAGE {u"dialogs"_s, []() -> QWidget *
     {
+        // Settings reads its values from the settings file.
+        ensureProfile();
         QWidget *page = Gallery::createPage(1640);
         QVBoxLayout *layout = layoutOf(page);
         useGreySurface(page);
@@ -232,13 +232,13 @@ namespace
         layout->addWidget(Gallery::row({Gallery::snapshot(trackersEmpty, page), Gallery::snapshot(trackersValid, page)
             , Gallery::snapshot(trackersInvalid, page)}, page));
 
-        layout->addWidget(Gallery::heading(u"Settings: as opened, and with the per-torrent limit lowered and \"Shut down the PC\" chosen"_s, page));
+        layout->addWidget(Gallery::heading(u"Settings: as opened, and with the per-torrent limit lowered and \"Shut down\" chosen"_s, page));
         auto *settingsChanged = new MinimalSettingsDialog;
         const QList<QSpinBox *> numberFields = settingsChanged->findChildren<QSpinBox *>();
         if (numberFields.size() == 2)
             numberFields.first()->setValue(60);
-        if (auto *choice = settingsChanged->findChild<QComboBox *>())
-            choice->setCurrentIndex(3);
+        if (const QList<SegmentedControl *> choices = settingsChanged->findChildren<SegmentedControl *>(); choices.size() == 2)
+            choices.last()->setCurrentValue(static_cast<int>(MinimalSettingsDialog::FinishAction::ShutDown));
         layout->addWidget(Gallery::row({Gallery::snapshot(new MinimalSettingsDialog, page), Gallery::snapshot(settingsChanged, page)}, page));
 
         layout->addWidget(Gallery::heading(u"The countdown after all downloads have finished: shut down, sleep"_s, page));

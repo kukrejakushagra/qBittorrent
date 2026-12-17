@@ -473,7 +473,7 @@ namespace
         auto *saveRow = Gallery::row({pill(u"Choose .torrent files"_s, PillButton::Variant::Outline, Icon::File, true)
             , pill(u"D:\\Downloads"_s, PillButton::Variant::Ghost, Icon::Folder, true)}, addDialog);
         addDialog->addContent(saveRow);
-        addDialog->setConfirmText(u"Paste a link to start"_s);
+        addDialog->setConfirmText(u"Paste a link or choose files"_s);
         addDialog->setConfirmEnabled(false);
         auto *focusedDialog = new MinimalDialog(u"Remove 3 torrents?"_s);
         focusedDialog->setConfirmText(u"Remove 3"_s);
@@ -534,6 +534,7 @@ namespace
                 , "ChevronsUpDown", "ArrowUp", "ArrowDown", "Help", "Exit", "WifiOff", "Download", "Upload", "Maximize", "Clock"
                 , "MiniView", "List", "Calendar", "Text", "HardDrive", "PieChart", "Gauge", "AlertCircle", "ArrowUpToLine", "Wifi"
                 , "ArrowsUpDown", "Percent", "Video", "Image", "Audio", "Document", "Code", "Archive"
+                , "ChevronRight"
             };
 
             QPainter painter {this};
@@ -553,7 +554,7 @@ namespace
         }
 
     private:
-        static const int COUNT = 49;
+        static const int COUNT = 50;
         static const int COLUMNS = 7;
         static const int CELL_WIDTH = 124;
         static const int CELL_HEIGHT = 84;

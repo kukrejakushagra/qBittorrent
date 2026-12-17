@@ -283,6 +283,8 @@ target_sources(qbt_gui PRIVATE
     minimal/speedhistory.cpp
     minimal/speedhistory.h
     minimal/speedsamples.h
+    minimal/speedtimeline.cpp
+    minimal/speedtimeline.h
     minimal/torrentsummary.cpp
     minimal/torrentsummary.h
 )
@@ -333,7 +335,11 @@ target_sources(qbt_gui PRIVATE
     minimal/widgets/cardframe.h
     minimal/widgets/cardframe.cpp
     minimal/widgets/checkrow.h
+    minimal/widgets/elidedlabel.h
+    minimal/widgets/infotip.h
     minimal/widgets/checkrow.cpp
+    minimal/widgets/elidedlabel.cpp
+    minimal/widgets/infotip.cpp
     minimal/widgets/emptystate.h
     minimal/widgets/emptystate.cpp
     minimal/widgets/filterchip.h

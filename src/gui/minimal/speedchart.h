@@ -33,8 +33,11 @@
 #include <QRectF>
 #include <QWidget>
 
-// The graph "Speed, last minute" of the Overview tab: a download line and an upload line,
-// a legend with the current values (an arrow icon before each), and the value under the mouse pointer.
+#include "speedtimeline.h"
+
+// The speed graph of the details: a download line and an upload line, a legend with an arrow icon
+// before each value, and the value under the mouse pointer. Over the last minute the legend shows the
+// current speeds; over longer ranges it shows the averages, marked "avg".
 class SpeedChart final : public QWidget
 {
     Q_OBJECT
@@ -45,6 +48,10 @@ public:
 
     // Values in bytes per second, one per second, oldest first. Both lists should have the same length.
     void setSeries(const QList<qint64> &download, const QList<qint64> &upload);
+    // The speeds over a range of a torrent's history.
+    void setSeries(const SpeedTimeline::Series &series, SpeedTimeline::Range range);
+    // A lower graph, for the overview above the tabs.
+    void setCompact(bool compact);
 
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
@@ -60,8 +67,15 @@ private:
     int sampleAt(qreal x) const;
     void updateDescription();
 
+    QString startLabel() const;
+    QString pointLabel(int index) const;
+
     QList<qint64> m_download;
     QList<qint64> m_upload;
+    SpeedTimeline::Range m_range = SpeedTimeline::Range::LastMinute;
+    qint64 m_firstTime = 0;
+    qint64 m_pointSeconds = 1;
+    bool m_compact = false;
     int m_hovered = -1;
     // where paintEvent() put the legend items, for their tool tips
     QRectF m_downloadLegend;

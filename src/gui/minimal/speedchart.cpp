@@ -31,6 +31,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <QDate>
+#include <QDateTime>
 #include <QHelpEvent>
 #include <QMouseEvent>
 #include <QPainter>
@@ -70,6 +72,17 @@ namespace
         return 1024 * unit;
     }
 
+    qint64 mean(const QList<qint64> &values)
+    {
+        if (values.isEmpty())
+            return 0;
+
+        qint64 sum = 0;
+        for (const qint64 value : values)
+            sum += value;
+        return sum / values.size();
+    }
+
     QPolygonF linePoints(const QList<qint64> &values, const QRectF &plot, const qint64 maximum)
     {
         QPolygonF points;
@@ -98,22 +111,50 @@ SpeedChart::SpeedChart(QWidget *parent)
 
 void SpeedChart::setSeries(const QList<qint64> &download, const QList<qint64> &upload)
 {
-    m_download = download;
-    m_upload = upload;
+    SpeedTimeline::Series series;
+    series.download = download;
+    series.upload = upload;
+    series.pointSeconds = 1;
+    series.firstTime = QDateTime::currentSecsSinceEpoch() - download.size() + 1;
+    setSeries(series, SpeedTimeline::Range::LastMinute);
+}
+
+void SpeedChart::setSeries(const SpeedTimeline::Series &series, const SpeedTimeline::Range range)
+{
+    m_download = series.download;
+    m_upload = series.upload;
+    // One point is a flat line.
+    if (m_download.size() == 1)
+        m_download.append(m_download.first());
+    if (m_upload.size() == 1)
+        m_upload.append(m_upload.first());
+    m_range = range;
+    m_firstTime = series.firstTime;
+    m_pointSeconds = std::max<qint64>(1, series.pointSeconds);
     if (m_hovered >= m_download.size())
         m_hovered = -1;
     updateDescription();
     update();
 }
 
+void SpeedChart::setCompact(const bool compact)
+{
+    if (compact == m_compact)
+        return;
+
+    m_compact = compact;
+    updateGeometry();
+    update();
+}
+
 QSize SpeedChart::sizeHint() const
 {
-    return {320, 128};
+    return {320, (m_compact ? 100 : 128)};
 }
 
 QSize SpeedChart::minimumSizeHint() const
 {
-    return {200, 88};
+    return {200, (m_compact ? 84 : 88)};
 }
 
 void SpeedChart::paintEvent([[maybe_unused]] QPaintEvent *event)
@@ -128,9 +169,11 @@ void SpeedChart::paintEvent([[maybe_unused]] QPaintEvent *event)
     const QFont smallFont = MinimalTheme::font(MinimalTheme::FontRole::Small, true);
 
     const bool hasHover = (m_hovered >= 0) && (m_hovered < m_download.size());
+    // Over a longer range, the legend shows the averages, except for the point under the mouse pointer.
+    const bool showsAverage = !hasHover && (m_range != SpeedTimeline::Range::LastMinute);
     const qsizetype shown = hasHover ? m_hovered : (m_download.size() - 1);
-    const qint64 downloadValue = m_download.value(shown);
-    const qint64 uploadValue = m_upload.value(shown);
+    const qint64 downloadValue = showsAverage ? mean(m_download) : m_download.value(shown);
+    const qint64 uploadValue = showsAverage ? mean(m_upload) : m_upload.value(shown);
 
     // legend: the arrow of each direction and its value. The colours of the arrows are those of the lines.
     QFont valueFont = MinimalTheme::font(MinimalTheme::FontRole::SmallMedium, true);
@@ -148,6 +191,15 @@ void SpeedChart::paintEvent([[maybe_unused]] QPaintEvent *event)
         const int valueWidth = MinimalTheme::textWidth(valueFont, valueText);
         painter.drawText(QRectF(x, 0, valueWidth, LEGEND_HEIGHT), (Qt::AlignLeft | Qt::AlignVCenter), valueText);
         x += valueWidth;
+        if (showsAverage)
+        {
+            const QString averageText = u' ' + tr("avg", "average");
+            painter.setFont(smallFont);
+            painter.setPen(mutedColor);
+            const int averageWidth = MinimalTheme::textWidth(smallFont, averageText);
+            painter.drawText(QRectF(x, 0, averageWidth, LEGEND_HEIGHT), (Qt::AlignLeft | Qt::AlignVCenter), averageText);
+            x += averageWidth;
+        }
         const QRectF item {start, 0, (x - start), static_cast<qreal>(LEGEND_HEIGHT)};
         x += 16;
         return item;
@@ -157,8 +209,7 @@ void SpeedChart::paintEvent([[maybe_unused]] QPaintEvent *event)
 
     if (hasHover)
     {
-        const qsizetype secondsAgo = m_download.size() - 1 - m_hovered;
-        const QString when = (secondsAgo == 0) ? tr("now") : tr("%1 s ago").arg(secondsAgo);
+        const QString when = pointLabel(m_hovered);
         painter.setFont(smallFont);
         painter.setPen(mutedColor);
         painter.drawText(QRectF(x, 0, (width() - x), LEGEND_HEIGHT), (Qt::AlignRight | Qt::AlignVCenter), when);
@@ -186,7 +237,7 @@ void SpeedChart::paintEvent([[maybe_unused]] QPaintEvent *event)
     // time axis
     const QRectF axisRect {plot.left(), (plot.bottom() + AXIS_GAP), plot.width(), AXIS_HEIGHT};
     painter.setPen(mutedColor);
-    painter.drawText(axisRect, (Qt::AlignLeft | Qt::AlignVCenter), tr("1 min ago"));
+    painter.drawText(axisRect, (Qt::AlignLeft | Qt::AlignVCenter), startLabel());
     painter.drawText(axisRect, (Qt::AlignRight | Qt::AlignVCenter), tr("now"));
 
     // lines
@@ -255,10 +306,11 @@ bool SpeedChart::event(QEvent *event)
         // The legend has icons instead of words, so it names them when the mouse pointer rests on it.
         const auto *helpEvent = static_cast<QHelpEvent *>(event);
         QString text;
+        const bool isAverage = (m_range != SpeedTimeline::Range::LastMinute) && (m_hovered < 0);
         if (m_downloadLegend.contains(helpEvent->pos()))
-            text = tr("Download speed");
+            text = isAverage ? tr("Average download speed") : tr("Download speed");
         else if (m_uploadLegend.contains(helpEvent->pos()))
-            text = tr("Upload speed");
+            text = isAverage ? tr("Average upload speed") : tr("Upload speed");
         if (text.isEmpty())
             QToolTip::hideText();
         else
@@ -301,9 +353,62 @@ int SpeedChart::sampleAt(const qreal x) const
     return std::clamp(sample, 0, static_cast<int>(m_download.size() - 1));
 }
 
+QString SpeedChart::startLabel() const
+{
+    switch (m_range)
+    {
+    case SpeedTimeline::Range::LastMinute:
+        return tr("1 min ago");
+    case SpeedTimeline::Range::LastHour:
+        return tr("1 hour ago");
+    case SpeedTimeline::Range::SinceAdded:
+        break;
+    }
+    return MinimalUtils::formatDateTime(QDateTime::fromSecsSinceEpoch(m_firstTime), QDate::currentDate());
+}
+
+QString SpeedChart::pointLabel(const int index) const
+{
+    const qsizetype pointsAgo = m_download.size() - 1 - index;
+    if (pointsAgo == 0)
+        return tr("now");
+
+    switch (m_range)
+    {
+    case SpeedTimeline::Range::LastMinute:
+        return tr("%1 s ago").arg(pointsAgo);
+    case SpeedTimeline::Range::LastHour:
+        return tr("%1 min ago").arg(pointsAgo);
+    case SpeedTimeline::Range::SinceAdded:
+        break;
+    }
+    return MinimalUtils::formatDateTime(QDateTime::fromSecsSinceEpoch(m_firstTime + (index * m_pointSeconds)), QDate::currentDate());
+}
+
 void SpeedChart::updateDescription()
 {
-    setAccessibleDescription(tr("Download speed %1, upload speed %2")
-            .arg(MinimalUtils::formatSpeed(m_download.isEmpty() ? 0 : m_download.constLast())
-                , MinimalUtils::formatSpeed(m_upload.isEmpty() ? 0 : m_upload.constLast())));
+    switch (m_range)
+    {
+    case SpeedTimeline::Range::LastMinute:
+        setAccessibleName(tr("Download and upload speed over the last minute"));
+        break;
+    case SpeedTimeline::Range::LastHour:
+        setAccessibleName(tr("Download and upload speed over the last hour"));
+        break;
+    case SpeedTimeline::Range::SinceAdded:
+        setAccessibleName(tr("Download and upload speed since the torrent was added"));
+        break;
+    }
+
+    if (m_range == SpeedTimeline::Range::LastMinute)
+    {
+        setAccessibleDescription(tr("Download speed %1, upload speed %2")
+                .arg(MinimalUtils::formatSpeed(m_download.isEmpty() ? 0 : m_download.constLast())
+                    , MinimalUtils::formatSpeed(m_upload.isEmpty() ? 0 : m_upload.constLast())));
+    }
+    else
+    {
+        setAccessibleDescription(tr("Average download speed %1, average upload speed %2")
+                .arg(MinimalUtils::formatSpeed(mean(m_download)), MinimalUtils::formatSpeed(mean(m_upload))));
+    }
 }

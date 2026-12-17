@@ -34,6 +34,8 @@
 #include <optional>
 
 #include <QCoreApplication>
+#include <QDate>
+#include <QLocale>
 #include <QRegularExpression>
 
 #include "base/global.h"
@@ -142,6 +144,48 @@ QString MinimalUtils::formatTimeLeft(const qint64 seconds)
     if (minutes >= 60)
         return tr("%1 h left").arg(std::llround(static_cast<qreal>(minutes) / 60));
     return tr("%1 min left").arg(minutes);
+}
+
+QString MinimalUtils::formatTimeLeftShort(const qint64 seconds)
+{
+    if ((seconds < 0) || (seconds >= MAX_KNOWN_ETA))
+        return {};
+
+    const qint64 minutes = std::max<qint64>(1, std::llround(static_cast<qreal>(seconds) / 60));
+    if (minutes >= 60)
+        return tr("%1 h").arg(std::llround(static_cast<qreal>(minutes) / 60));
+    return tr("%1 min").arg(minutes);
+}
+
+QString MinimalUtils::formatFreeSpace(const qint64 bytes)
+{
+    if (bytes < 0)
+        return {};
+    return tr("%1 free").arg(formatSize(bytes));
+}
+
+QString MinimalUtils::formatCount(const int connected, const int total)
+{
+    if ((total > 0) && (total >= connected))
+        return tr("%1 of %2").arg(connected).arg(total);
+    return QString::number(connected);
+}
+
+QString MinimalUtils::formatDateTime(const QDateTime &value, const QDate &today)
+{
+    if (!value.isValid())
+        return {};
+
+    const QDateTime local = value.toLocalTime();
+    const QLocale locale;
+    const QString time = locale.toString(local.time(), QLocale::ShortFormat);
+    const qint64 daysAgo = local.date().daysTo(today);
+    if (daysAgo == 0)
+        return tr("Today, %1").arg(time);
+    if (daysAgo == 1)
+        return tr("Yesterday, %1").arg(time);
+    const QString date = locale.toString(local.date(), ((local.date().year() == today.year()) ? u"d MMM"_s : u"d MMM yyyy"_s));
+    return tr("%1, %2").arg(date, time);
 }
 
 QString MinimalUtils::formatRatio(const qreal ratio)
@@ -1065,9 +1109,9 @@ bool MinimalUtils::miniSortsBefore(const TorrentSummary &left, const TorrentSumm
 QString MinimalUtils::addConfirmText(const bool sourceReady, const int selectedFiles, const qint64 selectedBytes)
 {
     if (!sourceReady)
-        return tr("Paste a link to start");
+        return tr("Paste a link or choose files");
     if (selectedFiles <= 0)
-        return tr("Select something");
+        return tr("Tick at least one file");
     if (selectedFiles == 1)
         return tr("Download 1 file, %1").arg(formatSize(selectedBytes));
     return tr("Download %1 files, %2").arg(selectedFiles).arg(formatSize(selectedBytes));
@@ -1080,7 +1124,7 @@ bool MinimalUtils::isAddConfirmEnabled(const bool sourceReady, const int selecte
 
 QString MinimalUtils::addConfirmTextWithoutFileList()
 {
-    return tr("Download all files");
+    return tr("Add now");
 }
 
 QString MinimalUtils::addedToastTitle(const int count)

@@ -29,6 +29,9 @@
 #include <cmath>
 
 #include <QBoxLayout>
+#include <QDate>
+#include <QDateTime>
+#include <QTime>
 #include <QLabel>
 #include <QList>
 #include <QWidget>
@@ -40,6 +43,10 @@
 #include "gui/minimal/detailstext.h"
 #include "gui/minimal/sparkline.h"
 #include "gui/minimal/speedchart.h"
+#include "gui/minimal/speedtimeline.h"
+#include "gui/minimal/widgets/keyvaluelist.h"
+#include "gui/minimal/widgets/segmentedcontrol.h"
+#include "gui/minimal/widgets/themedlabel.h"
 #include "gallery.h"
 
 namespace
@@ -51,6 +58,50 @@ namespace
         for (int i = 0; i < count; ++i)
             values.append(static_cast<qint64>(speed * (0.7 + (0.3 * std::abs(std::sin((i * 0.35) + shift))))));
         return values;
+    }
+
+    // Three hours of a download that ran for two hours and paused, then ran again for the last minutes.
+    SpeedTimeline sampleTimeline()
+    {
+        const qint64 start = QDateTime(QDate(2026, 12, 12), QTime(9, 0)).toSecsSinceEpoch();
+        SpeedTimeline timeline {start};
+        const qint64 end = start + (3 * 3600);
+        for (qint64 time = start; time <= end; ++time)
+        {
+            const qint64 second = time - start;
+            const bool running = (second < (2 * 3600)) || (second > (end - start - 600));
+            const qreal wave = 0.7 + (0.3 * std::abs(std::sin(static_cast<qreal>(second) / 700)));
+            timeline.add(time, (running ? static_cast<qint64>(1'600'000 * wave) : 0), (running ? static_cast<qint64>(42'000 * wave) : 0));
+        }
+        return timeline;
+    }
+
+    // "Speed graph" with the range, as the overview of the details pane shows it, above a compact chart.
+    QWidget *rangeChart(const SpeedTimeline &timeline, const SpeedTimeline::Range range, QWidget *parent)
+    {
+        auto *box = new QWidget(parent);
+        auto *title = new ThemedLabel(u"Speed graph"_s, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, box);
+        auto *control = new SegmentedControl(SegmentedControl::Variant::Segments, box);
+        control->setSize(SegmentedControl::Size::Small);
+        control->addOption(static_cast<int>(SpeedTimeline::Range::LastMinute), u"Last minute"_s);
+        control->addOption(static_cast<int>(SpeedTimeline::Range::LastHour), u"Last hour"_s);
+        control->addOption(static_cast<int>(SpeedTimeline::Range::SinceAdded), u"Since added"_s);
+        control->setCurrentValue(static_cast<int>(range));
+        auto *header = new QHBoxLayout;
+        header->setContentsMargins(0, 0, 0, 0);
+        header->setSpacing(12);
+        header->addWidget(title);
+        header->addWidget(control);
+        header->addStretch(1);
+        auto *chart = new SpeedChart(box);
+        chart->setCompact(true);
+        chart->setSeries(timeline.series(range), range);
+        auto *layout = new QVBoxLayout(box);
+        layout->setContentsMargins(0, 0, 0, 0);
+        layout->setSpacing(12);
+        layout->addLayout(header);
+        layout->addWidget(chart);
+        return box;
     }
 
     QList<DetailsFileList::SampleFile> sampleFiles()
@@ -83,6 +134,26 @@ namespace
         idleChart->setFixedHeight(128);
         idleChart->setSeries(QList<qint64>(60, 0), QList<qint64>(60, 0));
         layout->addWidget(idleChart);
+
+        layout->addWidget(Gallery::heading(u"Overview facts in two columns (details pane above the tabs)"_s, page));
+        auto *facts = new KeyValueList(page);
+        facts->setColumnCount(2);
+        facts->setItems({
+            {u"Speed"_s, u"↓1.6 MB/s · ↑40 KB/s"_s},
+            {u"Save to"_s, u"C:\\Users\\you\\Downloads\\sTorrent"_s},
+            {u"Size"_s, u"1.2 GB of 1.2 GB"_s},
+            {u"Ratio"_s, u"0.00"_s},
+            {u"Seeds"_s, u"9 of 40"_s},
+            {u"Peers"_s, u"5 of 18"_s},
+            {u"Added"_s, u"Today, 10:15"_s}
+        });
+        layout->addWidget(facts);
+
+        const SpeedTimeline timeline = sampleTimeline();
+        layout->addWidget(Gallery::heading(u"Compact speed chart: last minute, last hour (averages), since added (averages)"_s, page));
+        layout->addWidget(rangeChart(timeline, SpeedTimeline::Range::LastMinute, page));
+        layout->addWidget(rangeChart(timeline, SpeedTimeline::Range::LastHour, page));
+        layout->addWidget(rangeChart(timeline, SpeedTimeline::Range::SinceAdded, page));
 
         layout->addWidget(Gallery::heading(u"Sparkline: busy, idle"_s, page));
         auto *busy = new Sparkline(page);

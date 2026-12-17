@@ -36,15 +36,19 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
+#include <QScopedValueRollback>
 #include <QScrollBar>
 #include <QStyledItemDelegate>
 
 #include "base/bittorrent/torrent.h"
 #include "base/global.h"
+#include "base/settingvalue.h"
 #include "minimalfiltermodel.h"
 #include "minimaltheme.h"
 #include "minimalutils.h"
 #include "torrentcarddelegate.h"
+#include "widgets/minimalmenu.h"
+#include "widgets/thinprogressbar.h"
 
 namespace
 {
@@ -54,16 +58,23 @@ namespace
     const int CHECK_BOX = 16;
     const int CHECK_BOX_LEFT = 16;
     const int NAME_MIN_WIDTH = 180;
+    const int MIN_COLUMN_WIDTH = 56;
     const int MAX_HINT_HEIGHT = 20000;
+    const int PROGRESS_BAR_HEIGHT = 5;
+    const int PROGRESS_GAP = 8;
 
-    int fixedColumnWidth(const int column)
+    const QString KEY_COLUMN_WIDTHS = u"MinimalUI/TableColumnWidths"_s;
+    const QString KEY_HIDDEN_COLUMNS = u"MinimalUI/TableHiddenColumns"_s;
+
+    // The width of a column until the user drags its edge. The name takes the room that is left.
+    int defaultColumnWidth(const int column)
     {
         switch (column)
         {
         case MinimalFilterModel::SizeColumn:
             return 80;
         case MinimalFilterModel::ProgressColumn:
-            return 82;
+            return 170;
         case MinimalFilterModel::StatusColumn:
             return 112;
         case MinimalFilterModel::DownColumn:
@@ -71,13 +82,52 @@ namespace
         case MinimalFilterModel::UpColumn:
             return 92;
         case MinimalFilterModel::TimeLeftColumn:
-            return 92;
+            return 84;
         case MinimalFilterModel::RatioColumn:
             return 64;
+        case MinimalFilterModel::SeedsColumn:
+            return 80;
+        case MinimalFilterModel::PeersColumn:
+            return 80;
+        case MinimalFilterModel::AddedColumn:
+            return 140;
         default:
             return NAME_MIN_WIDTH;
         }
     }
+
+    // The names under which widths and hidden columns are saved. They do not change when columns move.
+    QString columnKey(const int column)
+    {
+        switch (column)
+        {
+        case MinimalFilterModel::SizeColumn:
+            return u"size"_s;
+        case MinimalFilterModel::ProgressColumn:
+            return u"progress"_s;
+        case MinimalFilterModel::StatusColumn:
+            return u"status"_s;
+        case MinimalFilterModel::DownColumn:
+            return u"down"_s;
+        case MinimalFilterModel::UpColumn:
+            return u"up"_s;
+        case MinimalFilterModel::TimeLeftColumn:
+            return u"timeLeft"_s;
+        case MinimalFilterModel::RatioColumn:
+            return u"ratio"_s;
+        case MinimalFilterModel::SeedsColumn:
+            return u"seeds"_s;
+        case MinimalFilterModel::PeersColumn:
+            return u"peers"_s;
+        case MinimalFilterModel::AddedColumn:
+            return u"added"_s;
+        default:
+            return {};
+        }
+    }
+
+    // Seeds, Peers and Added are off until the user turns them on.
+    const QStringList HIDDEN_BY_DEFAULT = {u"seeds"_s, u"peers"_s, u"added"_s};
 
     // The heading row. It is painted here, because the style sheet puts the sort arrow over right-aligned text.
     class TableHeader final : public QHeaderView
@@ -87,6 +137,7 @@ namespace
             : QHeaderView(Qt::Horizontal, parent)
         {
             setMouseTracking(true);
+            setToolTip(TorrentTableView::tr("Right-click to choose columns"));
         }
 
         void setSorting(const int column, const Qt::SortOrder order)
@@ -106,6 +157,13 @@ namespace
             painter->setRenderHint(QPainter::Antialiasing);
             painter->fillRect(rect, MinimalTheme::color(MinimalTheme::Background));
             painter->fillRect(QRect(rect.left(), rect.bottom(), rect.width(), 1), MinimalTheme::color(MinimalTheme::Border));
+            // a short line on the edge that can be dragged
+            if ((sectionResizeMode(logicalIndex) == QHeaderView::Interactive) && (visualIndex(logicalIndex) < lastVisibleSection()))
+            {
+                const int lineHeight = rect.height() / 2;
+                painter->fillRect(QRect(rect.right(), (rect.top() + ((rect.height() - lineHeight) / 2)), 1, lineHeight)
+                        , MinimalTheme::color(MinimalTheme::Border));
+            }
 
             MinimalUtils::SortField field {};
             const bool sorts = MinimalFilterModel::sortFieldOfColumn(logicalIndex, field);
@@ -159,6 +217,16 @@ namespace
         }
 
     private:
+        int lastVisibleSection() const
+        {
+            for (int visual = (count() - 1); visual >= 0; --visual)
+            {
+                if (!isSectionHidden(logicalIndex(visual)))
+                    return visual;
+            }
+            return -1;
+        }
+
         int m_sortColumn = -1;
         Qt::SortOrder m_sortOrder = Qt::AscendingOrder;
     };
@@ -210,14 +278,26 @@ namespace
             }
             painter->setPen(MinimalTheme::color(token));
 
+            const MinimalUtils::TorrentSummary summary = model->summary(index);
             QString text = index.data(Qt::DisplayRole).toString();
+            if (index.column() == MinimalFilterModel::ProgressColumn)
+            {
+                // a thin bar and the percent on its right
+                const int percentWidth = MinimalTheme::textWidth(font, u"100%"_s);
+                const QRect barRect {textRect.left(), (textRect.center().y() - (PROGRESS_BAR_HEIGHT / 2))
+                        , std::max(0, (textRect.width() - percentWidth - PROGRESS_GAP)), PROGRESS_BAR_HEIGHT};
+                painter->setRenderHint(QPainter::Antialiasing);
+                paintThinProgressBar(painter, QRectF(barRect), (summary.progress * 100), TorrentRowPainting::barTone(MinimalUtils::progressTone(summary.state)));
+                textRect.setLeft(textRect.right() + 1 - percentWidth);
+            }
             // The speeds get the arrow of their direction.
             if (!text.isEmpty() && (index.column() == MinimalFilterModel::DownColumn))
                 text.prepend(MinimalUtils::DOWN_ARROW);
             else if (!text.isEmpty() && (index.column() == MinimalFilterModel::UpColumn))
                 text.prepend(MinimalUtils::UP_ARROW);
             text = QFontMetrics(font).elidedText(text, Qt::ElideRight, textRect.width());
-            const Qt::Alignment alignment = index.data(Qt::TextAlignmentRole).value<Qt::Alignment>();
+            const Qt::Alignment alignment = (index.column() == MinimalFilterModel::ProgressColumn)
+                    ? (Qt::AlignRight | Qt::AlignVCenter) : index.data(Qt::TextAlignmentRole).value<Qt::Alignment>();
             MinimalTheme::paintSpeedText(painter, QRectF(textRect), alignment, text);
 
             if (isName && m_view->hasKeyboardFocus() && (m_view->currentIndex().row() == index.row()))
@@ -236,7 +316,7 @@ namespace
 
         QSize sizeHint([[maybe_unused]] const QStyleOptionViewItem &option, const QModelIndex &index) const override
         {
-            return {fixedColumnWidth(index.column()), ROW_HEIGHT};
+            return {defaultColumnWidth(index.column()), ROW_HEIGHT};
         }
 
     private:
@@ -282,16 +362,39 @@ TorrentTableView::TorrentTableView(MinimalFilterModel *model, QWidget *parent)
     header->setSectionsClickable(true);
     header->setHighlightSections(false);
     header->setStretchLastSection(false);
-    header->setSectionResizeMode(QHeaderView::Fixed);
     header->setSortIndicatorShown(false);
-    header->setMinimumSectionSize(60);
-    for (int column = 0; column < MinimalFilterModel::ColumnCount; ++column)
-        header->resizeSection(column, fixedColumnWidth(column));
+    header->setMinimumSectionSize(MIN_COLUMN_WIDTH);
+    header->setContextMenuPolicy(Qt::CustomContextMenu);
+    loadColumns();
+    applyColumns();
     connect(header, &QHeaderView::sectionClicked, this, [this](const int column)
     {
         MinimalUtils::SortField field {};
         if (MinimalFilterModel::sortFieldOfColumn(column, field))
             emit sortColumnClicked(column);
+    });
+    // The user drags the edge of a column: keep its width and give the name what is left.
+    connect(header, &QHeaderView::sectionResized, this, [this](const int column, [[maybe_unused]] const int oldSize, const int newSize)
+    {
+        if (m_applyingColumns || (column == MinimalFilterModel::NameColumn) || (newSize <= 0))
+            return;
+
+        m_columnWidths[column] = newSize;
+        saveColumns();
+        fitNameColumn();
+    });
+    // A double-click on the edge gives the column its usual width again.
+    connect(header, &QHeaderView::sectionHandleDoubleClicked, this, [this](const int column)
+    {
+        if (m_columnWidths.remove(column) > 0)
+        {
+            saveColumns();
+            applyColumns();
+        }
+    });
+    connect(header, &QWidget::customContextMenuRequested, this, [this](const QPoint &pos)
+    {
+        showColumnMenu(horizontalHeader()->viewport()->mapToGlobal(pos));
     });
 
     const auto geometryChanged = [this]() { updateGeometry(); };
@@ -544,14 +647,112 @@ void TorrentTableView::updateRow(const int row)
     viewport()->update(QRect(0, rowViewportPosition(row), viewport()->width(), rowHeight(row)));
 }
 
-void TorrentTableView::fitNameColumn()
+bool TorrentTableView::isColumnShown(const int column) const
 {
-    // The header forgets its section sizes when the model changes its layout, so all of them are set here.
+    return !m_hiddenColumns.contains(column);
+}
+
+void TorrentTableView::setColumnShown(const int column, const bool shown)
+{
+    if ((column == MinimalFilterModel::NameColumn) || (isColumnShown(column) == shown))
+        return;
+
+    if (shown)
+        m_hiddenColumns.remove(column);
+    else
+        m_hiddenColumns.insert(column);
+    saveColumns();
+    applyColumns();
+}
+
+void TorrentTableView::resetColumns()
+{
+    m_columnWidths.clear();
+    m_hiddenColumns.clear();
+    for (int column = 1; column < MinimalFilterModel::ColumnCount; ++column)
+    {
+        if (HIDDEN_BY_DEFAULT.contains(columnKey(column)))
+            m_hiddenColumns.insert(column);
+    }
+    saveColumns();
+    applyColumns();
+}
+
+void TorrentTableView::showColumnMenu(const QPoint &globalPos)
+{
+    auto *menu = new MinimalMenu(this);
+    menu->setAttribute(Qt::WA_DeleteOnClose);
+    menu->setAccessibleName(tr("Columns"));
+    for (int column = 1; column < MinimalFilterModel::ColumnCount; ++column)
+    {
+        QAction *action = menu->addItem(m_model->headerData(column, Qt::Horizontal, Qt::DisplayRole).toString());
+        action->setCheckable(true);
+        action->setChecked(isColumnShown(column));
+        connect(action, &QAction::toggled, this, [this, column](const bool checked)
+        {
+            setColumnShown(column, checked);
+        });
+    }
+    menu->addSeparator();
+    connect(menu->addItem(tr("Reset columns")), &QAction::triggered, this, &TorrentTableView::resetColumns);
+    menu->popup(globalPos);
+}
+
+void TorrentTableView::loadColumns()
+{
+    m_columnWidths.clear();
+    m_hiddenColumns.clear();
+
+    const QVariantHash widths = SettingValue<QVariantHash> {KEY_COLUMN_WIDTHS}.get();
+    const QStringList hidden = SettingValue<QStringList> {KEY_HIDDEN_COLUMNS}.get(HIDDEN_BY_DEFAULT);
+    for (int column = 1; column < MinimalFilterModel::ColumnCount; ++column)
+    {
+        const QString key = columnKey(column);
+        bool ok = false;
+        const int width = widths.value(key).toInt(&ok);
+        if (ok && (width >= MIN_COLUMN_WIDTH))
+            m_columnWidths[column] = std::min(width, 2000);
+        if (hidden.contains(key))
+            m_hiddenColumns.insert(column);
+    }
+}
+
+void TorrentTableView::saveColumns() const
+{
+    QVariantHash widths;
+    for (auto it = m_columnWidths.cbegin(); it != m_columnWidths.cend(); ++it)
+        widths.insert(columnKey(it.key()), it.value());
+    QStringList hidden;
+    for (const int column : asConst(m_hiddenColumns))
+        hidden.append(columnKey(column));
+    hidden.sort();
+
+    SettingValue<QVariantHash> {KEY_COLUMN_WIDTHS} = widths;
+    SettingValue<QStringList> {KEY_HIDDEN_COLUMNS} = hidden;
+}
+
+void TorrentTableView::applyColumns()
+{
+    // The header forgets hidden sections and their sizes when the model changes its layout,
+    // so all of them are set here again.
     QHeaderView *header = horizontalHeader();
+    const QScopedValueRollback guard {m_applyingColumns, true};
+
+    if ((header->count() > 0) && (header->sectionResizeMode(MinimalFilterModel::NameColumn) != QHeaderView::Fixed))
+    {
+        header->setSectionResizeMode(QHeaderView::Interactive);
+        header->setSectionResizeMode(MinimalFilterModel::NameColumn, QHeaderView::Fixed);
+    }
     int others = 0;
     for (int column = 1; column < MinimalFilterModel::ColumnCount; ++column)
     {
-        const int width = fixedColumnWidth(column);
+        const bool hidden = m_hiddenColumns.contains(column);
+        if (header->isSectionHidden(column) != hidden)
+            header->setSectionHidden(column, hidden);
+        if (hidden)
+            continue;
+
+        const int width = m_columnWidths.value(column, defaultColumnWidth(column));
         if (header->sectionSize(column) != width)
             header->resizeSection(column, width);
         others += width;
@@ -560,6 +761,13 @@ void TorrentTableView::fitNameColumn()
     const int nameWidth = std::max(NAME_MIN_WIDTH, (viewport()->width() - others));
     if (header->sectionSize(MinimalFilterModel::NameColumn) != nameWidth)
         header->resizeSection(MinimalFilterModel::NameColumn, nameWidth);
+    header->viewport()->update();
+    updateGeometry();
+}
+
+void TorrentTableView::fitNameColumn()
+{
+    applyColumns();
 }
 
 void TorrentTableView::pickWithModifiers(const QModelIndex &index, const Qt::KeyboardModifiers modifiers)

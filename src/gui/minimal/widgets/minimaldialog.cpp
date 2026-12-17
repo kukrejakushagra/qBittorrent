@@ -185,5 +185,14 @@ void MinimalDialog::showEvent(QShowEvent *event)
 
 int MinimalDialog::dialogWidth() const
 {
-    return (m_size == Size::Large) ? 520 : 420;
+    switch (m_size)
+    {
+    case Size::Large:
+        return 520;
+    case Size::Wide:
+        return 600;
+    case Size::Normal:
+    default:
+        return 420;
+    }
 }

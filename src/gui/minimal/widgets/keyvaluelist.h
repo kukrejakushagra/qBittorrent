@@ -37,7 +37,10 @@
 class QGridLayout;
 
 // A list of "term: value" lines. The terms have a fixed width and the values wrap,
-// also inside long words such as paths and hashes.
+// also inside long words such as paths and hashes. A value with a speed arrow
+// ("↓1.6 MB/s") shows the arrow as an icon, like MinimalTheme::paintSpeedText().
+// With two columns, the first line has the whole width and the others go two by two;
+// the terms are then as wide as their text.
 class KeyValueList final : public QWidget
 {
     Q_OBJECT
@@ -50,8 +53,12 @@ public:
     void setItems(const QList<std::pair<QString, QString>> &items);
     // The width of the term column in pixels. The default is 120.
     void setTermWidth(int width);
+    // 1 (the default) or 2.
+    void setColumnCount(int count);
 
 private:
     QGridLayout *m_layout = nullptr;
+    QList<std::pair<QString, QString>> m_items;
     int m_termWidth = 120;
+    int m_columnCount = 1;
 };

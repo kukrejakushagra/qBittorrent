@@ -48,7 +48,8 @@ public:
     enum class Size
     {
         Normal,  // 420 px wide
-        Large  // 520 px wide
+        Large,  // 520 px wide
+        Wide  // 600 px wide, for rows with a label and a wide control side by side
     };
 
     enum class ConfirmStyle

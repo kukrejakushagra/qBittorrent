@@ -51,23 +51,23 @@ namespace
     const int BAR_GAP = 8;
     const int BAR_HEIGHT = 6;
     const int BUTTON = 40;
+}
 
-    ProgressTone toKitTone(const MinimalUtils::ProgressTone tone)
+ProgressTone TorrentRowPainting::barTone(const MinimalUtils::ProgressTone tone)
+{
+    switch (tone)
     {
-        switch (tone)
-        {
-        case MinimalUtils::ProgressTone::Success:
-            return ProgressTone::Success;
-        case MinimalUtils::ProgressTone::Warning:
-            return ProgressTone::Warning;
-        case MinimalUtils::ProgressTone::Danger:
-            return ProgressTone::Danger;
-        case MinimalUtils::ProgressTone::Muted:
-            return ProgressTone::Muted;
-        case MinimalUtils::ProgressTone::Brand:
-        default:
-            return ProgressTone::Brand;
-        }
+    case MinimalUtils::ProgressTone::Success:
+        return ProgressTone::Success;
+    case MinimalUtils::ProgressTone::Warning:
+        return ProgressTone::Warning;
+    case MinimalUtils::ProgressTone::Danger:
+        return ProgressTone::Danger;
+    case MinimalUtils::ProgressTone::Muted:
+        return ProgressTone::Muted;
+    case MinimalUtils::ProgressTone::Brand:
+    default:
+        return ProgressTone::Brand;
     }
 }
 
@@ -140,8 +140,6 @@ TorrentCardDelegate::Layout TorrentCardDelegate::layout(const QRect &row, const 
     int right = row.right() + 1 - PADDING_RIGHT;
     result.more = QRect((right - BUTTON), (middle - (BUTTON / 2)), BUTTON, BUTTON);
     right -= BUTTON + GAP;
-    result.folder = QRect((right - BUTTON), (middle - (BUTTON / 2)), BUTTON, BUTTON);
-    right -= BUTTON + GAP;
     result.toggle = QRect((right - BUTTON), (middle - (BUTTON / 2)), BUTTON, BUTTON);
     right -= BUTTON + GAP;
 
@@ -174,8 +172,6 @@ TorrentCardDelegate::Part TorrentCardDelegate::partAt(const Layout &layout, cons
         return Part::CheckBox;
     if (layout.toggle.contains(pos))
         return Part::Toggle;
-    if (layout.folder.contains(pos))
-        return Part::Folder;
     if (layout.more.contains(pos))
         return Part::More;
     if (pos.x() <= layout.name.right())
@@ -236,7 +232,7 @@ void TorrentCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &o
     }
 
     // progress bar
-    const ProgressTone tone = toKitTone(MinimalUtils::progressTone(summary.state));
+    const ProgressTone tone = TorrentRowPainting::barTone(MinimalUtils::progressTone(summary.state));
     if (summary.state == MinimalUtils::SimpleState::FetchingMetadata)
     {
         paintBusyProgressBar(painter, parts.progress, m_interaction->busyPhase, tone);
@@ -251,8 +247,6 @@ void TorrentCardDelegate::paint(QPainter *painter, const QStyleOptionViewItem &o
     const bool isRunning = MinimalUtils::isRunning(summary.state);
     TorrentRowPainting::paintRoundButton(painter, parts.toggle, (isRunning ? MinimalTheme::Icon::Pause : MinimalTheme::Icon::Play)
             , (hoveredPart == Part::Toggle), (pressedPart == Part::Toggle));
-    TorrentRowPainting::paintRoundButton(painter, parts.folder, MinimalTheme::Icon::Folder
-            , (hoveredPart == Part::Folder), (pressedPart == Part::Folder));
     TorrentRowPainting::paintRoundButton(painter, parts.more, MinimalTheme::Icon::More
             , (hoveredPart == Part::More), (pressedPart == Part::More));
 

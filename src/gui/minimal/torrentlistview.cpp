@@ -183,9 +183,6 @@ void TorrentListView::mouseReleaseEvent(QMouseEvent *event)
     case Part::Toggle:
         emit toggleRequested(torrent);
         break;
-    case Part::Folder:
-        emit folderRequested(torrent);
-        break;
     case Part::More:
         {
             const QRect row = visualRect(index);
@@ -313,9 +310,6 @@ bool TorrentListView::viewportEvent(QEvent *event)
         {
         case Part::Toggle:
             text = MinimalUtils::isRunning(m_model->summary(index).state) ? tr("Pause") : tr("Resume");
-            break;
-        case Part::Folder:
-            text = tr("Open download folder");
             break;
         case Part::More:
             text = tr("More actions");

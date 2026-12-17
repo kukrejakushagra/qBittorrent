@@ -119,6 +119,14 @@ namespace MinimalUtils
     QString formatSpeed(qint64 bytesPerSecond);
     // "16 min left", "3 h left". At least "1 min left". Empty when the time is unknown.
     QString formatTimeLeft(qint64 seconds);
+    // The same without "left", for the column "Time left": "16 min", "3 h".
+    QString formatTimeLeftShort(qint64 seconds);
+    // "412 GB free". Empty when the free space is not known (negative).
+    QString formatFreeSpace(qint64 bytes);
+    // "9 of 40" connected seeds or peers of those in the swarm, or "9" when the swarm is not known.
+    QString formatCount(int connected, int total);
+    // "Today, 10:15", "Yesterday, 18:12", "12 Dec, 21:05" or "12 Dec 2025, 21:05" for another year.
+    QString formatDateTime(const QDateTime &value, const QDate &today);
     // "1.42". An unknown or endless ratio gives "∞".
     QString formatRatio(qreal ratio);
     // "64%" for 0.64. Rounds down, so 100% shows only when really complete.
@@ -418,11 +426,11 @@ namespace MinimalUtils
 
     // --- Dialog, menu and toast texts with rules ---------------------------------------------
 
-    // "Paste a link to start", "Select something", "Download 1 file, 702 MB", "Download 3 files, 6.1 GB"
+    // "Paste a link or choose files", "Tick at least one file", "Download 1 file, 702 MB", "Download 3 files, 6.1 GB"
     QString addConfirmText(bool sourceReady, int selectedFiles, qint64 selectedBytes);
     // The Add button is enabled when a source is there and at least one file is ticked.
     bool isAddConfirmEnabled(bool sourceReady, int selectedFiles);
-    // For a magnet link whose file list has not arrived yet: "Download all files"
+    // For a magnet link whose file list has not arrived yet: "Add now". All files are downloaded.
     QString addConfirmTextWithoutFileList();
     // "Torrent added", "3 torrents added"
     QString addedToastTitle(int count);

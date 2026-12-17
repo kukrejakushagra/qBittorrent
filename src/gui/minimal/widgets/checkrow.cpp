@@ -34,6 +34,7 @@
 #include <QVBoxLayout>
 
 #include "gui/minimal/minimaltheme.h"
+#include "infotip.h"
 #include "themedlabel.h"
 
 CheckRow::CheckRow(const QString &label, const QString &description, QWidget *parent)
@@ -41,6 +42,7 @@ CheckRow::CheckRow(const QString &label, const QString &description, QWidget *pa
     , m_checkBox {new QCheckBox(this)}
     , m_label {new ThemedLabel(label, MinimalTheme::FontRole::BodyMedium, MinimalTheme::Foreground, this)}
     , m_description {new ThemedLabel(description, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, this)}
+    , m_help {new InfoTip({}, this)}
 {
     m_checkBox->setAccessibleName(label);
     m_checkBox->setAccessibleDescription(description);
@@ -48,6 +50,7 @@ CheckRow::CheckRow(const QString &label, const QString &description, QWidget *pa
     m_label->setWordWrap(true);
     m_description->setWordWrap(true);
     m_description->setVisible(!description.isEmpty());
+    m_help->hide();
 
     auto *boxLayout = new QVBoxLayout;
     boxLayout->setContentsMargins(0, 2, 0, 0);
@@ -57,7 +60,13 @@ CheckRow::CheckRow(const QString &label, const QString &description, QWidget *pa
     auto *textLayout = new QVBoxLayout;
     textLayout->setContentsMargins(0, 0, 0, 0);
     textLayout->setSpacing(2);
-    textLayout->addWidget(m_label);
+    auto *labelLayout = new QHBoxLayout;
+    labelLayout->setContentsMargins(0, 0, 0, 0);
+    labelLayout->setSpacing(4);
+    labelLayout->addWidget(m_label, 0, Qt::AlignVCenter);
+    labelLayout->addWidget(m_help, 0, Qt::AlignVCenter);
+    labelLayout->addStretch(1);
+    textLayout->addLayout(labelLayout);
     textLayout->addWidget(m_description);
 
     auto *layout = new QHBoxLayout(this);
@@ -92,6 +101,16 @@ void CheckRow::setDescription(const QString &description)
     m_description->setText(description);
     m_description->setVisible(!description.isEmpty());
     m_checkBox->setAccessibleDescription(description);
+}
+
+void CheckRow::setHelp(const QString &text)
+{
+    m_help->setText(text);
+    m_help->setVisible(!text.isEmpty());
+    // A wrapping label is made narrow by its layout; the (i) must stand right after the whole label.
+    m_label->setWordWrap(text.isEmpty());
+    if (m_description->text().isEmpty())
+        m_checkBox->setAccessibleDescription(text);
 }
 
 QCheckBox *CheckRow::checkBox() const

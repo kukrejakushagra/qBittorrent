@@ -60,8 +60,9 @@ MinimalAddTrackersDialog::MinimalAddTrackersDialog(const QList<BitTorrent::Torre
     : MinimalDialog(tr("Add trackers"), parent)
     , m_addressEdit {new QPlainTextEdit(this)}
     , m_hintLabel {new ThemedLabel({}, MinimalTheme::FontRole::Small, MinimalTheme::MutedForeground, this)}
-    , m_allTorrentsRow {new CheckRow(tr("Add to every torrent"), tr("Also added to each torrent you add later."), this)}
+    , m_allTorrentsRow {new CheckRow(tr("Add to every torrent"), {}, this)}
 {
+    m_allTorrentsRow->setHelp(tr("Also added to each torrent you add later."));
     setAttribute(Qt::WA_DeleteOnClose);
     setDialogSize(Size::Large);
 

@@ -33,6 +33,8 @@
 #include <QStyledItemDelegate>
 
 #include "minimaltheme.h"
+#include "minimalutils.h"
+#include "widgets/thinprogressbar.h"
 
 class QPainter;
 class QRectF;
@@ -40,6 +42,8 @@ class QRectF;
 // Painting that the list view and the table view share.
 namespace TorrentRowPainting
 {
+    // The colour of the progress bar for a tone of MinimalUtils.
+    ProgressTone barTone(MinimalUtils::ProgressTone tone);
     // A 16 px check box in the minimal look.
     void paintCheckBox(QPainter *painter, const QRectF &rect, bool checked, bool hovered);
     // A round icon button like IconButton, for rows that are painted and have no real buttons.
@@ -47,7 +51,7 @@ namespace TorrentRowPainting
 }
 
 // Paints one row of the list view: check box, name, status line, optional file-match
-// line, progress bar and three round buttons. The view tells it where the mouse is.
+// line, progress bar and two round buttons (pause or resume, and more). The view tells it where the mouse is.
 class TorrentCardDelegate final : public QStyledItemDelegate
 {
     Q_OBJECT
@@ -60,7 +64,6 @@ public:
         CheckBox,
         Text,
         Toggle,
-        Folder,
         More
     };
 
@@ -73,7 +76,6 @@ public:
         QRect note;
         QRect progress;
         QRect toggle;
-        QRect folder;
         QRect more;
     };
 

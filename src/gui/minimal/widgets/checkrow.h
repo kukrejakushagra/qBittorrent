@@ -32,9 +32,11 @@
 
 class QCheckBox;
 
+class InfoTip;
 class ThemedLabel;
 
 // A check box with a label and a muted second line. A click anywhere on the row toggles it.
+// Help text that only explains the choice goes into an (i) next to the label instead.
 class CheckRow final : public QWidget
 {
     Q_OBJECT
@@ -47,6 +49,8 @@ public:
     void setChecked(bool checked);
     void setLabel(const QString &label);
     void setDescription(const QString &description);
+    // Shows an (i) with this text next to the label. Empty removes it.
+    void setHelp(const QString &text);
     // The real check box, for focus handling and tab order.
     QCheckBox *checkBox() const;
 
@@ -60,4 +64,5 @@ private:
     QCheckBox *m_checkBox = nullptr;
     ThemedLabel *m_label = nullptr;
     ThemedLabel *m_description = nullptr;
+    InfoTip *m_help = nullptr;
 };

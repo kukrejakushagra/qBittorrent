@@ -37,6 +37,8 @@
 #include <QString>
 #include <QWidget>
 
+#include "speedtimeline.h"
+
 namespace BitTorrent
 {
     class PeerInfo;
@@ -48,6 +50,7 @@ namespace MinimalUtils
     struct TorrentSummary;
 }
 
+class QScrollArea;
 class QTimer;
 
 class Badge;
@@ -61,17 +64,22 @@ class PillButton;
 class SegmentedControl;
 class SpeedChart;
 class SpeedHistory;
+class ThemedLabel;
 class ThinProgressBar;
 
-// The right pane of the minimal window: Overview, Files, Peers and Trackers of one torrent.
-// The pane paints its own border (24 px corners) and has its own padding, so put it into the window as it is.
-// It never scrolls as a whole: only the list inside a tab scrolls. It is 360 to 420 px wide.
+// The right pane of the minimal window. At the top: the name, the state and the progress of one torrent.
+// Under it, always on the page: the overview (problems, the facts in two columns and a small speed graph),
+// then the tabs Files, Peers and Trackers. The pane paints its own border (24 px corners) and has its own
+// padding, so put it into the window as it is, as high as the window allows. It is 360 to 420 px wide.
+// When the pane is high enough, the overview stays and only the content of the tab scrolls. When it is low,
+// the overview scrolls away and the tabs stop at the top, so the content of the tab gets the whole pane.
 class DetailsPane final : public QWidget
 {
     Q_OBJECT
     Q_DISABLE_COPY_MOVE(DetailsPane)
 
 public:
+    // Overview is no tab of its own any more; it stays for saved settings and means Files.
     enum class Tab
     {
         Overview,
@@ -107,7 +115,7 @@ protected:
     void showEvent(QShowEvent *event) override;
 
 private:
-    QWidget *createOverviewPage();
+    QWidget *createOverview();
     QWidget *createFilesPage();
     QWidget *createPeersPage();
     QWidget *createTrackersPage();
@@ -131,7 +139,8 @@ private:
 
     SpeedHistory *m_speedHistory = nullptr;
     BitTorrent::Torrent *m_torrent = nullptr;
-    Tab m_currentTab = Tab::Overview;
+    Tab m_currentTab = Tab::Files;
+    SpeedTimeline::Range m_range = SpeedTimeline::Range::LastMinute;
 
     // top part
     DetailsWrapLabel *m_nameLabel = nullptr;
@@ -144,12 +153,14 @@ private:
     IconButton *m_toggleButton = nullptr;
     PillButton *m_recheckButton = nullptr;
     SegmentedControl *m_tabs = nullptr;
-    QList<QWidget *> m_pages;
+    QScrollArea *m_scrollArea = nullptr;
+    QWidget *m_overview = nullptr;
+    QList<QWidget *> m_pages;  // Files, Peers, Trackers
 
     // Overview
     KeyValueList *m_facts = nullptr;
     QList<std::pair<QString, QString>> m_shownFacts;
-    QWidget *m_chartBox = nullptr;
+    SegmentedControl *m_rangeControl = nullptr;
     SpeedChart *m_chart = nullptr;
     DetailsWrapLabel *m_noChartLabel = nullptr;
 

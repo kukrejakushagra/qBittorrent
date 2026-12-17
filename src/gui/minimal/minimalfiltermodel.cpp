@@ -31,6 +31,8 @@
 #include <algorithm>
 #include <iterator>
 
+#include <QDate>
+
 #include "base/bittorrent/session.h"
 #include "base/bittorrent/torrent.h"
 #include "base/global.h"
@@ -39,6 +41,9 @@
 
 namespace
 {
+    // The source columns that are kept, in the order of the table. A proxy keeps the order of the source,
+    // so Seeds and Peers take two source columns after Ratio (their own come before Down). The text of
+    // every column comes from the summary of the torrent, never from the source column.
     const int SOURCE_COLUMNS[MinimalFilterModel::ColumnCount] =
     {
         TransferListModel::TR_NAME,
@@ -48,18 +53,26 @@ namespace
         TransferListModel::TR_DLSPEED,
         TransferListModel::TR_UPSPEED,
         TransferListModel::TR_ETA,
-        TransferListModel::TR_RATIO
+        TransferListModel::TR_RATIO,
+        TransferListModel::TR_POPULARITY,
+        TransferListModel::TR_CATEGORY,
+        TransferListModel::TR_ADD_DATE
     };
+    static_assert((TransferListModel::TR_RATIO < TransferListModel::TR_POPULARITY)
+            && (TransferListModel::TR_POPULARITY < TransferListModel::TR_CATEGORY)
+            && (TransferListModel::TR_CATEGORY < TransferListModel::TR_ADD_DATE));
 
     bool isNumericColumn(const int column)
     {
         switch (column)
         {
         case MinimalFilterModel::SizeColumn:
-        case MinimalFilterModel::ProgressColumn:
         case MinimalFilterModel::DownColumn:
         case MinimalFilterModel::UpColumn:
+        case MinimalFilterModel::TimeLeftColumn:
         case MinimalFilterModel::RatioColumn:
+        case MinimalFilterModel::SeedsColumn:
+        case MinimalFilterModel::PeersColumn:
             return true;
         default:
             return false;
@@ -164,10 +177,16 @@ QVariant MinimalFilterModel::data(const QModelIndex &index, const int role) cons
             return (summary.uploadSpeed > 0) ? MinimalUtils::formatSpeed(summary.uploadSpeed) : QString();
         case TimeLeftColumn:
             if ((summary.state == MinimalUtils::SimpleState::Downloading) && !m_offline)
-                return MinimalUtils::formatTimeLeft(summary.etaSeconds);
+                return MinimalUtils::formatTimeLeftShort(summary.etaSeconds);
             return QString();
         case RatioColumn:
             return MinimalUtils::formatRatio(summary.ratio);
+        case SeedsColumn:
+            return MinimalUtils::isRunning(summary.state) ? MinimalUtils::formatCount(summary.seeds, summary.totalSeeds) : QString();
+        case PeersColumn:
+            return MinimalUtils::isRunning(summary.state) ? MinimalUtils::formatCount(summary.peers, summary.totalPeers) : QString();
+        case AddedColumn:
+            return MinimalUtils::formatDateTime(summary.addedOn, QDate::currentDate());
         default:
             return {};
         }
@@ -229,6 +248,12 @@ QVariant MinimalFilterModel::headerData(const int section, const Qt::Orientation
             return tr("Time left");
         case RatioColumn:
             return tr("Ratio");
+        case SeedsColumn:
+            return tr("Seeds");
+        case PeersColumn:
+            return tr("Peers");
+        case AddedColumn:
+            return tr("Added");
         default:
             return {};
         }
@@ -337,6 +362,9 @@ bool MinimalFilterModel::sortFieldOfColumn(const int column, MinimalUtils::SortF
     case RatioColumn:
         field = MinimalUtils::SortField::Ratio;
         return true;
+    case AddedColumn:
+        field = MinimalUtils::SortField::DateAdded;
+        return true;
     default:
         return false;
     }
@@ -360,6 +388,8 @@ int MinimalFilterModel::columnOfSortField(const MinimalUtils::SortField field)
         return UpColumn;
     case MinimalUtils::SortField::Ratio:
         return RatioColumn;
+    case MinimalUtils::SortField::DateAdded:
+        return AddedColumn;
     default:
         return -1;
     }

@@ -60,6 +60,8 @@ foreach(testFile ${testFiles})
     if (testFile STREQUAL "testminimalutils.cpp")
         # pure code of the GUI library, compiled into the test so it needs no GUI
         target_sources("${testFilename}" PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/minimal/minimalutils.cpp")
+    elseif (testFile STREQUAL "testspeedhistory.cpp")
+        target_sources("${testFilename}" PRIVATE "${CMAKE_SOURCE_DIR}/src/gui/minimal/speedtimeline.cpp")
     endif()
 
     add_test(NAME "${testFilename}" COMMAND "${testFilename}")

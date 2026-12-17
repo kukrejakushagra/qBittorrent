@@ -40,6 +40,8 @@
 #include <QDropEvent>
 #include <QFileDialog>
 #include <QHBoxLayout>
+#include <QIcon>
+#include <QLabel>
 #include <QLinearGradient>
 #include <QMimeData>
 #include <QPainter>
@@ -58,6 +60,7 @@
 #include "base/bittorrent/torrent.h"
 #include "base/global.h"
 #include "base/path.h"
+#include "base/preferences.h"
 #include "base/utils/misc.h"
 #include "base/version.h"
 #include "gui/interfaces/iguiapplication.h"
@@ -103,8 +106,8 @@ namespace
     const int WINDOW_PADDING = 20;
     const int DETAILS_MIN_WIDTH = 360;
     const int DETAILS_MAX_WIDTH = 420;
-    const int SEARCH_MAX_WIDTH = 480;
     const int SEARCH_MIN_WIDTH = 260;
+    const int LOGO_SIZE = 24;
     // The "+" button keeps this distance from the bottom right corner of the list column.
     const int FLOATING_BUTTON_MARGIN = 24;
     // Room under the list in a card that reaches the "+" button: its height, its margin and a gap.
@@ -511,6 +514,7 @@ void MinimalWindow::cleanup()
     m_isCleanedUp = true;
 
     saveState();
+    m_speedHistory->save();
     m_refreshTimer->stop();
     m_noticeTimer->stop();
     m_tray->cleanup();
@@ -539,7 +543,7 @@ bool MinimalWindow::eventFilter(QObject *watched, QEvent *event)
 
 void MinimalWindow::closeEvent(QCloseEvent *event)
 {
-    if (!m_forceExit && m_tray->isAvailable())
+    if (!m_forceExit && m_tray->isAvailable() && Preferences::instance()->closeToTray())
     {
         // The X button hides the window; the tray icon keeps the program running.
         event->ignore();
@@ -653,6 +657,10 @@ QWidget *MinimalWindow::createHeader()
     secondRowHolder->hide();
     headerLayout->addWidget(secondRowHolder);
 
+    m_logoLabel = new QLabel(header);
+    m_logoLabel->setPixmap(QIcon(u":/icons/qbittorrent.svg"_s).pixmap(QSize(LOGO_SIZE, LOGO_SIZE)));
+    m_logoLabel->setFixedSize(LOGO_SIZE, LOGO_SIZE);
+    m_logoLabel->setAccessibleName(u"sTorrent"_s);
     m_titleLabel = new ThemedLabel(u"sTorrent"_s, MinimalTheme::FontRole::Title, MinimalTheme::Foreground, header);
 
     m_searchField = new SearchField(header);
@@ -865,7 +873,7 @@ QWidget *MinimalWindow::createMainArea()
 
     columnLayout->addStretch(1);
 
-    // right: the details pane, as tall as its content
+    // right: the details pane, as tall as the list column
     m_detailsHolder = new QWidget(m_splitter);
     m_detailsHolder->setMinimumWidth(DETAILS_MIN_WIDTH);
     m_detailsHolder->setMaximumWidth(DETAILS_MAX_WIDTH);
@@ -873,7 +881,6 @@ QWidget *MinimalWindow::createMainArea()
     detailsLayout->setContentsMargins(0, 0, 0, 0);
     m_details = new DetailsPane(m_speedHistory, m_detailsHolder);
     detailsLayout->addWidget(m_details);
-    detailsLayout->addStretch(1);
     m_detailsHolder->hide();
 
     m_splitter->addWidget(column);
@@ -936,7 +943,6 @@ void MinimalWindow::connectViews()
     {
         toggleTorrents({torrent});
     });
-    connect(m_listView, &TorrentListView::folderRequested, this, &MinimalWindow::openTorrentFolder);
     connect(m_listView, &TorrentListView::menuRequested, this, &MinimalWindow::showTorrentMenu);
     connect(m_listView, &TorrentListView::toggleSelectionRequested, this, [this](BitTorrent::Torrent *focusedTorrent)
     {
@@ -1136,7 +1142,7 @@ void MinimalWindow::loadState()
     const QString view = m_storeView.get(VIEW_LIST);
     setView((view == VIEW_TABLE) ? VIEW_TABLE : VIEW_LIST);
 
-    const int tab = m_storeDetailsTab.get(static_cast<int>(DetailsPane::Tab::Overview));
+    const int tab = m_storeDetailsTab.get(static_cast<int>(DetailsPane::Tab::Files));
     if ((tab >= static_cast<int>(DetailsPane::Tab::Overview)) && (tab <= static_cast<int>(DetailsPane::Tab::Trackers)))
         m_details->setCurrentTab(static_cast<DetailsPane::Tab>(tab));
 }
@@ -1239,8 +1245,8 @@ void MinimalWindow::arrangeRows()
 
     // --- header: the search box moves to a second row when the window is narrow.
     const int headerSpacing = m_headerTopRow->spacing();
-    const int buttonsWidth = m_titleLabel->sizeHint().width() + m_viewSwitch->sizeHint().width()
-            + m_moreButton->sizeHint().width() + (2 * headerSpacing);
+    const int buttonsWidth = LOGO_SIZE + m_titleLabel->sizeHint().width() + m_viewSwitch->sizeHint().width()
+            + m_moreButton->sizeHint().width() + (3 * headerSpacing);
     const bool headerIsNarrow = (available < (buttonsWidth + headerSpacing + SEARCH_MIN_WIDTH));
 
     if ((headerIsNarrow != m_headerIsNarrow) || (m_headerTopRow->count() == 0))
@@ -1251,18 +1257,18 @@ void MinimalWindow::arrangeRows()
 
         clearLayout(m_headerTopRow);
         clearLayout(m_headerSecondRow);
+        // the logo and the name, then the search box takes all the room that is left
+        m_headerTopRow->addWidget(m_logoLabel);
+        m_headerTopRow->addSpacing(2);
         m_headerTopRow->addWidget(m_titleLabel);
         if (headerIsNarrow)
         {
-            m_searchField->setMaximumWidth(QWIDGETSIZE_MAX);
             m_headerSecondRow->addWidget(m_searchField);
             m_headerTopRow->addStretch(1);
         }
         else
         {
-            m_searchField->setMaximumWidth(SEARCH_MAX_WIDTH);
-            m_headerTopRow->addWidget(m_searchField, 4);
-            m_headerTopRow->addStretch(1);
+            m_headerTopRow->addWidget(m_searchField, 1);
         }
         m_headerTopRow->addWidget(m_viewSwitch);
         m_headerTopRow->addWidget(m_moreButton);
@@ -1751,6 +1757,11 @@ void MinimalWindow::showSettings()
     auto *dialog = new MinimalSettingsDialog(this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     connect(dialog, &MinimalSettingsDialog::saved, this, [this]() { showToast(tr("Settings saved")); });
+    connect(dialog, &MinimalSettingsDialog::aboutRequested, dialog, [dialog]()
+    {
+        // on top of Settings, which stays open below it
+        (new MinimalAboutDialog(dialog))->open();
+    });
     dialog->open();
 }
 

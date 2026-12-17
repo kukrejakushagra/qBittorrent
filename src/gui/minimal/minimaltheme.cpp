@@ -252,6 +252,9 @@ namespace
         case Icon::ChevronUp:
             poly({{6, 15}, {12, 9}, {18, 15}});
             break;
+        case Icon::ChevronRight:
+            poly({{9, 6}, {15, 12}, {9, 18}});
+            break;
         case Icon::ChevronsUpDown:
             poly({{8, 9}, {12, 5}, {16, 9}});
             poly({{8, 15}, {12, 19}, {16, 15}});

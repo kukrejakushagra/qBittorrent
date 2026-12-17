@@ -55,8 +55,9 @@ MinimalRemoveDialog::MinimalRemoveDialog(const QList<BitTorrent::TorrentID> &ids
     : MinimalDialog(MinimalUtils::removeTitle(ids.size()), parent)
     , m_ids {ids}
     , m_firstName {firstName}
-    , m_deleteFilesRow {new CheckRow(tr("Also delete the downloaded files"), tr("Leave this off to keep the files on your disk."), this)}
+    , m_deleteFilesRow {new CheckRow(tr("Also delete the downloaded files"), {}, this)}
 {
+    m_deleteFilesRow->setHelp(tr("Leave this off to keep the files on your disk."));
     setAttribute(Qt::WA_DeleteOnClose);
 
     addContent(m_deleteFilesRow);

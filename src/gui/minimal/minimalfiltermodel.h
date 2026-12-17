@@ -44,7 +44,7 @@ namespace BitTorrent
 
 class TransferListModel;
 
-// The torrents the minimal window shows: TransferListModel reduced to the eight columns
+// The torrents the minimal window shows: TransferListModel reduced to the columns
 // of the table view, filtered by the search text and the status chip, and sorted with the
 // rules in minimalutils.h. It also keeps the ticked rows and the row that is open in the
 // details pane, so that the list view and the table view always agree.
@@ -64,6 +64,9 @@ public:
         UpColumn,
         TimeLeftColumn,
         RatioColumn,
+        SeedsColumn,
+        PeersColumn,
+        AddedColumn,
 
         ColumnCount
     };
@@ -84,9 +87,9 @@ public:
     MinimalUtils::SortField sortField() const;
     Qt::SortOrder sortingOrder() const;
     void setSorting(MinimalUtils::SortField field, Qt::SortOrder order);
-    // The sort field of a table column. Returns false for a column that does not sort (Time left).
+    // The sort field of a table column. Returns false for a column that does not sort (Time left, Seeds, Peers).
     static bool sortFieldOfColumn(int column, MinimalUtils::SortField &field);
-    // The table column that shows the sort field, or -1 (Date added has no column).
+    // The table column that shows the sort field, or -1.
     static int columnOfSortField(MinimalUtils::SortField field);
 
     // Changes the status lines to "Waiting for a connection".

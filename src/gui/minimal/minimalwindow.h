@@ -41,6 +41,7 @@
 #include "minimalutils.h"
 
 class QHBoxLayout;
+class QLabel;
 class QMimeData;
 class QSplitter;
 class QTimer;
@@ -193,6 +194,7 @@ private:
     // header
     QHBoxLayout *m_headerTopRow = nullptr;
     QHBoxLayout *m_headerSecondRow = nullptr;
+    QLabel *m_logoLabel = nullptr;
     ThemedLabel *m_titleLabel = nullptr;
     SearchField *m_searchField = nullptr;
     SegmentedControl *m_viewSwitch = nullptr;

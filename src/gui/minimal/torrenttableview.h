@@ -28,7 +28,9 @@
 
 #pragma once
 
+#include <QHash>
 #include <QPersistentModelIndex>
+#include <QSet>
 #include <QTableView>
 
 namespace BitTorrent
@@ -38,8 +40,10 @@ namespace BitTorrent
 
 class MinimalFilterModel;
 
-// The table view of the minimal window: compact rows with the columns
-// Name, Size, Progress, Status, Down, Up, Time left and Ratio.
+// The table view of the minimal window: compact rows with the columns Name, Size, Progress,
+// Status, Down, Up, Time left and Ratio, and Seeds, Peers and Added when the user turns them on.
+// Columns are resized by dragging their edge; a right-click on the heading chooses the columns.
+// Widths and hidden columns are saved.
 // It has no selection of its own. Ticked rows and the open row live in MinimalFilterModel.
 class TorrentTableView final : public QTableView
 {
@@ -61,6 +65,12 @@ public:
     bool isCheckBoxHovered() const;
     bool hasKeyboardFocus() const;
     static QRect checkBoxRect(const QRect &cell);
+
+    // The column chooser of the heading.
+    bool isColumnShown(int column) const;
+    void setColumnShown(int column, bool shown);
+    // The usual widths and columns.
+    void resetColumns();
 
 signals:
     // A click on a row, or Enter on the focused row.
@@ -88,6 +98,10 @@ private:
     void setHovered(int row, bool onCheckBox);
     void updateRow(int row);
     void fitNameColumn();
+    void showColumnMenu(const QPoint &globalPos);
+    void loadColumns();
+    void saveColumns() const;
+    void applyColumns();
     void pickWithModifiers(const QModelIndex &index, Qt::KeyboardModifiers modifiers);
 
     MinimalFilterModel *m_model = nullptr;
@@ -97,4 +111,8 @@ private:
     bool m_pressedOnCheckBox = false;
     bool m_keyboardFocus = false;
     int m_anchorRow = -1;
+    // widths the user has set by dragging; the other columns have their usual width
+    QHash<int, int> m_columnWidths;
+    QSet<int> m_hiddenColumns;
+    bool m_applyingColumns = false;
 };

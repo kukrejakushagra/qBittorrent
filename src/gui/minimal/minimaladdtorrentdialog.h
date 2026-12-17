@@ -46,12 +46,16 @@ namespace BitTorrent
     class TorrentInfo;
 }
 
+class CheckRow;
 class DetailsFileList;
+class ElidedLabel;
 class PillButton;
 class ThemedLabel;
 
-// "Add torrent": a box for a magnet link, a button for .torrent files and, once the source is known,
-// the folder and the files to download. The dialog adds nothing itself: it reports the choice with a signal.
+// "Add torrent": a box for a magnet link, a button for .torrent files, the folder and, once the source is
+// known, the files to download. "Add right away next time" turns this screen off (see TorrentAdder).
+// While it is ticked, a link or file chosen here is added at once, without waiting for the file list.
+// The dialog adds nothing itself: it reports the choice with a signal.
 // Use open(); it deletes itself when closed.
 class MinimalAddTorrentDialog final : public MinimalDialog
 {
@@ -94,6 +98,7 @@ private:
     void scheduleFit();
     void fitToContent();
     void updateIcons();
+    void addAtOnceIfWanted();
     int selectedFileCount() const;
     qint64 selectedBytes() const;
 
@@ -105,19 +110,26 @@ private:
     bool m_alreadyInList = false;
     bool m_fitScheduled = false;
     bool m_fitting = false;
+    // The source came from the owner of the dialog, not from what was typed or chosen here.
+    bool m_sourceFromOutside = false;
     QPoint m_anchorCenter;
 
     QLineEdit *m_magnetEdit = nullptr;
     QAction *m_linkAction = nullptr;
+    QAction *m_clearAction = nullptr;
     ThemedLabel *m_errorLabel = nullptr;
     ThemedLabel *m_errorDetailLabel = nullptr;
     PillButton *m_chooseButton = nullptr;
     ThemedLabel *m_fileNameLabel = nullptr;
     QWidget *m_details = nullptr;
     QWidget *m_saveRow = nullptr;
-    ThemedLabel *m_savePathLabel = nullptr;
-    ThemedLabel *m_filesHeading = nullptr;
+    ElidedLabel *m_savePathLabel = nullptr;
+    ThemedLabel *m_freeSpaceLabel = nullptr;
+    ThemedLabel *m_torrentNameLabel = nullptr;
+    QWidget *m_filesHeader = nullptr;
+    PillButton *m_selectAllButton = nullptr;
     DetailsFileList *m_fileList = nullptr;
     QWidget *m_waiting = nullptr;
     ThemedLabel *m_noteLabel = nullptr;
+    CheckRow *m_skipRow = nullptr;
 };

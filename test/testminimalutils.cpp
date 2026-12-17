@@ -26,7 +26,10 @@
  * exception statement from your version.
  */
 
+#include <QDate>
 #include <QDateTime>
+#include <QLocale>
+#include <QTime>
 #include <QObject>
 #include <QTest>
 
@@ -107,6 +110,37 @@ private slots:
         QCOMPARE(formatTimeLeft(60 * 60), u"1 h left"_s);
         QCOMPARE(formatTimeLeft(3 * 3600), u"3 h left"_s);
         QCOMPARE(formatTimeLeft(100 * 60), u"2 h left"_s);
+
+        QCOMPARE(formatTimeLeftShort(-1), QString());
+        QCOMPARE(formatTimeLeftShort(20), u"1 min"_s);
+        QCOMPARE(formatTimeLeftShort(7 * 60), u"7 min"_s);
+        QCOMPARE(formatTimeLeftShort(3 * 3600), u"3 h"_s);
+    }
+
+    void testFormatCount() const
+    {
+        QCOMPARE(formatFreeSpace(-1), QString());
+        QCOMPARE(formatFreeSpace(static_cast<qint64>(5.8 * GB)), u"5.8 GB free"_s);
+
+        QCOMPARE(formatCount(9, 40), u"9 of 40"_s);
+        QCOMPARE(formatCount(0, 12), u"0 of 12"_s);
+        QCOMPARE(formatCount(5, 0), u"5"_s);
+        // more connected than the trackers know of: the total is not known
+        QCOMPARE(formatCount(5, 3), u"5"_s);
+    }
+
+    void testFormatDateTime() const
+    {
+        const QDate today {2026, 12, 17};
+        const QTime time {10, 15};
+        const QString clock = QLocale().toString(time, QLocale::ShortFormat);
+        QCOMPARE(formatDateTime(QDateTime(today, time), today), u"Today, "_s + clock);
+        QCOMPARE(formatDateTime(QDateTime(today.addDays(-1), time), today), u"Yesterday, "_s + clock);
+        QCOMPARE(formatDateTime(QDateTime(QDate(2026, 3, 4), time), today)
+                , (QLocale().toString(QDate(2026, 3, 4), u"d MMM"_s) + u", "_s + clock));
+        QCOMPARE(formatDateTime(QDateTime(QDate(2025, 3, 4), time), today)
+                , (QLocale().toString(QDate(2025, 3, 4), u"d MMM yyyy"_s) + u", "_s + clock));
+        QCOMPARE(formatDateTime(QDateTime(), today), QString());
     }
 
     void testFormatRatioAndPercent() const
@@ -488,15 +522,15 @@ private slots:
 
     void testAddTexts() const
     {
-        QCOMPARE(addConfirmText(false, 0, 0), u"Paste a link to start"_s);
-        QCOMPARE(addConfirmText(false, 3, GB), u"Paste a link to start"_s);
-        QCOMPARE(addConfirmText(true, 0, 0), u"Select something"_s);
+        QCOMPARE(addConfirmText(false, 0, 0), u"Paste a link or choose files"_s);
+        QCOMPARE(addConfirmText(false, 3, GB), u"Paste a link or choose files"_s);
+        QCOMPARE(addConfirmText(true, 0, 0), u"Tick at least one file"_s);
         QCOMPARE(addConfirmText(true, 1, (702 * MB)), u"Download 1 file, 702 MB"_s);
         QCOMPARE(addConfirmText(true, 3, static_cast<qint64>(6.1 * GB)), u"Download 3 files, 6.1 GB"_s);
         QVERIFY(!isAddConfirmEnabled(false, 3));
         QVERIFY(!isAddConfirmEnabled(true, 0));
         QVERIFY(isAddConfirmEnabled(true, 1));
-        QCOMPARE(addConfirmTextWithoutFileList(), u"Download all files"_s);
+        QCOMPARE(addConfirmTextWithoutFileList(), u"Add now"_s);
         QCOMPARE(addedToastTitle(1), u"Torrent added"_s);
         QCOMPARE(addedToastTitle(3), u"3 torrents added"_s);
         QCOMPARE(addedToastText(u"D:\\Downloads"_s), u"Saving to D:\\Downloads"_s);
