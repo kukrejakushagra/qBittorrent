@@ -57,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import io.github.kukrejakushagra.storrent.engine.SpeedSample
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
 import io.github.kukrejakushagra.storrent.util.Format
+import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -131,6 +132,12 @@ fun SpeedChart(
                         val change = event.changes.firstOrNull() ?: break
                         if (!change.pressed) {
                             break
+                        }
+                        // A sideways drag reads the graph, so it must not also swipe to the next tab.
+                        // An up or down drag is left to the list around the graph.
+                        val move = change.position - change.previousPosition
+                        if (abs(move.x) > abs(move.y)) {
+                            change.consume()
                         }
                         touched = sampleAt(change.position.x, size.width.toFloat(), samples.size, left)
                     }

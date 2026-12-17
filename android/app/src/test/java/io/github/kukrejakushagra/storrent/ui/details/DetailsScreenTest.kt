@@ -21,6 +21,7 @@ package io.github.kukrejakushagra.storrent.ui.details
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -39,6 +40,8 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.kukrejakushagra.storrent.engine.FilePriority
 import io.github.kukrejakushagra.storrent.engine.SimpleState
@@ -111,6 +114,41 @@ class DetailsScreenTest {
         compose.waitForIdle()
         assertNull(state.detailsId)
         compose.onNode(hasTestTag("torrent:${DemoIds.ubuntu}")).assertExists()
+    }
+
+    @Test
+    fun flickingLeftAndRightMovesBetweenTheTabs() {
+        installFakes()
+        val state = compose.showApp()
+        state.openDetails(DemoIds.ubuntu)
+        compose.waitForIdle()
+        assertEquals(DetailsTab.Overview, state.detailsTab)
+
+        val pages = compose.onNode(hasTestTag("details:pages"))
+        pages.performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(DetailsTab.Files, state.detailsTab)
+        compose.onNodeWithText("10 files in 4 folders · 9 selected, 419 MB").assertIsDisplayed()
+
+        pages.performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(DetailsTab.Peers, state.detailsTab)
+        compose.onNodeWithText("81.4.110.23").assertIsDisplayed()
+
+        pages.performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertEquals(DetailsTab.Files, state.detailsTab)
+
+        // A tap on a tab still works, and a flick goes on from there.
+        compose.onNodeWithText("Trackers").performClick()
+        compose.waitForIdle()
+        assertEquals(DetailsTab.Trackers, state.detailsTab)
+        pages.performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(DetailsTab.Trackers, state.detailsTab)
+        pages.performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertEquals(DetailsTab.Peers, state.detailsTab)
     }
 
     @Test
@@ -409,6 +447,27 @@ class FilesTreeTest {
         compose.onNode(hasText("Extras") and hasClickAction()).performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Director.mp4").assertExists()
+    }
+
+    @Test
+    fun flickingMovesBetweenTheTabsUnderTheOverview() {
+        installFakes()
+        val state = compose.showApp()
+        state.openDetails(DemoIds.ubuntu)
+        compose.waitForIdle()
+        // The overview is above the tabs, so the first tab is Files.
+        assertEquals(DetailsTab.Files, state.detailsTab)
+        val pages = compose.onNode(hasTestTag("details:pages"))
+        pages.performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(DetailsTab.Peers, state.detailsTab)
+        pages.performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertEquals(DetailsTab.Trackers, state.detailsTab)
+        pages.performTouchInput { swipeRight() }
+        pages.performTouchInput { swipeRight() }
+        compose.waitForIdle()
+        assertEquals(DetailsTab.Files, state.detailsTab)
     }
 }
 

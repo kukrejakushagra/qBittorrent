@@ -99,7 +99,7 @@ private val PRIORITIES = listOf(FilePriority.Normal, FilePriority.High, FilePrio
 
 /** `treeView` true shows the tree (tablets and the pane of wide screens), false one folder at a time (phones). */
 @Composable
-fun FilesTab(details: TorrentDetails, actions: TorrentActions, state: AppState, treeView: Boolean) {
+fun FilesTab(details: TorrentDetails, actions: TorrentActions, state: AppState, treeView: Boolean, isCurrent: Boolean = true) {
     val engine = AppGraph.engine
     val torrent = details.torrent
     val torrentId = torrent.id
@@ -232,7 +232,8 @@ fun FilesTab(details: TorrentDetails, actions: TorrentActions, state: AppState, 
 
     // On phones the Back button goes up one folder; at the top it closes the details as before.
     val shownFolder = if (view == FilesView.OneFolder) (tree.root.find(memory.folder) ?: tree.root) else tree.root
-    BackHandler(enabled = shownFolder.path.isNotEmpty()) {
+    // Only the tab on screen takes Back: the pager can keep the Files page ready while another tab shows.
+    BackHandler(enabled = isCurrent && shownFolder.path.isNotEmpty()) {
         menu = null
         memory.folder = shownFolder.path.substringBeforeLast('/', "")
     }

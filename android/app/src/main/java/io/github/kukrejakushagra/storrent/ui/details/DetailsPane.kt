@@ -32,16 +32,20 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -50,6 +54,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +90,7 @@ import kotlin.math.roundToInt
 // Phones: Overview, Files, Peers and Trackers are tabs, and only the list inside a tab scrolls; the details are a
 // full screen with a back button. Tablets: the overview (facts and a small speed graph) is above the tabs Files,
 // Peers and Trackers; the details are a pane on the right of the list with a close button, or a full screen.
+// On both, a flick left or right on the tab content moves to the next or the previous tab.
 
 enum class DetailsTab(val label: String) {
     Overview("Overview"),
@@ -190,19 +196,47 @@ private fun DetailsContent(
         }
         val tablet = isTablet()
         // Tablets show the overview above the tabs, so it is not a tab there.
-        val tab = if (tablet && (state.detailsTab == DetailsTab.Overview)) DetailsTab.Files else state.detailsTab
+        val tabs = if (tablet) DetailsTab.entries - DetailsTab.Overview else DetailsTab.entries
+        val tab = if (state.detailsTab in tabs) state.detailsTab else DetailsTab.Files
+        // The tabs are pages: a flick left or right moves to the next or the previous tab.
+        val pager = key(tablet) { rememberPagerState(initialPage = tabs.indexOf(tab)) { tabs.size } }
+        // A tap on a tab moves the pages there; a swipe that comes to rest picks its tab.
+        LaunchedEffect(pager, tab) {
+            val page = tabs.indexOf(tab)
+            if (pager.targetPage != page) {
+                pager.animateScrollToPage(page)
+            }
+        }
+        LaunchedEffect(pager) {
+            snapshotFlow { pager.settledPage }.collect { state.detailsTab = tabs[it] }
+        }
+        // The tab row follows a swipe as soon as it is clear where the pages will stop.
+        val shownTab = tabs[pager.targetPage.coerceIn(tabs.indices)]
         val body: @Composable () -> Unit = {
-            when (tab) {
-                DetailsTab.Overview -> OverviewTab(details, state)
-                DetailsTab.Files -> FilesTab(details, actions, state, treeView = !asScreen || tablet)
-                DetailsTab.Peers -> PeersTab(details)
-                DetailsTab.Trackers -> TrackersTab(details, actions)
+            HorizontalPager(
+                state = pager,
+                modifier = Modifier.fillMaxSize().testTag("details:pages"),
+                key = { tabs[it].name },
+                verticalAlignment = Alignment.Top,
+            ) { page ->
+                when (tabs[page]) {
+                    DetailsTab.Overview -> OverviewTab(details, state)
+                    DetailsTab.Files -> FilesTab(
+                        details,
+                        actions,
+                        state,
+                        treeView = !asScreen || tablet,
+                        isCurrent = (page == pager.settledPage),
+                    )
+                    DetailsTab.Peers -> PeersTab(details)
+                    DetailsTab.Trackers -> TrackersTab(details, actions)
+                }
             }
         }
         if (tablet) {
             OverviewAboveTabs(
                 overview = { OverviewTop(details, state, actions) },
-                tabs = { DetailsTabRow(DetailsTab.entries - DetailsTab.Overview, tab, state) },
+                tabs = { DetailsTabRow(tabs, shownTab, state) },
                 body = body,
                 modifier = Modifier.weight(1f),
             )
@@ -211,10 +245,10 @@ private fun DetailsContent(
                 Modifier.padding(horizontal = Spacing.xl).padding(top = Spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
-                if (tab == DetailsTab.Overview) {
+                if (shownTab == DetailsTab.Overview) {
                     ProblemPart(torrent, actions)
                 }
-                DetailsTabRow(DetailsTab.entries, tab, state)
+                DetailsTabRow(tabs, shownTab, state)
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 body()
