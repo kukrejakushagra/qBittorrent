@@ -42,15 +42,18 @@ sTorrent is a fork with a new interface. It is not made or supported by the qBit
 ## Features
 
 - **Add in one step.** Paste a magnet link into the search box, open `.torrent` files, or drop them on the window.
+  Turn on "Add right away next time" to skip the Add screen: new torrents then start at once, with all files.
 - **Pick the files you want.** Browse the folders of a torrent, untick what you do not need, and give files or whole
   folders a higher priority. If you clear everything by mistake, "Restore" brings your last choice back, and every
   change can be undone.
 - **See what is happening.** Status, speed with ↓ and ↑ arrows, time left and a progress bar on every torrent.
-  The details show a speed graph, peers and trackers.
+  The details show a speed graph for the last minute, the last hour or since the torrent was added, plus peers
+  and trackers. On tablets and on Windows, the overview stays above the Files, Peers and Trackers tabs.
 - **Share your own files.** Choose files or a folder. sTorrent makes the torrent, starts seeding it, and gives you a magnet link to send.
 - **Search everything.** One box finds torrents by name and by the names of the files inside them.
 - **Four themes.** System, Light, Dark and Sepia, in graphite with a blue accent.
-- **Made for each device.** A list or a table on Windows, with a small mini view and a tray icon.
+- **Made for each device.** A list or a table on Windows (choose and resize the columns), with a small mini view
+  and a tray icon.
   On Android, a phone layout and a two-pane tablet layout, with a notification that shows your speeds.
 - **Few settings.** Theme, download folder, connection limits, what to do when downloads finish,
   Wi-Fi only on Android, and start with Windows on the PC.

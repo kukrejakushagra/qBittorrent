@@ -40,7 +40,8 @@ class QGridLayout;
 // also inside long words such as paths and hashes. A value with a speed arrow
 // ("↓1.6 MB/s") shows the arrow as an icon, like MinimalTheme::paintSpeedText().
 // With two columns, the first line has the whole width and the others go two by two;
-// the terms are then as wide as their text.
+// the terms are then as wide as their text, and each value stays on one line, shortened
+// in the middle when it is too long (the full value is the tooltip).
 class KeyValueList final : public QWidget
 {
     Q_OBJECT

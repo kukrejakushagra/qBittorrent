@@ -35,6 +35,7 @@
 #include <QGridLayout>
 #include <QLayoutItem>
 #include <QPainter>
+#include <QResizeEvent>
 #include <QTextLayout>
 #include <QTextLine>
 #include <QTextOption>
@@ -45,12 +46,14 @@
 namespace
 {
     // QLabel breaks lines only between words, so a long path would be cut. This widget breaks anywhere when it must.
+    // On one line, a long value is shortened in the middle and shows in full as a tooltip.
     class WrapText final : public QWidget
     {
     public:
-        WrapText(const QString &text, QWidget *parent)
+        WrapText(const QString &text, const bool singleLine, QWidget *parent)
             : QWidget(parent)
             , m_text {text}
+            , m_singleLine {singleLine}
         {
             QSizePolicy policy {QSizePolicy::Expanding, QSizePolicy::Minimum};
             policy.setHeightForWidth(true);
@@ -65,6 +68,9 @@ namespace
 
         int heightForWidth(const int width) const override
         {
+            if (m_singleLine)
+                return QFontMetrics(textFont()).lineSpacing();
+
             QTextLayout textLayout {m_text, textFont()};
             return doLayout(textLayout, width);
         }
@@ -81,6 +87,13 @@ namespace
         }
 
     protected:
+        void resizeEvent(QResizeEvent *event) override
+        {
+            QWidget::resizeEvent(event);
+            if (m_singleLine)
+                setToolTip((MinimalTheme::textWidth(textFont(), m_text) > width()) ? m_text : QString());
+        }
+
         void paintEvent([[maybe_unused]] QPaintEvent *event) override
         {
             QPainter painter {this};
@@ -92,6 +105,15 @@ namespace
                 painter.setFont(textFont());
                 MinimalTheme::paintSpeedText(&painter, QRectF(0, 0, width(), QFontMetrics(textFont()).lineSpacing())
                         , (Qt::AlignLeft | Qt::AlignVCenter), m_text);
+                return;
+            }
+
+            if (m_singleLine)
+            {
+                const QFontMetrics metrics {textFont()};
+                painter.setFont(textFont());
+                painter.drawText(QRect(0, 0, width(), metrics.lineSpacing()), (Qt::AlignLeft | Qt::AlignVCenter)
+                        , metrics.elidedText(m_text, Qt::ElideMiddle, width()));
                 return;
             }
 
@@ -128,6 +150,7 @@ namespace
         }
 
         QString m_text;
+        bool m_singleLine = false;
     };
 }
 
@@ -168,7 +191,8 @@ void KeyValueList::setItems(const QList<std::pair<QString, QString>> &items)
         }
         termLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 
-        auto *valueLabel = new WrapText(value, this);
+        // In two columns, the values stay on one line so that the pairs line up.
+        auto *valueLabel = new WrapText(value, twoColumns, this);
         valueLabel->setAccessibleName(term);
         valueLabel->setAccessibleDescription(value);
 
