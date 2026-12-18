@@ -105,7 +105,27 @@ data class PeerSnapshot(
     val progress: Float,
     /** "IP:port" ("[IPv6]:port"), for "Copy address". */
     val endpoint: String = address,
+    /** How sTorrent found this peer. Empty when the engine does not say. */
+    val sources: Set<PeerSource> = emptySet(),
 )
+
+/** How a peer was found, in the order the Peers tab names them. */
+enum class PeerSource {
+    Tracker,
+    Dht,
+
+    /** Peer exchange: another peer told sTorrent about it. */
+    Pex,
+
+    /** Local service discovery: a peer on the same network. */
+    Lsd,
+
+    /** Remembered from the last time the torrent ran. */
+    Saved,
+
+    /** The peer connected to sTorrent. */
+    Incoming,
+}
 
 enum class TrackerStatus {
     Working,

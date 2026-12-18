@@ -242,9 +242,9 @@ class FakeEngine(
             )
         }
         val peers = if (!running) emptyList() else listOf(
-            PeerSnapshot("81.4.110.23", "qBittorrent 5.1.2", 1_258_291, 65_536, 1f, endpoint = "81.4.110.23:51413"),
-            PeerSnapshot("2a02:8108:13c0::4f1", "Transmission 4.0.6", 734_003, 0, 0.82f, endpoint = "[2a02:8108:13c0::4f1]:6881"),
-            PeerSnapshot("203.0.113.77", "libtorrent 2.0.11", 214_016, 12_288, 0.41f, endpoint = "203.0.113.77:42000"),
+            PeerSnapshot("81.4.110.23", "qBittorrent 5.1.2", 1_258_291, 65_536, 1f, "81.4.110.23:51413", setOf(PeerSource.Tracker, PeerSource.Dht)),
+            PeerSnapshot("2a02:8108:13c0::4f1", "Transmission 4.0.6", 734_003, 0, 0.82f, "[2a02:8108:13c0::4f1]:6881", setOf(PeerSource.Pex)),
+            PeerSnapshot("203.0.113.77", "libtorrent 2.0.11", 214_016, 12_288, 0.41f, "203.0.113.77:42000", setOf(PeerSource.Incoming)),
         )
         val defaults = appliedSettings?.defaultTrackers.orEmpty().toSet()
         val changes = trackerChanges[torrent.id] ?: TrackerChanges()

@@ -415,6 +415,9 @@ class DetailsScreenTest {
         state.detailsTab = DetailsTab.Peers
         compose.waitForIdle()
         compose.onNodeWithText("Showing 3 of 14 connected peers.", substring = true).assertExists()
+        compose.onNodeWithText("qBittorrent 5.1.2 · Tracker, DHT").assertExists()
+        compose.onNodeWithText("libtorrent 2.0.11 · Incoming").assertExists()
+        compose.onNodeWithText("Found through: Tracker 1 · DHT 1 · PeX 1 · Incoming 1").assertExists()
         compose.onNode(hasContentDescription("More for 81.4.110.23")).performClick()
         compose.onNodeWithText("Copy address").performClick()
         compose.waitForIdle()

@@ -157,6 +157,13 @@ class EngineMappingTest {
     }
 
     @Test
+    fun peerSourcesComeFromTheSourceBits() {
+        assertEquals(emptySet<PeerSource>(), EngineMapping.peerSources(0))
+        assertEquals(setOf(PeerSource.Tracker, PeerSource.Pex), EngineMapping.peerSources(1 or 4))
+        assertEquals(PeerSource.entries.toSet(), EngineMapping.peerSources(63))
+    }
+
+    @Test
     fun trackerNotesMatchTheDesktop() {
         val url = "udp://tracker.example.org:1337/announce"
         assertEquals(

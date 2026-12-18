@@ -36,6 +36,7 @@ import org.junit.rules.TemporaryFolder
 import org.libtorrent4j.LibTorrent
 import org.libtorrent4j.TorrentBuilder
 import org.libtorrent4j.TorrentInfo
+import org.libtorrent4j.swig.peer_info
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -72,6 +73,13 @@ class LibtorrentEngineTest {
 
     private suspend fun Engine.awaitTorrents(predicate: (List<TorrentSnapshot>) -> Boolean): List<TorrentSnapshot> =
         withTimeout(TIMEOUT_MILLIS) { torrents.first(predicate) }
+
+    /** The source bits that EngineMapping.peerSources reads are the ones of this libtorrent. */
+    @Test
+    fun peerSourceBitsMatchLibtorrent() {
+        val native = listOf(peer_info.tracker, peer_info.dht, peer_info.pex, peer_info.lsd, peer_info.resume_data, peer_info.incoming)
+        assertEquals(EngineMapping.PEER_SOURCE_BITS.map { it.first }, native.map { it.to_int() })
+    }
 
     @Test
     fun torrentBuilderMakesHybridTorrents() {

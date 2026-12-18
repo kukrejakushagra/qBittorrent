@@ -20,6 +20,7 @@
 package io.github.kukrejakushagra.storrent.util
 
 import io.github.kukrejakushagra.storrent.engine.FilePriority
+import io.github.kukrejakushagra.storrent.engine.PeerSource
 import io.github.kukrejakushagra.storrent.engine.SimpleState
 import io.github.kukrejakushagra.storrent.engine.TorrentSnapshot
 import io.github.kukrejakushagra.storrent.engine.TrackerStatus
@@ -791,6 +792,29 @@ object Format {
     }
 
     private fun countWord(count: Int, word: String): String = if (count == 1) "1 $word" else "$count ${word}s"
+
+    /** "Tracker", "DHT", "PeX", "Same Wi-Fi", "Saved" and "Incoming". */
+    fun peerSourceName(source: PeerSource): String = when (source) {
+        PeerSource.Tracker -> "Tracker"
+        PeerSource.Dht -> "DHT"
+        PeerSource.Pex -> "PeX"
+        PeerSource.Lsd -> "Same Wi-Fi"
+        PeerSource.Saved -> "Saved"
+        PeerSource.Incoming -> "Incoming"
+    }
+
+    /** "Tracker, DHT" for the row of a peer; empty when the engine did not say. */
+    fun peerSourcesText(sources: Set<PeerSource>): String =
+        PeerSource.entries.filter { it in sources }.joinToString(", ") { peerSourceName(it) }
+
+    /** "Found through: Tracker 2 · DHT 1 · PeX 1", over the peers shown; empty when there are none. */
+    fun peerSourcesSummary(peers: List<Set<PeerSource>>): String {
+        val counts = PeerSource.entries.map { source -> source to peers.count { source in it } }.filter { it.second > 0 }
+        if (counts.isEmpty()) {
+            return ""
+        }
+        return "Found through: " + counts.joinToString(SEPARATOR) { (source, count) -> "${peerSourceName(source)} $count" }
+    }
 
     fun peersCopiedToastTitle(count: Int): String = if (count == 1) "1 peer address copied" else "$count peer addresses copied"
 

@@ -20,6 +20,7 @@
 package io.github.kukrejakushagra.storrent.util
 
 import io.github.kukrejakushagra.storrent.engine.FilePriority
+import io.github.kukrejakushagra.storrent.engine.PeerSource
 import io.github.kukrejakushagra.storrent.engine.SimpleState
 import io.github.kukrejakushagra.storrent.engine.TorrentSnapshot
 import io.github.kukrejakushagra.storrent.engine.TrackerStatus
@@ -528,6 +529,13 @@ class FormatTest {
             Format.peerNote(0, 0, running = true, known = 1),
         )
         assertEquals("3 peer addresses copied", Format.peersCopiedToastTitle(3))
+        assertEquals("Tracker, Same Wi-Fi", Format.peerSourcesText(setOf(PeerSource.Lsd, PeerSource.Tracker)))
+        assertEquals("", Format.peerSourcesText(emptySet()))
+        assertEquals(
+            "Found through: Tracker 2 · DHT 1 · Incoming 1",
+            Format.peerSourcesSummary(listOf(setOf(PeerSource.Tracker, PeerSource.Dht), setOf(PeerSource.Tracker), setOf(PeerSource.Incoming), emptySet())),
+        )
+        assertEquals("", Format.peerSourcesSummary(listOf(emptySet())))
         assertEquals("1 tracker address copied", Format.trackersCopiedToastTitle(1))
         assertEquals("Your 12 default trackers are added too, to find more peers. Change them in Settings.", Format.addSheetTrackersNote(12, false))
         assertEquals("Private torrent: only its own trackers are used.", Format.addSheetTrackersNote(12, true))

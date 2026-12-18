@@ -225,6 +225,18 @@ object EngineMapping {
 
     fun clientName(client: String): String = client.trim().ifEmpty { "Unknown program" }
 
+    /** libtorrent's peer_info::source bits: tracker 1, dht 2, pex 4, lsd 8, resume_data 16, incoming 32. */
+    fun peerSources(bits: Int): Set<PeerSource> = PEER_SOURCE_BITS.filter { (bit, _) -> (bits and bit) != 0 }.map { it.second }.toSet()
+
+    val PEER_SOURCE_BITS = listOf(
+        1 to PeerSource.Tracker,
+        2 to PeerSource.Dht,
+        4 to PeerSource.Pex,
+        8 to PeerSource.Lsd,
+        16 to PeerSource.Saved,
+        32 to PeerSource.Incoming,
+    )
+
     /** "less than 1 min", "14 min", "3 h". The same words as the desktop details pane. */
     fun durationText(seconds: Long): String = when {
         seconds < SECONDS_PER_MINUTE -> "less than 1 min"

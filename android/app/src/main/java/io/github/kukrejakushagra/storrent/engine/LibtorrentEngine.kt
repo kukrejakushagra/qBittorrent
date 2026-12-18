@@ -1174,6 +1174,7 @@ class LibtorrentEngine(
                     uploadSpeed = it.upSpeed().toLong(),
                     progress = it.progress().coerceIn(0f, 1f),
                     endpoint = it.ip().removePrefix("tcp://").removePrefix("utp://"),
+                    sources = EngineMapping.peerSources(it.source().toInt() and 0xFF),
                 )
             }
     }

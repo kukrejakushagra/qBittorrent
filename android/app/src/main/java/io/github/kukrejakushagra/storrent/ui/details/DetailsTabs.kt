@@ -263,7 +263,14 @@ fun PeersTab(details: TorrentDetails, actions: TorrentActions) {
             DetailsRow {
                 Column(Modifier.weight(1f)) {
                     Text(peer.address, style = StorrentTheme.type.body, color = colors.foreground, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(peer.client.ifBlank { "Unknown program" }, style = StorrentTheme.type.small, color = colors.mutedForeground, maxLines = 1)
+                    val found = Format.peerSourcesText(peer.sources)
+                    Text(
+                        listOf(peer.client.ifBlank { "Unknown program" }, found).filter { it.isNotEmpty() }.joinToString(Format.SEPARATOR),
+                        style = StorrentTheme.type.small,
+                        color = colors.mutedForeground,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 SpeedText(
                     Format.peerSpeedText(peer.downloadSpeed, peer.uploadSpeed),
@@ -278,6 +285,10 @@ fun PeersTab(details: TorrentDetails, actions: TorrentActions) {
         }
         item(key = "note") {
             Note(Format.peerNote(details.peers.size, details.connectedPeers, Format.isRunning(details.torrent.state), details.knownPeers))
+        }
+        val summary = Format.peerSourcesSummary(details.peers.map { it.sources })
+        if (summary.isNotEmpty()) {
+            item(key = "sources") { Note(summary) }
         }
         if (details.peers.isNotEmpty()) {
             item(key = "buttons") {
