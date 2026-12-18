@@ -21,8 +21,10 @@ package io.github.kukrejakushagra.storrent.service
 
 import android.content.Context
 import android.net.ConnectivityManager
+import android.net.LinkProperties
 import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.wifi.WifiManager
 import android.util.Log
 import io.github.kukrejakushagra.storrent.SettingsStore
 import io.github.kukrejakushagra.storrent.engine.Engine
@@ -43,8 +45,8 @@ data class NetworkState(val isConnected: Boolean, val isUnmetered: Boolean)
 
 /**
  * Watches the default network and "Wi-Fi only" and tells the engine when to stop all transfers.
- * Also tells the engine to open its sockets again when the network changes, because libtorrent's
- * own IP notifier does not work on Android 11 and later.
+ * Also tells the engine to open its sockets again when the network or its addresses change, because
+ * libtorrent's own IP notifier does not work on Android 11 and later.
  */
 class NetworkMonitor(
     context: Context,
@@ -60,10 +62,36 @@ class NetworkMonitor(
     @Volatile
     private var currentNetwork: Network? = null
 
+    /** The addresses of the default network, to tell the engine only about real changes. */
+    @Volatile
+    private var currentLink: LinkFacts? = null
+
+    /**
+     * Android drops multicast packets on Wi-Fi unless an app holds this lock. libtorrent needs them to find
+     * peers on the same Wi-Fi (local service discovery) and the router for port forwarding (UPnP).
+     */
+    private val multicastLock: WifiManager.MulticastLock? = try {
+        context.applicationContext.getSystemService(WifiManager::class.java)
+            ?.createMulticastLock("sTorrent:peers")
+            ?.apply { setReferenceCounted(false) }
+    } catch (e: RuntimeException) {
+        Log.w(TAG, "No multicast lock", e)
+        null
+    }
+
     private val callback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             if (network != currentNetwork) {
+                // Android sends onLinkPropertiesChanged next, which tells the engine.
                 currentNetwork = network
+                currentLink = null
+            }
+        }
+
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            val facts = linkFactsOf(linkProperties)
+            if (facts != currentLink) {
+                currentLink = facts
                 (engine as? LibtorrentEngine)?.onNetworkChanged()
             }
         }
@@ -90,11 +118,19 @@ class NetworkMonitor(
                 val active = manager.activeNetwork
                 currentNetwork = active
                 state.value = stateOf(active?.let { manager.getNetworkCapabilities(it) })
+                active?.let { manager.getLinkProperties(it) }?.let { link ->
+                    currentLink = linkFactsOf(link)
+                }
                 manager.registerDefaultNetworkCallback(callback)
                 registered = true
             } catch (e: RuntimeException) {
                 Log.w(TAG, "The network cannot be watched", e)
             }
+        }
+        try {
+            multicastLock?.acquire()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "The multicast lock was not taken", e)
         }
         val wifiOnly = settings.settings.map { it.wifiOnly }.distinctUntilChanged()
         job = scope.launch {
@@ -107,6 +143,11 @@ class NetworkMonitor(
     fun stop() {
         job?.cancel()
         job = null
+        try {
+            multicastLock?.takeIf { it.isHeld }?.release()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "The multicast lock was not released", e)
+        }
         if (registered) {
             try {
                 connectivity?.unregisterNetworkCallback(callback)
@@ -117,8 +158,14 @@ class NetworkMonitor(
         }
     }
 
+    /** The local addresses of a network. */
+    data class LinkFacts(val addresses: Set<String>)
+
     companion object {
         private const val TAG = "NetworkMonitor"
+
+        fun linkFactsOf(link: LinkProperties): LinkFacts =
+            LinkFacts(addresses = link.linkAddresses.mapNotNull { it.address?.hostAddress }.toSet())
 
         fun stateOf(capabilities: NetworkCapabilities?): NetworkState {
             if (capabilities == null) {

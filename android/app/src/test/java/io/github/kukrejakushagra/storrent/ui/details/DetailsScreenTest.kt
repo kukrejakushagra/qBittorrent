@@ -43,6 +43,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.kukrejakushagra.storrent.engine.EngineSettings
 import io.github.kukrejakushagra.storrent.engine.FilePriority
 import io.github.kukrejakushagra.storrent.engine.SimpleState
 import io.github.kukrejakushagra.storrent.ui.main.DemoIds
@@ -101,7 +102,7 @@ class DetailsScreenTest {
         compose.onNodeWithText("Peers").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("81.4.110.23").assertExists()
-        compose.onNodeWithText("Showing 3 of 14 connected peers.").assertExists()
+        compose.onNodeWithText("Showing 3 of 14 connected peers. sTorrent knows 24 more peers and keeps trying to connect.").assertExists()
 
         compose.onNodeWithText("Trackers").performClick()
         compose.waitForIdle()
@@ -369,6 +370,59 @@ class DetailsScreenTest {
         compose.waitForIdle()
         assertEquals(listOf(DemoIds.bunny) to listOf("udp://a.example:1/announce", "udp://b.example:1"), engine.lastTrackers)
         assertNull(state.trackersRequest)
+    }
+
+    @Test
+    fun copyAndRemoveTrackersFromTheirMenus() {
+        val engine = installFakes()
+        engine.fake.applySettings(EngineSettings(defaultTrackers = listOf("udp://tracker.opentrackr.org:1337/announce")))
+        val platform = TestPlatform()
+        val state = compose.showApp(platform = platform)
+        state.openDetails(DemoIds.bunny)
+        state.detailsTab = DetailsTab.Trackers
+        compose.waitForIdle()
+        val demonii = "udp://open.demonii.com:1337/announce"
+        compose.onNodeWithText("1 tracker comes from your default trackers. Change the list in Settings.").assertExists()
+        compose.onNodeWithText("Default · Last contact 2 min ago · 3 seeds, 12 peers").assertExists()
+
+        compose.onNode(hasContentDescription("More for $demonii")).performClick()
+        compose.onNodeWithText("Copy address").performClick()
+        compose.waitForIdle()
+        assertEquals(demonii, platform.clipboard)
+        assertEquals("Tracker address copied", state.toast.current?.title)
+
+        compose.onNode(hasContentDescription("More for $demonii")).performClick()
+        compose.onNodeWithText("Remove").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(demonii).assertDoesNotExist()
+        assertEquals("Tracker removed", state.toast.current?.title)
+        compose.onNodeWithText("Undo").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(demonii).assertExists()
+
+        compose.onNode(hasText("Copy all") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(3, platform.clipboard?.lines()?.size)
+        assertEquals("3 tracker addresses copied", state.toast.current?.title)
+    }
+
+    @Test
+    fun copyPeerAddressesWithTheirPorts() {
+        installFakes()
+        val platform = TestPlatform()
+        val state = compose.showApp(platform = platform)
+        state.openDetails(DemoIds.bunny)
+        state.detailsTab = DetailsTab.Peers
+        compose.waitForIdle()
+        compose.onNodeWithText("Showing 3 of 14 connected peers.", substring = true).assertExists()
+        compose.onNode(hasContentDescription("More for 81.4.110.23")).performClick()
+        compose.onNodeWithText("Copy address").performClick()
+        compose.waitForIdle()
+        assertEquals("81.4.110.23:51413", platform.clipboard)
+
+        compose.onNode(hasText("Copy all addresses") and hasClickAction()).performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("81.4.110.23:51413", "[2a02:8108:13c0::4f1]:6881", "203.0.113.77:42000"), platform.clipboard?.lines())
     }
 
     @Test

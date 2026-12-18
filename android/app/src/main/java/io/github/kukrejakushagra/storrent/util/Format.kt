@@ -771,11 +771,45 @@ object Format {
     }
 
     /** The note under the peer list. */
-    fun peerNote(shown: Int, connected: Int, running: Boolean): String = when {
-        shown > 0 && connected <= 1 -> "Showing the 1 connected peer."
-        shown > 0 -> "Showing $shown of $connected connected peers."
-        running -> "No peers yet. Still looking."
-        else -> "No peers while the torrent is not running."
+    fun peerNote(shown: Int, connected: Int, running: Boolean, known: Int = connected): String {
+        val more = (known - connected).coerceAtLeast(0)
+        val waiting = when {
+            more == 1 -> " sTorrent knows 1 more peer and keeps trying to connect."
+            more > 1 -> " sTorrent knows $more more peers and keeps trying to connect."
+            else -> ""
+        }
+        return when {
+            shown > 0 && connected <= 1 -> "Showing the 1 connected peer.$waiting"
+            shown > 0 && shown < connected -> "Showing $shown of $connected connected peers.$waiting"
+            shown > 0 -> "Showing all $connected connected peers.$waiting"
+            running && more > 0 ->
+                "No connected peers yet. sTorrent knows ${countWord(more, "peer")} and keeps trying. " +
+                    "Two phones on mobile data often cannot reach each other: put one of them on Wi-Fi."
+            running -> "No peers yet. Still looking."
+            else -> "No peers while the torrent is not running."
+        }
+    }
+
+    private fun countWord(count: Int, word: String): String = if (count == 1) "1 $word" else "$count ${word}s"
+
+    fun peersCopiedToastTitle(count: Int): String = if (count == 1) "1 peer address copied" else "$count peer addresses copied"
+
+    fun trackersCopiedToastTitle(count: Int): String = if (count == 1) "1 tracker address copied" else "$count tracker addresses copied"
+
+    /** The line of the Add sheet about the default trackers; empty when none are added. */
+    fun addSheetTrackersNote(defaultTrackers: Int, isPrivate: Boolean): String = when {
+        isPrivate -> "Private torrent: only its own trackers are used."
+        defaultTrackers == 1 -> "Your 1 default tracker is added too, to find more peers. Change it in Settings."
+        defaultTrackers > 1 -> "Your $defaultTrackers default trackers are added too, to find more peers. Change them in Settings."
+        else -> ""
+    }
+
+    /** The note above the trackers when some come from the default list, or when the torrent is private. */
+    fun defaultTrackersNote(defaults: Int, isPrivate: Boolean): String = when {
+        isPrivate -> "Private torrent: only its own trackers are used, without DHT or default trackers."
+        defaults == 1 -> "1 tracker comes from your default trackers. Change the list in Settings."
+        defaults > 1 -> "$defaults trackers come from your default trackers. Change the list in Settings."
+        else -> ""
     }
 
     /** A path for people: "/storage/emulated/0/Download/sTorrent" reads "Download/sTorrent". */

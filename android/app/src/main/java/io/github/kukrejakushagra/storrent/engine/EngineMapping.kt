@@ -59,6 +59,11 @@ data class EndpointFacts(
     val lastError: String,
     /** Seconds until the next announce, or null when unknown. */
     val secondsToNext: Long?,
+    /** True once the tracker answered this end point (libtorrent's "start_sent"). */
+    val hasReplied: Boolean = false,
+    /** Seeds and peers that the tracker knows, from its last answer; -1 when it did not say. */
+    val seeds: Int = -1,
+    val peers: Int = -1,
 )
 
 data class TrackerFacts(
@@ -232,9 +237,13 @@ object EngineMapping {
         if (torrentPaused) {
             return TrackerSnapshot(facts.url, TrackerStatus.Paused, "Not in use while the torrent is paused")
         }
+        // libtorrent has one end point per local address (Wi-Fi IPv4, Wi-Fi IPv6, mobile data, ...). A tracker
+        // works when one of them reached it. It does not work only when every one of them failed: many
+        // trackers have no IPv6 address, so the IPv6 end point fails while IPv4 works fine.
         val endpoints = facts.endpoints
-        val working = facts.isVerified && endpoints.any { it.fails == 0 }
+        val working = endpoints.any { (it.fails == 0) && (it.hasReplied || facts.isVerified) }
         val failing = endpoints.filter { it.fails > 0 }
+        val allFailed = endpoints.isNotEmpty() && (failing.size == endpoints.size)
         val updating = endpoints.any { it.isUpdating }
         val nextSeconds = endpoints.mapNotNull { it.secondsToNext }.filter { it > 0 }.minOrNull()
         val status: TrackerStatus
@@ -250,8 +259,12 @@ object EngineMapping {
                     nextSeconds != null -> "Next contact in ${durationText(nextSeconds)}"
                     else -> ""
                 }
+                val swarm = swarmNote(endpoints.maxOf { it.seeds }, endpoints.maxOf { it.peers })
+                if (swarm.isNotEmpty()) {
+                    note = if (note.isEmpty()) swarm else "$note · $swarm"
+                }
             }
-            failing.isNotEmpty() -> {
+            allFailed -> {
                 status = TrackerStatus.NotWorking
                 val raw = failing.map { it.message.trim() }.firstOrNull { it.isNotEmpty() }
                     ?: failing.map { it.lastError.trim() }.firstOrNull { it.isNotEmpty() }.orEmpty()
@@ -270,10 +283,21 @@ object EngineMapping {
                 note = "Waiting for its turn"
             }
         }
-        if (updating) {
+        // A working tracker keeps its note while another of its end points is asked again.
+        if (updating && !working) {
             note = "Contacting now"
         }
         return TrackerSnapshot(facts.url, status, note)
+    }
+
+    /** "3 seeds, 12 peers" from a tracker's answer; empty when it did not say. */
+    fun swarmNote(seeds: Int, peers: Int): String {
+        if ((seeds < 0) && (peers < 0)) {
+            return ""
+        }
+        val seedText = if (seeds == 1) "1 seed" else "${seeds.coerceAtLeast(0)} seeds"
+        val peerText = if (peers == 1) "1 peer" else "${peers.coerceAtLeast(0)} peers"
+        return "$seedText, $peerText"
     }
 
     /** Seconds until a libtorrent steady-clock time point in milliseconds, or null when the value does not make sense. */

@@ -54,9 +54,43 @@ data class AppSettings(
     val whenFinished: WhenFinished = WhenFinished.KeepSeeding,
     /** True once the first-run screen was completed. */
     val firstRunDone: Boolean = false,
+    /** "Default trackers": added to every new torrent that is not private. */
+    val useDefaultTrackers: Boolean = true,
+    /** One tracker address per line. */
+    val defaultTrackers: String = DefaultTrackers.TEXT,
 ) {
+    /** The default tracker addresses, without empty lines and repeats. */
+    val defaultTrackerList: List<String>
+        get() = DefaultTrackers.parse(defaultTrackers)
+
     val engineSettings: EngineSettings
-        get() = EngineSettings(maxConnections = maxConnections, maxConnectionsPerTorrent = maxConnectionsPerTorrent)
+        get() = EngineSettings(
+            maxConnections = maxConnections,
+            maxConnectionsPerTorrent = maxConnectionsPerTorrent,
+            defaultTrackers = if (useDefaultTrackers) defaultTrackerList else emptyList(),
+        )
+}
+
+/** The default trackers of a new installation: large public trackers that have worked for years. */
+object DefaultTrackers {
+    val LIST = listOf(
+        "udp://tracker.opentrackr.org:1337/announce",
+        "udp://open.demonii.com:1337/announce",
+        "udp://open.stealth.si:80/announce",
+        "udp://tracker.torrent.eu.org:451/announce",
+        "udp://exodus.desync.com:6969/announce",
+        "udp://explodie.org:6969/announce",
+        "udp://tracker.theoks.net:6969/announce",
+        "udp://tracker.qu.ax:6969/announce",
+        "udp://opentracker.io:6969/announce",
+        "udp://tracker.tiny-vps.com:6969/announce",
+        "udp://tracker.dler.org:6969/announce",
+        "http://tracker.opentrackr.org:1337/announce",
+    )
+
+    val TEXT = LIST.joinToString("\n")
+
+    fun parse(text: String): List<String> = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
 }
 
 /** Keeps AppSettings in SharedPreferences and publishes them as a StateFlow. */
@@ -83,6 +117,8 @@ class SettingsStore(private val prefs: SharedPreferences) {
             maxConnectionsPerTorrent = prefs.getInt(KEY_MAX_CONNECTIONS_PER_TORRENT, defaults.maxConnectionsPerTorrent),
             whenFinished = enumValueOrDefault(prefs.getString(KEY_WHEN_FINISHED, null), defaults.whenFinished),
             firstRunDone = prefs.getBoolean(KEY_FIRST_RUN_DONE, defaults.firstRunDone),
+            useDefaultTrackers = prefs.getBoolean(KEY_USE_DEFAULT_TRACKERS, defaults.useDefaultTrackers),
+            defaultTrackers = prefs.getString(KEY_DEFAULT_TRACKERS, defaults.defaultTrackers) ?: defaults.defaultTrackers,
         )
     }
 
@@ -96,6 +132,8 @@ class SettingsStore(private val prefs: SharedPreferences) {
             .putInt(KEY_MAX_CONNECTIONS_PER_TORRENT, settings.maxConnectionsPerTorrent)
             .putString(KEY_WHEN_FINISHED, settings.whenFinished.name)
             .putBoolean(KEY_FIRST_RUN_DONE, settings.firstRunDone)
+            .putBoolean(KEY_USE_DEFAULT_TRACKERS, settings.useDefaultTrackers)
+            .putString(KEY_DEFAULT_TRACKERS, settings.defaultTrackers)
             .apply()
     }
 
@@ -111,5 +149,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
         const val KEY_MAX_CONNECTIONS_PER_TORRENT = "maxConnectionsPerTorrent"
         const val KEY_WHEN_FINISHED = "whenFinished"
         const val KEY_FIRST_RUN_DONE = "firstRunDone"
+        const val KEY_USE_DEFAULT_TRACKERS = "useDefaultTrackers"
+        const val KEY_DEFAULT_TRACKERS = "defaultTrackers"
     }
 }

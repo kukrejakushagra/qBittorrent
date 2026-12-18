@@ -181,6 +181,33 @@ class EngineMappingTest {
         assertEquals("The tracker refused the request. · torrent not registered", EngineMapping.trackerRow(refused, false, null, now).note)
         val updating = TrackerFacts(url, false, listOf(EndpointFacts(0, true, "", "", null)))
         assertEquals("Contacting now", EngineMapping.trackerRow(updating, false, null, now).note)
+
+        // One end point per local address. IPv6 fails (many trackers have no IPv6 address) while IPv4 answered:
+        // the tracker works, with the swarm size it sent.
+        val ipv6Failed = EndpointFacts(3, false, "", "Network is unreachable", 600)
+        val ipv4Replied = EndpointFacts(0, false, "", "", 840, hasReplied = true, seeds = 2, peers = 5)
+        val mixed = EngineMapping.trackerRow(TrackerFacts(url, false, listOf(ipv6Failed, ipv4Replied)), false, now - 10_000, now)
+        assertEquals(TrackerSnapshot(url, TrackerStatus.Working, "Last contact just now · 2 seeds, 5 peers"), mixed)
+        // IPv6 failed and IPv4 was not asked yet: not "not working" yet.
+        val notAskedYet = EndpointFacts(0, false, "", "", null)
+        assertEquals(
+            TrackerStatus.NotContacted,
+            EngineMapping.trackerRow(TrackerFacts(url, false, listOf(ipv6Failed, notAskedYet)), false, null, now).status,
+        )
+        // A working tracker keeps its note while another end point is asked again.
+        val askedAgain = EndpointFacts(0, true, "", "", null)
+        assertEquals(
+            "Last contact just now · 2 seeds, 5 peers",
+            EngineMapping.trackerRow(TrackerFacts(url, true, listOf(ipv4Replied, askedAgain)), false, now - 10_000, now).note,
+        )
+        // Every end point failed: not working.
+        assertEquals(
+            TrackerStatus.NotWorking,
+            EngineMapping.trackerRow(TrackerFacts(url, false, listOf(ipv6Failed, ipv6Failed.copy(lastError = "timed out"))), false, null, now).status,
+        )
+        assertEquals("1 seed, 1 peer", EngineMapping.swarmNote(1, 1))
+        assertEquals("0 seeds, 12 peers", EngineMapping.swarmNote(-1, 12))
+        assertEquals("", EngineMapping.swarmNote(-1, -1))
         assertEquals("less than 1 min", EngineMapping.durationText(59))
         assertEquals("3 h", EngineMapping.durationText(3 * 3600 + 59))
         assertEquals(14L, EngineMapping.secondsUntil(5_000 + 14_000, 5_000))

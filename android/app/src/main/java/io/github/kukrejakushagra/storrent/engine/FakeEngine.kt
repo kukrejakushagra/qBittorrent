@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import java.io.File
 import kotlin.math.sin
@@ -43,6 +44,15 @@ class FakeEngine(
     private val eventFlow = MutableSharedFlow<EngineEvent>(extraBufferCapacity = 16)
     private val started = MutableStateFlow(true)
     private val priorities = mutableMapOf<String, MutableMap<Int, FilePriority>>()
+    private val trackerChanges = mutableMapOf<String, TrackerChanges>()
+
+    private val trackerRevision = MutableStateFlow(0)
+
+    private class TrackerChanges {
+        val added = mutableListOf<String>()
+        val removed = mutableSetOf<String>()
+    }
+
     private var block: NetworkBlock? = null
     private var nextId = 1
 
@@ -148,9 +158,18 @@ class FakeEngine(
         )
     }
 
-    override fun addTrackers(ids: Collection<String>, urls: List<String>) = Unit
+    override fun addTrackers(ids: Collection<String>, urls: List<String>) {
+        val targets = ids.ifEmpty { list.value.map { it.id } }
+        targets.forEach { id -> trackerChanges.getOrPut(id) { TrackerChanges() }.apply { added += urls; removed -= urls.toSet() } }
+        trackerRevision.value++
+    }
 
-    override fun details(id: String): Flow<TorrentDetails?> = list.map { torrents ->
+    override fun removeTrackers(id: String, urls: Collection<String>) {
+        trackerChanges.getOrPut(id) { TrackerChanges() }.apply { removed += urls; added -= urls.toSet() }
+        trackerRevision.value++
+    }
+
+    override fun details(id: String): Flow<TorrentDetails?> = combine(list, trackerRevision) { torrents, _ ->
         torrents.firstOrNull { it.id == id }?.let { demoDetails(it) }
     }
 
@@ -223,21 +242,29 @@ class FakeEngine(
             )
         }
         val peers = if (!running) emptyList() else listOf(
-            PeerSnapshot("81.4.110.23", "qBittorrent 5.1.2", 1_258_291, 65_536, 1f),
-            PeerSnapshot("2a02:8108:13c0::4f1", "Transmission 4.0.6", 734_003, 0, 0.82f),
-            PeerSnapshot("203.0.113.77", "libtorrent 2.0.11", 214_016, 12_288, 0.41f),
+            PeerSnapshot("81.4.110.23", "qBittorrent 5.1.2", 1_258_291, 65_536, 1f, endpoint = "81.4.110.23:51413"),
+            PeerSnapshot("2a02:8108:13c0::4f1", "Transmission 4.0.6", 734_003, 0, 0.82f, endpoint = "[2a02:8108:13c0::4f1]:6881"),
+            PeerSnapshot("203.0.113.77", "libtorrent 2.0.11", 214_016, 12_288, 0.41f, endpoint = "203.0.113.77:42000"),
         )
-        val trackers = listOf(
-            TrackerSnapshot("udp://tracker.opentrackr.org:1337/announce", TrackerStatus.Working, "Last contact 2 min ago"),
-            TrackerSnapshot("udp://open.demonii.com:1337/announce", TrackerStatus.NotWorking, "Connection timed out. Next try in 14 min"),
-            TrackerSnapshot("https://tracker.example.org/announce", TrackerStatus.NotContacted, "Waiting for its turn"),
-        )
+        val defaults = appliedSettings?.defaultTrackers.orEmpty().toSet()
+        val changes = trackerChanges[torrent.id] ?: TrackerChanges()
+        val trackers = (
+            listOf(
+                TrackerSnapshot("udp://tracker.opentrackr.org:1337/announce", TrackerStatus.Working, "Last contact 2 min ago · 3 seeds, 12 peers"),
+                TrackerSnapshot("udp://open.demonii.com:1337/announce", TrackerStatus.NotWorking, "The tracker did not answer. Next try in 14 min"),
+                TrackerSnapshot("https://tracker.example.org/announce", TrackerStatus.NotContacted, "Waiting for its turn"),
+            ) + changes.added.distinct().map { TrackerSnapshot(it, TrackerStatus.NotContacted, "Waiting for its turn") }
+            )
+            .distinctBy { it.url }
+            .filter { it.url !in changes.removed }
+            .map { it.copy(isDefault = it.url in defaults) }
         val history = demoGraphs(torrent, running)
         return TorrentDetails(
             torrent = torrent,
             files = files,
             peers = peers,
             connectedPeers = if (running) 14 else 0,
+            knownPeers = if (running) 38 else 0,
             trackers = trackers,
             speedHistory = history,
             magnetLink = magnetFor(torrent),

@@ -22,7 +22,9 @@ package io.github.kukrejakushagra.storrent
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.kukrejakushagra.storrent.engine.EngineMapping
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -63,6 +65,8 @@ class SettingsStoreTest {
             maxConnectionsPerTorrent = 40,
             whenFinished = WhenFinished.StopApp,
             firstRunDone = true,
+            useDefaultTrackers = false,
+            defaultTrackers = "udp://a.example:1/announce\nudp://b.example:2/announce",
         )
         val store = SettingsStore(prefs)
         store.update { changed }
@@ -95,5 +99,16 @@ class SettingsStoreTest {
         val settings = AppSettings(maxConnections = 321, maxConnectionsPerTorrent = 12)
         assertEquals(321, settings.engineSettings.maxConnections)
         assertEquals(12, settings.engineSettings.maxConnectionsPerTorrent)
+    }
+
+    @Test
+    fun defaultTrackersReachTheEngineOnlyWhenOn() {
+        val settings = AppSettings(defaultTrackers = " udp://a.example:1/announce \n\nudp://a.example:1/announce\nhttp://b.example/announce")
+        assertEquals(listOf("udp://a.example:1/announce", "http://b.example/announce"), settings.defaultTrackerList)
+        assertEquals(settings.defaultTrackerList, settings.engineSettings.defaultTrackers)
+        assertEquals(emptyList<String>(), settings.copy(useDefaultTrackers = false).engineSettings.defaultTrackers)
+        // A new installation starts with the built-in list, and every line of it is a tracker address.
+        assertEquals(DefaultTrackers.LIST, AppSettings().engineSettings.defaultTrackers)
+        assertTrue(DefaultTrackers.LIST.all { EngineMapping.isTrackerUrl(it) })
     }
 }

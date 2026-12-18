@@ -72,8 +72,14 @@ class ShareScreenTest {
         compose.onNodeWithText("Share a folder").assertExists()
         compose.onNodeWithText("Holiday photos").assertExists()
         compose.onNodeWithText("248 files, 1.5 GB · Pictures").assertExists()
-        compose.onNodeWithText("sTorrent copies this into its folder first, so other people can download it.").assertExists()
+        compose.onNodeWithText("Without all files access, Android lets sTorrent read this only through a copy in its own folder. Allow it, and sTorrent shares the file where it is, with no copy.").assertExists()
         compose.onNodeWithText("The copy needs 1.5 GB. The phone has 31.2 GB free.").assertExists()
+
+        // "Allow all files access" opens the Android settings, so the file can be shared where it is.
+        compose.onNodeWithText("Allow all files access").performClick()
+        assertEquals(1, harness.system.allFilesAccessOpened)
+        // The default trackers are filled in.
+        compose.onNodeWithText("Your default trackers are filled in: they help other people find this phone. One address per line.").assertExists()
     }
 
     @Test
@@ -81,7 +87,7 @@ class ShareScreenTest {
         val harness = ScreenHarness()
         harness.system.allFilesAccess = true
         show(harness, ShareStart.NewItem(folderUri, isFolder = true))
-        compose.onNodeWithText("sTorrent copies this into its folder first, so other people can download it.").assertDoesNotExist()
+        compose.onNodeWithText("Without all files access, Android lets sTorrent read this only through a copy in its own folder. Allow it, and sTorrent shares the file where it is, with no copy.").assertDoesNotExist()
     }
 
     @Test

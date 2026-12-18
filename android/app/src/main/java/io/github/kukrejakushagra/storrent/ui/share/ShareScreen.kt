@@ -75,6 +75,7 @@ import io.github.kukrejakushagra.storrent.ui.common.ProgressTone
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
 import io.github.kukrejakushagra.storrent.ui.settings.ScreenFrame
 import io.github.kukrejakushagra.storrent.ui.settings.ScreenText
+import io.github.kukrejakushagra.storrent.ui.settings.rememberResumeCount
 import io.github.kukrejakushagra.storrent.ui.settings.rememberSystemAccess
 import io.github.kukrejakushagra.storrent.ui.theme.Radius
 import io.github.kukrejakushagra.storrent.ui.theme.Spacing
@@ -140,14 +141,20 @@ fun ShareScreen(start: ShareStart, onClose: () -> Unit) {
     var item by remember(start) { mutableStateOf<PickedItem?>(null) }
     var error by remember(start) { mutableStateOf<ShareError?>(null) }
     var progress by remember(start) { mutableFloatStateOf(0f) }
-    var trackers by rememberSaveable(start) { mutableStateOf("") }
+    // The default trackers are filled in, so the people who get the link find this phone more easily.
+    val defaultTrackers = remember {
+        AppGraph.settings.settings.value.let { if (it.useDefaultTrackers) it.defaultTrackerList else emptyList() }
+    }
+    var trackers by rememberSaveable(start) { mutableStateOf(defaultTrackers.joinToString("\n")) }
     var job by remember(start) { mutableStateOf<Job?>(null) }
     // Without "All files access", or without a real path, libtorrent cannot read the picked item where it is,
-    // so it is copied first.
-    val copies = remember(start) {
-        if (start is ShareStart.NewItem) system.needsCopyForSharing(start.uri, start.isFolder) else !system.hasAllFilesAccess()
+    // so it is copied first. Checked again when the owner comes back from the Android settings.
+    val resumeCount = rememberResumeCount()
+    val hasAllFilesAccess = remember(resumeCount) { system.hasAllFilesAccess() }
+    val copies = remember(start, hasAllFilesAccess) {
+        if (start is ShareStart.NewItem) system.needsCopyForSharing(start.uri, start.isFolder) else !hasAllFilesAccess
     }
-    val freeBytes = remember {
+    val freeBytes = remember(copies) {
         if (copies) system.freeSpace(system.downloadDir(AppGraph.settings.settings.value.downloadDir)) else -1L
     }
 
@@ -344,8 +351,11 @@ fun ShareScreen(start: ShareStart, onClose: () -> Unit) {
                 isFolder = isFolder,
                 loading = current == ShareStep.Loading,
                 copies = copies,
+                canAllowAccess = !hasAllFilesAccess,
+                onAllowAccess = { system.openAllFilesAccessSettings() },
                 freeBytes = freeBytes,
                 trackers = trackers,
+                hasDefaultTrackers = defaultTrackers.isNotEmpty(),
                 onTrackersChange = { trackers = it },
                 trackersInvalid = (shownError != null) && (parseTrackerLines(trackers).firstInvalidLine > 0),
             )
@@ -372,8 +382,11 @@ private fun ColumnScope.ChooseStep(
     isFolder: Boolean,
     loading: Boolean,
     copies: Boolean,
+    canAllowAccess: Boolean,
+    onAllowAccess: () -> Unit,
     freeBytes: Long,
     trackers: String,
+    hasDefaultTrackers: Boolean,
     onTrackersChange: (String) -> Unit,
     trackersInvalid: Boolean,
 ) {
@@ -412,18 +425,26 @@ private fun ColumnScope.ChooseStep(
                 title = stringResource(R.string.share_no_space_title),
                 text = stringResource(R.string.share_no_space_text, copySize, Format.size(freeBytes)),
                 tone = BannerTone.Warning,
-            )
+            ) {
+                if (canAllowAccess) {
+                    PillButton(stringResource(R.string.share_copy_allow), onClick = onAllowAccess, style = PillStyle.Outline, small = true)
+                }
+            }
         } else {
             Banner(
                 title = stringResource(R.string.share_copy_title),
-                text = stringResource(R.string.share_copy_note),
+                text = stringResource(if (canAllowAccess) R.string.share_copy_note else R.string.share_copy_note_no_path),
                 detail = if (freeBytes >= 0) {
                     stringResource(R.string.share_copy_size, copySize, Format.size(freeBytes))
                 } else {
                     stringResource(R.string.share_copy_size_only, copySize)
                 },
                 tone = BannerTone.Info,
-            )
+            ) {
+                if (canAllowAccess) {
+                    PillButton(stringResource(R.string.share_copy_allow), onClick = onAllowAccess, style = PillStyle.Outline, small = true)
+                }
+            }
         }
     }
 
@@ -451,7 +472,7 @@ private fun ColumnScope.ChooseStep(
             .semantics { contentDescription = trackersLabel },
     )
     Spacer(Modifier.height(Spacing.xs))
-    Text(stringResource(R.string.share_trackers_hint), style = StorrentTheme.type.small, color = colors.mutedForeground)
+    Text(stringResource(if (hasDefaultTrackers) R.string.share_trackers_hint_defaults else R.string.share_trackers_hint), style = StorrentTheme.type.small, color = colors.mutedForeground)
     Spacer(Modifier.height(Spacing.lg))
 }
 

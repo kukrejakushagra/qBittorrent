@@ -13,7 +13,9 @@
     </plurals>
     <string name="share_folder_details_partial">More than %1$d files, more than %2$s</string>
     <string name="share_copy_title">A copy is made first</string>
-    <string name="share_copy_note">sTorrent copies this into its folder first, so other people can download it.</string>
+    <string name="share_copy_note">Without all files access, Android lets sTorrent read this only through a copy in its own folder. Allow it, and sTorrent shares the file where it is, with no copy.</string>
+    <string name="share_copy_note_no_path">This comes from an app or a cloud folder, not from the phone\'s storage, so sTorrent copies it into its folder first.</string>
+    <string name="share_copy_allow">Allow all files access</string>
     <string name="share_copy_size">The copy needs %1$s. The phone has %2$s free.</string>
     <string name="share_copy_size_only">The copy needs %1$s.</string>
     <string name="share_no_space_title">Not enough space</string>
@@ -21,6 +23,7 @@
     <string name="share_trackers_label">Trackers (optional)</string>
     <string name="share_trackers_placeholder" translatable="false">udp://tracker.example.org:6969/announce</string>
     <string name="share_trackers_hint">One address per line. You can leave this empty: the magnet link works without trackers.</string>
+    <string name="share_trackers_hint_defaults">Your default trackers are filled in: they help other people find this phone. One address per line.</string>
     <string name="share_tracker_error">Line %1$d is not a tracker address.</string>
     <string name="share_tracker_error_text">Tracker addresses start with udp://, http://, https:// or wss://.</string>
     <string name="share_cancel">Cancel</string>

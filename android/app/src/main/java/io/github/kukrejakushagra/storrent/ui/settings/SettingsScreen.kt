@@ -21,6 +21,8 @@ package io.github.kukrejakushagra.storrent.ui.settings
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Switch
@@ -31,7 +33,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -48,10 +52,11 @@ import io.github.kukrejakushagra.storrent.ui.common.PillButton
 import io.github.kukrejakushagra.storrent.ui.common.PillStyle
 import io.github.kukrejakushagra.storrent.ui.common.SegmentedControl
 import io.github.kukrejakushagra.storrent.ui.common.StorrentIcons
+import io.github.kukrejakushagra.storrent.ui.theme.Spacing
 import io.github.kukrejakushagra.storrent.ui.theme.StorrentTheme
 
 /**
- * Settings: theme, download folder, Wi-Fi only, the Add torrent screen, two connection limits, when downloads finish,
+ * Settings: theme, download folder, Wi-Fi only, the Add torrent screen, default trackers, two connection limits, when downloads finish,
  * Android access, about. Each setting is one line; longer explanations are behind an (i).
  */
 @Composable
@@ -66,6 +71,18 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
     var connectionsInvalid by remember { mutableStateOf(false) }
     var perTorrentInvalid by remember { mutableStateOf(false) }
     var noSettingsApp by remember { mutableStateOf(false) }
+    var editTrackers by remember { mutableStateOf(false) }
+
+    if (editTrackers) {
+        DefaultTrackersDialog(
+            current = settings.defaultTrackers,
+            onDismiss = { editTrackers = false },
+            onSave = { text ->
+                editTrackers = false
+                store.update { it.copy(defaultTrackers = text) }
+            },
+        )
+    }
 
     BackHandler(onBack = onBack)
 
@@ -124,6 +141,33 @@ fun SettingsScreen(onBack: () -> Unit, onOpenAbout: () -> Unit) {
                     onCheckedChange = { checked -> store.update { it.copy(showAddScreen = checked) } },
                     description = stringResource(R.string.settings_show_add),
                 )
+            },
+        )
+        RowDivider()
+
+        val trackerCount = settings.defaultTrackerList.size
+        SettingRow(
+            label = stringResource(R.string.settings_default_trackers),
+            tip = stringResource(R.string.settings_default_trackers_hint),
+            hint = if (settings.useDefaultTrackers) {
+                pluralStringResource(R.plurals.settings_default_trackers_on, trackerCount, trackerCount)
+            } else {
+                stringResource(R.string.settings_default_trackers_off)
+            },
+            control = {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                    PillButton(
+                        text = stringResource(R.string.settings_default_trackers_edit),
+                        onClick = { editTrackers = true },
+                        style = PillStyle.Ghost,
+                        small = true,
+                    )
+                    StorrentSwitch(
+                        checked = settings.useDefaultTrackers,
+                        onCheckedChange = { checked -> store.update { it.copy(useDefaultTrackers = checked) } },
+                        description = stringResource(R.string.settings_default_trackers),
+                    )
+                }
             },
         )
         RowDivider()

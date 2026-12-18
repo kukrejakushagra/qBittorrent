@@ -215,6 +215,21 @@ fun AddSheet(sheet: AddSheetState, state: AppState, wide: Boolean, modifier: Mod
                         else -> Unit
                     }
                 }
+                if ((source != null) && (inspect !is InspectState.AlreadyAdded)) {
+                    val isPrivate = (inspect as? InspectState.Ready)?.metadata?.isPrivate == true
+                    val trackers = if (settings.useDefaultTrackers) settings.defaultTrackerList.size else 0
+                    val note = Format.addSheetTrackersNote(trackers, isPrivate)
+                    if (note.isNotEmpty()) {
+                        item(key = "trackers") {
+                            Text(
+                                note,
+                                style = StorrentTheme.type.small,
+                                color = colors.mutedForeground,
+                                modifier = Modifier.padding(top = PART_GAP).testTag("add:trackers"),
+                            )
+                        }
+                    }
+                }
                 item(key = "skip") {
                     CheckboxRow(
                         checked = !settings.showAddScreen,

@@ -62,4 +62,18 @@
     <string name="about_licence_ofl">SIL Open Font License 1.1</string>
     <string name="about_geist">Geist font</string>
     <string name="about_licence_title">%1$s licence</string>
+    <string name="settings_default_trackers">Default trackers</string>
+    <string name="settings_default_trackers_hint">sTorrent adds these trackers to every new torrent, so it finds more peers. Private torrents keep only their own trackers.</string>
+    <plurals name="settings_default_trackers_on">
+        <item quantity="one">%d tracker, added to new torrents</item>
+        <item quantity="other">%d trackers, added to new torrents</item>
+    </plurals>
+    <string name="settings_default_trackers_off">Off. New torrents keep only their own trackers.</string>
+    <string name="settings_default_trackers_edit">Edit</string>
+    <string name="settings_default_trackers_text">Added to every new torrent that is not private. Torrents in your list keep the trackers they have.</string>
+    <string name="settings_default_trackers_field">Tracker addresses</string>
+    <string name="settings_default_trackers_field_hint">One address per line. They start with udp://, http://, https:// or wss://.</string>
+    <string name="settings_default_trackers_reset">Use the built-in list</string>
+    <string name="settings_default_trackers_save">Save</string>
+    <string name="settings_default_trackers_cancel">Cancel</string>
 </resources>

@@ -19,6 +19,7 @@
 
 package io.github.kukrejakushagra.storrent.engine
 
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -36,6 +37,9 @@ import org.libtorrent4j.LibTorrent
 import org.libtorrent4j.TorrentBuilder
 import org.libtorrent4j.TorrentInfo
 import java.io.File
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Runs the real engine on the JVM with the desktop build of libtorrent4j (Linux x86_64).
@@ -204,8 +208,66 @@ class LibtorrentEngineTest {
         restarted.stop()
     }
 
+    /**
+     * Three small trackers on this computer: two in a magnet link (each in a tier of its own) and one as a
+     * default tracker. Every one of them must be asked for peers and show as working, not only the first
+     * (libtorrent stops at the first tracker that answers unless it is told to ask all of them).
+     */
+    @Test
+    fun asksEveryTrackerAndAddsTheDefaultTrackers() = runBlocking {
+        val trackers = List(3) { LocalTracker() }
+        try {
+            val store = temporary.newFolder("engine")
+            val downloads = temporary.newFolder("downloads")
+            val engine = LibtorrentEngine(ResumeStore(store), "1.0.0")
+            engine.applySettings(EngineSettings(defaultTrackers = listOf(trackers[2].url, trackers[0].url)))
+            engine.start()
+            val hash = "0123456789abcdef0123456789abcdef01234567"
+            val magnet = "magnet:?xt=urn:btih:$hash&dn=Trackers&tr=${trackers[0].url}&tr=${trackers[1].url}"
+            assertEquals(AddResult.Added(hash, "Trackers"), engine.add(TorrentSource.Magnet(magnet), downloads, null))
+
+            val working = withTimeout(TRACKER_TIMEOUT_MILLIS) {
+                engine.details(hash).first { details ->
+                    (details != null) && (details.trackers.size == 3) && details.trackers.all { it.status == TrackerStatus.Working }
+                }
+            }!!
+            assertTrue(trackers.all { it.announces.get() > 0 })
+            // The magnet's own trackers first, then the default one that was not in it yet.
+            assertEquals(trackers.map { it.url }, working.trackers.map { it.url })
+            assertEquals(listOf(true, false, true), working.trackers.map { it.isDefault })
+            assertTrue(working.trackers.first().note, working.trackers.first().note.contains("2 seeds, 5 peers"))
+
+            // Remove one tracker; adding it again brings it back.
+            engine.removeTrackers(hash, listOf(trackers[1].url))
+            withTimeout(TIMEOUT_MILLIS) { engine.details(hash).first { details -> details?.trackers?.map { it.url } == listOf(trackers[0].url, trackers[2].url) } }
+            engine.addTrackers(listOf(hash), listOf(trackers[1].url))
+            withTimeout(TIMEOUT_MILLIS) { engine.details(hash).first { it?.trackers?.size == 3 } }
+            engine.stop()
+        } finally {
+            trackers.forEach { it.close() }
+        }
+    }
+
+    /** A tracker on 127.0.0.1 that answers every announce with no peers, 2 seeds and 5 peers in the swarm. */
+    private class LocalTracker : AutoCloseable {
+        val announces = AtomicInteger()
+        private val server = HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0).apply {
+            createContext("/announce") { exchange ->
+                announces.incrementAndGet()
+                val body = "d8:completei2e10:incompletei5e8:intervali1800e5:peers0:e".toByteArray()
+                exchange.sendResponseHeaders(200, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+            }
+            start()
+        }
+        val url = "http://127.0.0.1:${server.address.port}/announce"
+
+        override fun close() = server.stop(0)
+    }
+
     companion object {
         private const val TIMEOUT_MILLIS = 20_000L
+        private const val TRACKER_TIMEOUT_MILLIS = 60_000L
         private var nativeReady = false
 
         /** Copies the Linux library out of the libtorrent4j-linux jar and points libtorrent4j at it. */

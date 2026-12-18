@@ -267,6 +267,13 @@ private fun Dialogs(state: AppState) {
             onConfirm = { urls, toAll ->
                 state.trackersRequest = null
                 engine.addTrackers(if (toAll) emptyList() else request.ids, urls)
+                if (toAll) {
+                    // "Add to every torrent" also means the torrents added later: they join the default trackers.
+                    AppGraph.settings.update { current ->
+                        val merged = (current.defaultTrackerList + urls).distinct()
+                        current.copy(useDefaultTrackers = true, defaultTrackers = merged.joinToString("\n"))
+                    }
+                }
                 state.toast.show(Format.trackersAddedToastTitle(urls.size), Format.trackersAddedToastText(toAll, request.torrentName))
             },
         )

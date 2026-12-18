@@ -118,6 +118,40 @@ class TorrentActions(
         state.trackersRequest = TrackersRequest(emptyList(), "", toAllTorrents = true)
     }
 
+    fun copyTracker(url: String) {
+        platform.copyToClipboard("Tracker address", url)
+        toast.show("Tracker address copied", url)
+    }
+
+    /** Copies every tracker address, one per line, ready for "Add trackers" in this or another app. */
+    fun copyTrackers(torrent: TorrentSnapshot, urls: List<String>) {
+        if (urls.isEmpty()) {
+            return
+        }
+        platform.copyToClipboard("Tracker addresses", urls.joinToString("\n"))
+        toast.show(Format.trackersCopiedToastTitle(urls.size), torrent.name)
+    }
+
+    /** Removes one tracker. The toast offers "Undo", which adds it again. */
+    fun removeTracker(torrent: TorrentSnapshot, url: String) {
+        engine.removeTrackers(torrent.id, listOf(url))
+        toast.showWithAction("Tracker removed", "Undo") { engine.addTrackers(listOf(torrent.id), listOf(url)) }
+    }
+
+    fun copyPeer(endpoint: String) {
+        platform.copyToClipboard("Peer address", endpoint)
+        toast.show("Peer address copied", endpoint)
+    }
+
+    /** Copies the address and port of every peer shown, one per line. */
+    fun copyPeers(torrent: TorrentSnapshot, endpoints: List<String>) {
+        if (endpoints.isEmpty()) {
+            return
+        }
+        platform.copyToClipboard("Peer addresses", endpoints.joinToString("\n"))
+        toast.show(Format.peersCopiedToastTitle(endpoints.size), torrent.name)
+    }
+
     /** "Ask trackers for peers now": announces to every tracker and to DHT at once, without waiting for the next turn. */
     fun askForPeers(torrent: TorrentSnapshot) {
         scope.launch {

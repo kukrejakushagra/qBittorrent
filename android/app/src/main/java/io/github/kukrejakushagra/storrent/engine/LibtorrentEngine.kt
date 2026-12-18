@@ -70,11 +70,13 @@ import org.libtorrent4j.alerts.TrackerReplyAlert
 import org.libtorrent4j.swig.add_torrent_params
 import org.libtorrent4j.swig.error_code
 import org.libtorrent4j.swig.info_hash_t
+import org.libtorrent4j.swig.int_vector
 import org.libtorrent4j.swig.libtorrent
 import org.libtorrent4j.swig.peer_info
 import org.libtorrent4j.swig.remove_flags_t
 import org.libtorrent4j.swig.session_handle
 import org.libtorrent4j.swig.settings_pack
+import org.libtorrent4j.swig.string_vector
 import org.libtorrent4j.swig.torrent_handle
 import java.io.File
 import java.io.IOException
@@ -136,6 +138,9 @@ class LibtorrentEngine(
     private val fetches = HashMap<String, Fetch>()
     private val fetchedMetadata = LinkedHashMap<String, TorrentInfo>()
     private val speedHistory = SpeedHistory()
+
+    /** Default trackers added to a magnet link before its details arrived; removed again if it turns out private. */
+    private val defaultsAdded = HashMap<String, List<String>>()
     private var sharedIds = mutableSetOf<String>()
     private var pollJob: Job? = null
     private var lastPeriodicSave = 0L
@@ -258,6 +263,7 @@ class LibtorrentEngine(
         zeroSpeedSince.clear()
         trackerContact.clear()
         firstLastPieces.clear()
+        defaultsAdded.clear()
         fetchedMetadata.clear()
         magnets.clear()
         pendingSaves.values.flatten().forEach { it.complete(null) }
@@ -292,6 +298,17 @@ class LibtorrentEngine(
         // calls reopenNetworkSockets() instead.
         pack.setBoolean(settings_pack.bool_types.enable_ip_notifier.swigValue(), false)
         pack.connectionsLimit(engineSettings.maxConnections)
+        // Ask every tracker, as qBittorrent and other phone apps do. libtorrent's default stops at the first
+        // tracker that answers, so the rest of the list never finds peers and looks broken.
+        pack.setBoolean(settings_pack.bool_types.announce_to_all_trackers.swigValue(), true)
+        pack.setBoolean(settings_pack.bool_types.announce_to_all_tiers.swigValue(), true)
+        // More ways to find peers: DHT, peers on the same Wi-Fi, and port forwarding on the router (UPnP; NAT-PMP
+        // needs the routing table, which Android does not show to apps).
+        pack.setBoolean(settings_pack.bool_types.enable_dht.swigValue(), true)
+        pack.setBoolean(settings_pack.bool_types.enable_lsd.swigValue(), true)
+        pack.setBoolean(settings_pack.bool_types.enable_upnp.swigValue(), true)
+        pack.setBoolean(settings_pack.bool_types.enable_natpmp.swigValue(), true)
+        pack.setString(settings_pack.string_types.dht_bootstrap_nodes.swigValue(), DHT_BOOTSTRAP_NODES)
     }
 
     private fun perTorrentLimit(): Int {
@@ -456,6 +473,7 @@ class LibtorrentEngine(
             id = EngineMapping.torrentId(hashesOfInfo.v1, hashesOfInfo.v2),
             name = info.name(),
             files = layoutOf(info).files,
+            isPrivate = info.isPrivate,
         )
     }
 
@@ -531,7 +549,7 @@ class LibtorrentEngine(
         }
     }
 
-    /** Called by the network monitor when the default network changes, because the IP notifier is off. */
+    /** Called by the network monitor when the default network or its addresses change, because the IP notifier is off. */
     fun onNetworkChanged() {
         scope.launch { session?.reopenNetworkSockets() }
     }
@@ -773,6 +791,10 @@ class LibtorrentEngine(
         if (handles.containsKey(id)) {
             layouts.remove(id)
             magnets.remove(id)
+            val added = defaultsAdded.remove(id)
+            if ((added != null) && (handles[id]?.torrentFile()?.isPrivate == true)) {
+                removeTrackersFrom(id, added)
+            }
             requestSave(id)
         }
     }
@@ -819,6 +841,7 @@ class LibtorrentEngine(
         params.save_path = saveDir.absolutePath
         params.flags = params.flags.and_(TorrentFlags.PAUSED.inv()).and_(TorrentFlags.AUTO_MANAGED.inv())
         params.max_connections = perTorrentLimit()
+        val addedDefaults = if (info?.isPrivate == true) emptyList() else addDefaultTrackers(params)
         if (info != null) {
             val layout = layoutOf(info)
             EngineMapping.wantedPriorities(wantedFiles, layout.visibleIndexes, info.numFiles())?.let { priorities ->
@@ -831,6 +854,9 @@ class LibtorrentEngine(
             return AddResult.Failed("sTorrent could not add this torrent. ${error.message()}".trim())
         }
         val id = register(handle)
+        if ((info == null) && addedDefaults.isNotEmpty()) {
+            defaultsAdded[id] = addedDefaults
+        }
         store.writeResume(id, Vectors.byte_vector2bytes(libtorrent.write_resume_data_buf_ex(params)))
         if (source is TorrentSource.TorrentFile) {
             store.writeTorrent(id, source.bytes)
@@ -945,6 +971,7 @@ class LibtorrentEngine(
         magnets.remove(id)
         speedHistory.clear(id)
         trackerContact.keys.removeAll { it.startsWith("$id|") }
+        defaultsAdded.remove(id)
         pendingSaves.remove(id)?.forEach { it.complete(null) }
     }
 
@@ -1021,6 +1048,53 @@ class LibtorrentEngine(
         }
     }
 
+    /** Puts the default trackers after the torrent's own ones, each in a tier of its own. Returns the added ones. */
+    private fun addDefaultTrackers(params: add_torrent_params): List<String> {
+        val defaults = engineSettings.defaultTrackers.map { it.trim() }.filter { EngineMapping.isTrackerUrl(it) }.distinct()
+        if (defaults.isEmpty()) {
+            return emptyList()
+        }
+        val own = Vectors.string_vector2list(params.trackers)
+        val added = defaults.filter { it !in own }
+        if (added.isEmpty()) {
+            return emptyList()
+        }
+        // A tier list shorter than the tracker list means tier 0 for the rest (libtorrent's rule).
+        val ownTiers = params.tracker_tiers.toList()
+        val tiers = own.indices.map { ownTiers.getOrElse(it) { 0 } }
+        val nextTier = (tiers.maxOrNull() ?: -1) + 1
+        params.trackers = string_vector().apply {
+            own.forEach { add(it) }
+            added.forEach { add(it) }
+        }
+        params.tracker_tiers = int_vector().apply {
+            tiers.forEach { add(it) }
+            added.indices.forEach { add(nextTier + it) }
+        }
+        return added
+    }
+
+    override fun removeTrackers(id: String, urls: Collection<String>) {
+        val chosen = urls.toSet()
+        if (chosen.isEmpty()) {
+            return
+        }
+        onEngine { removeTrackersFrom(id, chosen) }
+    }
+
+    private fun removeTrackersFrom(id: String, urls: Collection<String>) {
+        val handle = handles[id] ?: return
+        val current = handle.trackers()
+        val kept = current.filter { it.url() !in urls }
+        if (kept.size == current.size) {
+            return
+        }
+        handle.replaceTrackers(kept)
+        trackerContact.keys.removeAll { key -> urls.any { key == "$id|$it" } }
+        magnets.remove(id)
+        requestSave(id)
+    }
+
     private fun addTrackersTo(id: String, urls: List<String>) {
         val handle = handles[id] ?: return
         val known = handle.trackers().map { it.url() }.toSet()
@@ -1051,11 +1125,14 @@ class LibtorrentEngine(
         val torrent = previous[id] ?: return null
         return try {
             val peers = peersOf(handle)
+            val status = handle.swig().status()
             TorrentDetails(
                 torrent = torrent,
                 files = filesOf(id, handle, torrent.savePath),
                 peers = peers.take(MAX_PEERS),
                 connectedPeers = peers.size,
+                knownPeers = maxOf(status.list_peers, peers.size),
+                isPrivate = layouts[id]?.isPrivate == true,
                 trackers = trackersOf(id, handle, torrent.state == SimpleState.Paused),
                 speedHistory = speedHistory.graphsOf(id, System.currentTimeMillis()),
                 magnetLink = magnets[id] ?: handle.makeMagnetUri(),
@@ -1096,6 +1173,7 @@ class LibtorrentEngine(
                     downloadSpeed = it.downSpeed().toLong(),
                     uploadSpeed = it.upSpeed().toLong(),
                     progress = it.progress().coerceIn(0f, 1f),
+                    endpoint = it.ip().removePrefix("tcp://").removePrefix("utp://"),
                 )
             }
     }
@@ -1106,6 +1184,7 @@ class LibtorrentEngine(
         val useV2 = known?.v2 != null
         val now = System.currentTimeMillis()
         val steadyNow = System.nanoTime() / 1_000_000
+        val defaults = engineSettings.defaultTrackers.map { it.trim() }.toSet()
         return handle.trackers().map { entry ->
             val endpoints = entry.endpoints().flatMap { endpoint ->
                 listOfNotNull(
@@ -1118,11 +1197,15 @@ class LibtorrentEngine(
                         message = info.message().orEmpty(),
                         lastError = info.swig().last_error.message().orEmpty().takeIf { info.swig().last_error.failed() }.orEmpty(),
                         secondsToNext = EngineMapping.secondsUntil(info.swig().get_next_announce(), steadyNow),
+                        hasReplied = info.swig().start_sent,
+                        seeds = info.swig().scrape_complete,
+                        peers = info.swig().scrape_incomplete,
                     )
                 }
             }
             val facts = TrackerFacts(entry.url(), entry.isVerified, endpoints)
             EngineMapping.trackerRow(facts, paused, trackerContact["$id|${entry.url()}"], now)
+                .copy(isDefault = entry.url() in defaults)
         }
     }
 
@@ -1270,6 +1353,10 @@ class LibtorrentEngine(
         const val FIRST_LAST_RETRY_MILLIS = 1500L
         const val METADATA_CACHE_SIZE = 8
         const val MAX_PEERS = 50
+
+        /** The DHT entry points of qBittorrent and other common clients. */
+        const val DHT_BOOTSTRAP_NODES =
+            "dht.libtorrent.org:25401,router.bittorrent.com:6881,router.utorrent.com:6881,dht.transmissionbt.com:6881,dht.aelitis.com:6881"
 
         const val NOT_STARTED = "sTorrent is still loading its list. Try again in a moment."
         const val NOT_A_FULL_MAGNET = "This is not a full magnet link. It should start with magnet:?xt=urn:btih:"

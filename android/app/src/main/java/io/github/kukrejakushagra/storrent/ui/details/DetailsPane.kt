@@ -228,7 +228,7 @@ private fun DetailsContent(
                         treeView = !asScreen || tablet,
                         isCurrent = (page == pager.settledPage),
                     )
-                    DetailsTab.Peers -> PeersTab(details)
+                    DetailsTab.Peers -> PeersTab(details, actions)
                     DetailsTab.Trackers -> TrackersTab(details, actions)
                 }
             }

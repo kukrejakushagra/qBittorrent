@@ -97,11 +97,14 @@ data class FileSnapshot(
 )
 
 data class PeerSnapshot(
+    /** The IP address alone, for the screen. */
     val address: String,
     val client: String,
     val downloadSpeed: Long,
     val uploadSpeed: Long,
     val progress: Float,
+    /** "IP:port" ("[IPv6]:port"), for "Copy address". */
+    val endpoint: String = address,
 )
 
 enum class TrackerStatus {
@@ -116,6 +119,8 @@ data class TrackerSnapshot(
     val status: TrackerStatus,
     /** "Last contact 2 min ago", "Connection timed out. Next try in 14 min", "Waiting for its turn". */
     val note: String,
+    /** True when the address is in the owner's default trackers (Settings). */
+    val isDefault: Boolean = false,
 )
 
 /** One point of a speed graph: the speed of one second, or the average speed of a minute or an hour. */
@@ -143,6 +148,10 @@ data class TorrentDetails(
     val peers: List<PeerSnapshot>,
     /** All connected peers, also those not in `peers`. */
     val connectedPeers: Int,
+    /** Peers that sTorrent knows from trackers, DHT and other peers, connected or not. */
+    val knownPeers: Int = connectedPeers,
+    /** Private torrents use only their own trackers: no DHT, and no default trackers. */
+    val isPrivate: Boolean = false,
     val trackers: List<TrackerSnapshot>,
     val speedHistory: SpeedGraphs,
     val magnetLink: String,
@@ -177,6 +186,8 @@ data class TorrentMetadata(
     val id: String,
     val name: String,
     val files: List<MetaFile>,
+    /** Private torrents use only their own trackers, so the default trackers are not added. */
+    val isPrivate: Boolean = false,
 ) {
     val totalSize: Long get() = files.sumOf { it.size }
 }
@@ -219,6 +230,8 @@ sealed interface EngineEvent {
 data class EngineSettings(
     val maxConnections: Int = 500,
     val maxConnectionsPerTorrent: Int = 100,
+    /** Tracker addresses added to every new torrent that is not private. Empty when the owner turned this off. */
+    val defaultTrackers: List<String> = emptyList(),
 )
 
 interface Engine {
@@ -274,6 +287,9 @@ interface Engine {
 
     /** Adds tracker addresses. An empty `ids` means every torrent. */
     fun addTrackers(ids: Collection<String>, urls: List<String>)
+
+    /** Removes tracker addresses from one torrent. */
+    fun removeTrackers(id: String, urls: Collection<String>)
 
     /** Details of one torrent, updated about once a second. Emits null when the torrent is gone. */
     fun details(id: String): Flow<TorrentDetails?>
